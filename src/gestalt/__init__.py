@@ -4,6 +4,7 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 :func:`use_theme` to enable it.
 """
 
+from gestalt.check import Problem, check
 from gestalt.theme import THEME_NAME, theme_config, use_theme
 
-__all__ = ["THEME_NAME", "theme_config", "use_theme"]
+__all__ = ["THEME_NAME", "Problem", "check", "theme_config", "use_theme"]

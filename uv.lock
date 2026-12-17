@@ -103,6 +103,15 @@ wheels = [
 ]
 
 [[package]]
+name = "coloraide"
+version = "8.17.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ed/0f/be1a6b9bcf1685f694c8d76e10c7a0b0c43f0d4a8c7a31e988de235312d1/coloraide-8.17.1.tar.gz", hash = "sha256:a939798f2a333a1b2dfa9704a319d3dfa01f50607c3f42d86ca68b0ca33630ef", size = 22526485, upload-time = "2026-12-01T16:17:47.123Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/b6/9b51e4af77b055a3a2f3d58ff300f82f38a6abad28affeae1f532da9d10a/coloraide-8.17.1-py3-none-any.whl", hash = "sha256:458b8b3bcad95913c5039492a6b28617cf7a7f4ef0583a08b1ae718f632755e0", size = 385665, upload-time = "2026-12-01T16:17:44.93Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -117,6 +126,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "altair" },
+    { name = "coloraide" },
 ]
 
 [package.dev-dependencies]
@@ -130,7 +140,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "altair", specifier = ">=5.5,<6" }]
+requires-dist = [
+    { name = "altair", specifier = ">=5.5,<6" },
+    { name = "coloraide", specifier = "==8.17.1" },
+]
 
 [package.metadata.requires-dev]
 dev = [

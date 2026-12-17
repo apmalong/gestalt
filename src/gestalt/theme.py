@@ -7,10 +7,12 @@ Ware: keep text and axes low in contrast, and save color for meaning.
 
 import altair as alt
 
+from gestalt.palettes import CONTEXT_GRAY, categorical
+
 THEME_NAME = "gestalt"
 
 INK = "#333333"  # text and the data's default mark color
-MUTED = "#8c8c8c"  # axes, labels and other non-data elements
+MUTED = CONTEXT_GRAY  # axes, labels and other non-data elements
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 
@@ -37,6 +39,7 @@ def theme_config() -> alt.theme.ThemeConfig:
             },
             "title": {"color": INK, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": INK},
+            "range": {"category": list(categorical().colors)},
         }
     }
 

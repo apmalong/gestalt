@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "altair>=5.5,<6",
+    "coloraide==8.17.1",
 ]
 
 [build-system]
