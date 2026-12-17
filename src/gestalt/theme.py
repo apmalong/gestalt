@@ -75,6 +75,11 @@ alt.theme.register(THEME_NAME, enable=False)(theme_config)
 alt.theme.register(DARK_THEME_NAME, enable=False)(partial(theme_config, dark=True))
 
 
+def active_background() -> Background:
+    """The Background of the gestalt theme now enabled: dark for ``gestalt-dark``, else light."""
+    return "dark" if alt.theme.active == DARK_THEME_NAME else "light"
+
+
 def use_theme(dark: bool = False) -> None:
     """Enable the gestalt theme, light or dark, for every chart made afterward.
 
