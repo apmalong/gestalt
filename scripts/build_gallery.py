@@ -253,16 +253,11 @@ def sparklines() -> alt.LayerChart | alt.FacetChart:
     )
 
 
-def themed(make: Callable[[], Any], theme: str) -> dict[str, Any]:
-    """Build the chart under the named theme: gestalt's helpers read its background as they build."""
+def spec(make: Callable[[], Any], theme: str) -> dict[str, Any]:
+    """The Vega-Lite spec of the chart ``make`` builds under the named Altair theme. The theme is
+    on while the chart is built, because gestalt's helpers read its background as they build."""
     alt.theme.enable(theme)
-    return spec(make(), theme)
-
-
-def spec(chart: Any, theme: str) -> dict[str, Any]:
-    """The chart's Vega-Lite spec under the named Altair theme."""
-    alt.theme.enable(theme)
-    result: dict[str, Any] = chart.to_dict()
+    result: dict[str, Any] = make().to_dict()
     if result.get("width") == "container":
         # Fit the whole chart, legend and axis labels included, inside its panel. By default Vega
         # sizes only the plot to the container and adds the legend outside it, so the chart's
@@ -309,8 +304,8 @@ def chart_div(key: str, dark: bool = False, fixed: bool = False) -> str:
 
 def build() -> str:
     specs: dict[str, dict[str, Any]] = {
-        "before": spec(line_chart(), "default"),
-        "after": spec(line_chart(), gestalt.THEME_NAME),
+        "before": spec(line_chart, "default"),
+        "after": spec(line_chart, gestalt.THEME_NAME),
     }
     kinds = {
         "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
@@ -318,19 +313,17 @@ def build() -> str:
         "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
         "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
     }
-    for key, (_, _, make) in kinds.items():
-        specs[f"{key}-light"] = spec(make(), gestalt.THEME_NAME)
-        specs[f"{key}-dark"] = spec(make(), gestalt.DARK_THEME_NAME)
-    m2: dict[str, Callable[[], Any]] = {
+    light_and_dark: dict[str, Callable[[], Any]] = {
+        **{key: make for key, (_, _, make) in kinds.items()},
         "focus-one": focus_one,
         "focus-two": focus_two,
         "focus-hover": focus_hover,
         "bullet": bullets,
         "spark": sparklines,
     }
-    for key, build_chart in m2.items():
-        specs[f"{key}-light"] = themed(build_chart, gestalt.THEME_NAME)
-        specs[f"{key}-dark"] = themed(build_chart, gestalt.DARK_THEME_NAME)
+    for key, make in light_and_dark.items():
+        specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
+        specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
     alt.theme.enable("default")
 
     # What color-blind readers see.
@@ -561,9 +554,9 @@ def write_images(folder: Path) -> list[Path]:
     """Render the README's static images: before, after and the color-blind swatches."""
     folder.mkdir(parents=True, exist_ok=True)
     images = {
-        "before.png": spec(line_chart().properties(width=560), "default"),
-        "after.png": spec(line_chart().properties(width=560), gestalt.THEME_NAME),
-        "color-blind.png": spec(color_blind_swatches(), gestalt.THEME_NAME),
+        "before.png": spec(lambda: line_chart().properties(width=560), "default"),
+        "after.png": spec(lambda: line_chart().properties(width=560), gestalt.THEME_NAME),
+        "color-blind.png": spec(color_blind_swatches, gestalt.THEME_NAME),
     }
     alt.theme.enable("default")
     written = []
