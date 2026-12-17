@@ -13,3 +13,7 @@ came out gray, highlight, gray). Only a separate layer puts the Focus last. Inte
 - `focus()` accepts one unlayered, unfaceted chart of lines, points or unstacked bars, and raises
   `ValueError` for anything else, because it has to rebuild that chart as layers.
 - The result is an `alt.LayerChart`, not the chart that went in.
+- Interactive focus on lines adds a fourth, invisible point layer on top that carries the pointer
+  selection, because Vega-Lite finds the nearest item only among point-like marks.
+- While a series is hovered, the starting view (the static focus, or every series in its own
+  categorical color) and its legend are hidden, so the hovered series is the only one in color.

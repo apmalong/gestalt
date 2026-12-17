@@ -6,7 +6,7 @@ drawn thinner and the focus thicker; points and bars keep their size.
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal
 
 import altair as alt
 import vl_convert as vlc
@@ -28,7 +28,12 @@ _OFFSET_CHANNELS = ("xOffset", "yOffset")
 FocusValue = str | int | float | bool
 
 
-def focus(chart: Any, field: str, values: FocusValue | Sequence[FocusValue]) -> alt.LayerChart:
+def focus(
+    chart: Any,
+    field: str,
+    values: FocusValue | Sequence[FocusValue] | None = None,
+    on: Literal["hover"] | None = None,
+) -> alt.LayerChart:
     """Return ``chart`` with the series where ``field`` is one of ``values`` in focus.
 
     One value is drawn in the highlight; several take the categorical palette's colors in the
@@ -36,21 +41,30 @@ def focus(chart: Any, field: str, values: FocusValue | Sequence[FocusValue]) -> 
 
     Few, *Now You See It* (2009): emphasize the data that matters with a strong color, and draw
     everything else in context gray. Lines also get a heavier focus stroke (``FOCUS_STROKE``).
-    The result is two layers, the context first and the focus on top, because Vega draws the
+    The result is layered, the context first and the focus on top, because Vega draws the
     series of one line mark in sorted order whatever their color (ADR 0003). The chart's own
     color title and legend settings carry over to the focus layer.
+
+    ``on="hover"`` makes the focus follow the pointer. Shneiderman, "The Eyes Have It" (1996):
+    details on demand, so the reader picks the series to read. The series under the pointer, or
+    the nearest line, is drawn on top in the highlight and every other series in gray. Before any
+    pointer, and again after a mouse leaves, the chart shows its starting view: ``values`` in
+    focus, or with no ``values`` every series in its own categorical color. A tap acts as a hover
+    and stays until another series is tapped.
     """
+    if on not in (None, "hover"):
+        raise ValueError(f'focus() takes on=None or on="hover", not on={on!r}.')
+    if on is None and values is None:
+        raise ValueError('focus() needs values to focus, unless on="hover".')
     _require_supported(chart)
-    chosen = _focus_values(values)
     colors = categorical(active_background() == "dark").colors
-    if not chosen or len(chosen) > len(colors):
+    chosen = None if values is None else _focus_values(values)
+    if chosen is not None and not 1 <= len(chosen) <= len(colors):
         raise ValueError(
             f"focus() takes 1 to {len(colors)} values, one per categorical color "
             f"({len(colors)} colors on this background); got {len(chosen)}."
         )
     encoding = chart.to_dict().get("encoding", {})
-    # A Vega expression: Altair's typed filters have no typed way to negate "one of".
-    in_focus = f"indexof({json.dumps(chosen)}, datum[{json.dumps(field)}]) >= 0"
     is_line = _mark_definition(chart)["type"] == "line"
 
     context = _with_stroke(chart, CONTEXT_STROKE, is_line).encode(color=alt.value(CONTEXT_GRAY))
@@ -58,19 +72,66 @@ def focus(chart: Any, field: str, values: FocusValue | Sequence[FocusValue]) -> 
         context = context.encode(
             detail=[*_as_list(encoding.get("detail")), alt.Detail(f"{field}:N")]
         )
-    color = {
-        **_own_color(encoding, field),
-        "field": field,
-        "type": "nominal",
-        "scale": {"domain": chosen, "range": list(colors[: len(chosen)])},
-    }
-    focused = _with_stroke(chart, FOCUS_STROKE, is_line).encode(color=alt.Color(**color))
+    color = {**_own_color(encoding, field), "field": field, "type": "nominal"}
+    if chosen is not None:
+        color["scale"] = {"domain": chosen, "range": list(colors[: len(chosen)])}
+    heavy = _with_stroke(chart, FOCUS_STROKE, is_line)
+    focused = heavy.encode(color=alt.Color(**color))
+    if chosen is not None:
+        # A Vega expression: Altair's typed filters have no typed way to negate "one of".
+        in_focus = f"indexof({json.dumps(chosen)}, datum[{json.dumps(field)}]) >= 0"
+        focused = focused.transform_filter(in_focus)
+        if on is None:
+            context = context.transform_filter(f"!({in_focus})")
 
-    layered: alt.LayerChart = alt.layer(
-        context.transform_filter(f"!({in_focus})"),
-        focused.transform_filter(in_focus),
+    if on is None:
+        static: alt.LayerChart = alt.layer(context, focused)
+        return static
+    return _with_hover(chart, heavy, context, focused, color, is_line, colors[0])
+
+
+def _with_hover(
+    chart: alt.Chart,
+    heavy: alt.Chart,
+    context: alt.Chart,
+    starting: alt.Chart,
+    color: dict[str, Any],
+    is_line: bool,
+    highlight: str,
+) -> alt.LayerChart:
+    """Layer the hovered series (``heavy``, the chart with its focus stroke) over the starting
+    view. The starting view and its legend hide while a series is hovered, so the hovered one
+    stands alone against the gray context and no legend names colors that are not shown."""
+    # A touch pointer fires pointerout as the finger lifts, which would undo the tap at once.
+    hover = alt.selection_point(
+        fields=[color["field"]],
+        on="pointerover",
+        clear="pointerout[event.pointerType !== 'touch']",
+        nearest=is_line,
     )
-    return layered
+    hovering = f"length(data({json.dumps(hover.name + '_store')}))"
+    # Hidden by opacity, not filtered out: a filter would remove the mark under the pointer.
+    fade = {"expr": f"{hovering} ? 0 : 1"}
+    legend = color.get("legend", {})
+    if legend is not None:
+        color = {
+            **color,
+            "legend": {**legend, "symbolOpacity": fade, "labelOpacity": fade, "titleOpacity": fade},
+        }
+    starting = starting.encode(
+        color=alt.Color(**color), opacity=alt.condition(hovering, alt.value(0), alt.value(1))
+    )
+    hovered = heavy.encode(color=alt.value(highlight)).transform_filter(
+        {"param": hover.name, "empty": False}
+    )
+    if not is_line:
+        layered: alt.LayerChart = alt.layer(context.add_params(hover), starting, hovered)
+        return layered
+    # Vega-Lite finds the nearest item only among point-like marks, not lines: an invisible
+    # point layer on top carries the selection.
+    targets = chart.mark_point(opacity=0).encode(color=alt.value(CONTEXT_GRAY)).add_params(hover)
+    lines: alt.LayerChart = alt.layer(context, starting, hovered, targets)
+    return lines
 
 
 def _focus_values(values: Any) -> list[Any]:

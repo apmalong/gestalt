@@ -45,6 +45,11 @@ The data a chart is about, drawn in the Highlight (or the first categorical colo
 series) while the rest of the data stays in Context gray.
 _Avoid_: Selection, emphasis, highlight (Highlight is the color, not the act)
 
+**Starting view**:
+What an interactive Focus shows before the reader points at a series, and again once they stop:
+the Focus chosen in advance, or every series in its own categorical color when none was chosen.
+_Avoid_: Default view, initial state
+
 **Bullet graph**:
 A bar showing one measure against a target and a few qualitative Bands, after Few; a compact
 replacement for a gauge.

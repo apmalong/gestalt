@@ -38,6 +38,8 @@ gestalt.focus(lines, "region", "East")
 
 Pass a list to focus several series: `gestalt.focus(lines, "region", ["East", "North"])`. They take the categorical palette's colors in the order given, so you can focus at most five series on light and six on dark.
 
+Pass `on="hover"` to let the reader choose: the series under the pointer (the nearest one, for lines) is drawn on top in the highlight and every other series in gray. On a touch screen a tap does the same, and the focus stays until another series is tapped. Before the pointer arrives, and after it leaves, the chart shows the `values` you gave in focus, or with no `values` every series in its own categorical color: `gestalt.focus(lines, "region", on="hover")`. The legend fades while a series is hovered, since it names the starting colors.
+
 `focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
 ## Palettes

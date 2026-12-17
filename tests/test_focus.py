@@ -210,3 +210,100 @@ def test_an_area_chart_is_refused() -> None:
 
     with pytest.raises(ValueError, match="area"):
         gestalt.focus(chart, "region", "East")
+
+
+def _params(chart: alt.LayerChart) -> list[dict[str, Any]]:
+    params: list[dict[str, Any]] = chart.to_dict()["params"]
+    return params
+
+
+def _line_strokes(chart: alt.LayerChart) -> list[str]:
+    svg = vlc.vegalite_to_svg(chart.to_dict())
+    return re.findall(r'aria-roledescription="line mark"[^>]*stroke="(#[0-9a-fA-F]{6})"', svg)
+
+
+def test_hover_focus_selects_the_nearest_line_on_pointerover() -> None:
+    gestalt.use_theme()
+
+    (param,) = _params(gestalt.focus(_lines(), "region", on="hover"))
+
+    assert param["select"]["on"] == "pointerover"
+    assert (param["select"]["fields"], param["select"]["nearest"]) == (["region"], True)
+
+
+def test_hover_focus_on_points_selects_the_mark_under_the_pointer() -> None:
+    gestalt.use_theme()
+    points = alt.Chart(SERIES).mark_point().encode(x="x:Q", y="y:Q", color="region:N")
+
+    (param,) = _params(gestalt.focus(points, "region", on="hover"))
+
+    assert param["select"]["on"] == "pointerover"
+    assert not param["select"].get("nearest", False)
+
+
+def test_hover_focus_draws_the_hovered_series_on_top() -> None:
+    gestalt.use_theme()
+    chart = gestalt.focus(_lines(), "region", on="hover")
+
+    (param,) = _params(chart)
+    selected = {"filter": {"param": param["name"], "empty": False}}
+    drawn = [layer for layer in _layers(chart) if layer["mark"].get("opacity") != 0]
+    top = drawn[-1]
+
+    assert selected in top["transform"]
+
+    assert (top["mark"]["strokeWidth"], top["encoding"]["color"]) == (2.5, {"value": highlight()})
+
+
+def test_hover_focus_starts_with_the_given_values_in_focus() -> None:
+    gestalt.use_theme()
+
+    strokes = _line_strokes(gestalt.focus(_lines(), "region", "East", on="hover"))
+
+    assert strokes == [CONTEXT_GRAY, CONTEXT_GRAY, CONTEXT_GRAY, highlight()]
+
+
+def test_hover_focus_without_values_starts_with_every_series_in_its_categorical_color() -> None:
+    gestalt.use_theme()
+
+    strokes = _line_strokes(gestalt.focus(_lines(), "region", on="hover"))
+
+    assert strokes[-3:] == list(categorical().colors[:3])
+
+
+def test_static_focus_needs_values() -> None:
+    with pytest.raises(ValueError, match="values"):
+        gestalt.focus(_lines(), "region")
+
+
+def test_focus_refuses_an_unknown_trigger() -> None:
+    with pytest.raises(ValueError, match="click"):
+        gestalt.focus(_lines(), "region", "East", on="click")  # type: ignore[arg-type]
+
+
+def test_hover_focus_fades_the_starting_legend_while_a_series_is_hovered() -> None:
+    gestalt.use_theme()
+    chart = gestalt.focus(_lines(), "region", "East", on="hover")
+
+    (param,) = _params(chart)
+    (legend,) = [
+        layer["encoding"]["color"]["legend"]
+        for layer in _layers(chart)
+        if "legend" in layer["encoding"].get("color", {})
+    ]
+
+    hovering = f'length(data("{param["name"]}_store"))'
+    assert (
+        legend["symbolOpacity"]
+        == legend["labelOpacity"]
+        == legend["titleOpacity"]
+        == {"expr": f"{hovering} ? 0 : 1"}
+    )
+
+
+def test_a_tap_keeps_its_focus_when_the_finger_lifts() -> None:
+    gestalt.use_theme()
+
+    (param,) = _params(gestalt.focus(_lines(), "region", on="hover"))
+
+    assert param["select"]["clear"] == "pointerout[event.pointerType !== 'touch']"
