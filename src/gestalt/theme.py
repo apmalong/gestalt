@@ -23,9 +23,10 @@ from gestalt.palettes import (
 THEME_NAME = "gestalt"
 DARK_THEME_NAME = "gestalt-dark"
 
-# Text and the data's default mark color: near-black on light, near-white on dark, each softer than
-# pure black or white so text does not glare against the background (Ware).
 INK: dict[Background, str] = {"light": "#333333", "dark": "#e0e0e0"}
+"""Text and the data's default mark color for each background: near-black on light, near-white on
+dark. Each is softer than pure black or white, because maximum luminance contrast makes text glare
+and vibrate against its background (Ware, *Information Visualization: Perception for Design*)."""
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 
@@ -33,13 +34,14 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
     """Return the theme's Vega-Lite config for the light or dark background."""
     background: Background = "dark" if dark else "light"
     ink = INK[background]
+    ramp = list(sequential(dark).colors)
     ranges: alt.theme.RangeConfigKwds = {
         "category": list(categorical(dark).colors),
-        "ramp": list(sequential(dark).colors),
+        "ramp": ramp,
         # A plain list would give ordinal levels the first stops only; a scheme makes Vega sample
         # them evenly inside the ramp. Vega-Lite's schema accepts a scheme of colors here, but
         # Altair's typed config leaves that form out.
-        "ordinal": {"scheme": list(sequential(dark).colors)},  # type: ignore[typeddict-item]
+        "ordinal": {"scheme": ramp},  # type: ignore[typeddict-item]
     }
     if not dark:  # the dark diverging ramp arrives with #6
         ranges["diverging"] = list(diverging().colors)

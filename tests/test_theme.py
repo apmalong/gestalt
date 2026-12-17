@@ -79,5 +79,4 @@ def test_the_dark_theme_colors_with_the_dark_palettes() -> None:
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_ordinal_levels_are_sampled_across_the_sequential_ramp(dark: bool) -> None:
-    # A plain list would hand ordinal levels the first stops only; a scheme makes Vega spread them.
     assert _config(dark)["range"]["ordinal"] == {"scheme": list(sequential(dark).colors)}

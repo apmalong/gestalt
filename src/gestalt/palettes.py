@@ -98,9 +98,14 @@ def sequential(dark: bool = False) -> Palette:
     under color blindness. Nine evenly spaced samples, oriented so low values sit near the
     background (ADR 0001): yellow → purple on light, purple → yellow on dark.
     """
-    if dark:
-        return Palette("viridis-dark", "sequential", _VIRIDIS, "dark", _VIRIDIS_SOURCE)
-    return Palette("viridis-light", "sequential", _VIRIDIS[::-1], "light", _VIRIDIS_SOURCE)
+    background: Background = "dark" if dark else "light"
+    return Palette(
+        name=f"viridis-{background}",
+        kind="sequential",
+        colors=_VIRIDIS if dark else _VIRIDIS[::-1],
+        background=background,
+        source=_VIRIDIS_SOURCE,
+    )
 
 
 def diverging() -> Palette:
