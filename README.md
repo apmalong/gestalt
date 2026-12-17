@@ -21,6 +21,21 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 alt.Chart(df).mark_line().encode(x="date:T", y="value:Q")
 ```
 
+## Focus
+
+Draw the series that matter in the highlight color and the rest in context gray (Few):
+
+```python
+import altair as alt
+import gestalt
+
+gestalt.use_theme()
+lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region:N")
+gestalt.focus(lines, "region", "East")
+```
+
+`focus()` returns an ordinary Altair layered chart. The other series are drawn first, thin and gray, and the focus is drawn on top, thicker and in the highlight, so no gray line crosses over it (ADR 0003). It takes one line chart. Layered and faceted charts raise `ValueError`; layer or facet the result instead.
+
 ## Palettes
 
 Every palette gestalt ships passes `gestalt.check` (ADR 0001):

@@ -5,6 +5,15 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 """
 
 from gestalt.check import Problem, check
+from gestalt.focus import focus
 from gestalt.theme import DARK_THEME_NAME, THEME_NAME, theme_config, use_theme
 
-__all__ = ["DARK_THEME_NAME", "THEME_NAME", "Problem", "check", "theme_config", "use_theme"]
+__all__ = [
+    "DARK_THEME_NAME",
+    "THEME_NAME",
+    "Problem",
+    "check",
+    "focus",
+    "theme_config",
+    "use_theme",
+]
