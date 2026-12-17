@@ -42,6 +42,17 @@ Pass `on="hover"` to let the reader choose: the series under the pointer (the ne
 
 `focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
+## Sparklines
+
+A sparkline is a word-sized line with no axes, gridlines or frame (Tufte, *Beautiful Evidence*, 2006):
+
+```python
+gestalt.sparkline(prices, x="day", y="close", marks=("last", "min", "max"), label=True)
+gestalt.sparkline(sales, x="month:T", y="revenue", by="region")
+```
+
+Each line is 100×20px, 1px wide and in context gray. `marks` dots the last value in the highlight and the lowest and highest in ink; `label=True` writes the last value to the right. With `by`, you get one sparkline per value, named at the left in the order they first appear in the data. The rows share the x scale, and each has its own y scale, since a sparkline shows the shape of its series rather than its size against the others.
+
 ## Palettes
 
 Every palette gestalt ships passes `gestalt.check` (ADR 0001):
