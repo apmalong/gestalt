@@ -5,7 +5,9 @@ highlight need a WCAG contrast ratio of at least 3:1 against their background. E
 categorical colors needs CIEDE2000 ΔE of at least 10 under simulated protanopia and deuteranopia
 (Machado 2009) and tritanopia (Brettel 1997) at full severity. Ramps instead keep a strict
 lightness (CIELAB L\*) order measured from the background, because lightness survives every kind of
-color blindness.
+color blindness: a sequential ramp moves away from the background stop by stop, and a diverging ramp
+does so on both sides of its middle stop. A diverging ramp also needs arm balance (mirrored stops
+within 5 L\* of each other) and two ends that pass color-blind separation.
 
 We keep published palettes rather than adjusting their colors, so the rules trim them: on white the
 categorical palette is the five Okabe–Ito colors that reach 3:1 (orange, sky blue and yellow fall
