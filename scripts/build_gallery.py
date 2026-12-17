@@ -222,6 +222,11 @@ def spec(chart: alt.Chart | alt.LayerChart, theme: str) -> dict[str, Any]:
     """The chart's Vega-Lite spec under the named Altair theme."""
     alt.theme.enable(theme)
     result: dict[str, Any] = chart.to_dict()
+    if result.get("width") == "container":
+        # Fit the whole chart, legend and axis labels included, inside its panel. By default Vega
+        # sizes only the plot to the container and adds the legend outside it, so the chart's
+        # background spills past the panel's right edge.
+        result["autosize"] = {"type": "fit", "contains": "padding"}
     return result
 
 
@@ -352,7 +357,7 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .two{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}}
 .panel{{background:var(--panel);border-radius:10px;padding:16px}}
 .panel h3{{margin-bottom:10px}}
-.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%}}
+.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%;overflow:hidden}}
 .chart.dark{{background:#1e1e1e}}
 .chart>div,.chart .vega-embed{{width:100%}}
 .pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
