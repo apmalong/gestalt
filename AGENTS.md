@@ -1,0 +1,39 @@
+# Agent instructions
+
+gestalt is a Python package that builds Altair / Vega-Lite charts whose defaults follow the
+visualization research of Tufte, Few, Ware and Cleveland & McGill. The README's "Principles"
+section is the design brief: every default the package sets serves one of those principles.
+
+## Engineering rules
+- Python 3.12+, typed code (`mypy --strict`), `pytest`, `ruff`.
+- The public API returns ordinary Altair objects, so a user can keep composing them with
+  Altair. A helper adds encodings or config to a chart; it never hides the chart.
+- A design default cites its source (author and work) in the docstring of the code that sets it.
+- Test a chart through its Vega-Lite spec (`chart.to_dict()`); render it with `vl_convert`
+  when the test is about the output a reader sees.
+
+## Development workflow
+All development follows Matt Pocock's engineering skills (`mattpocock-skills` plugin). Tasks live
+only in GitHub Issues (`docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`).
+1. **Design** (when terms, scope or architecture change): `grilling`, then `domain-modeling` to
+   record terms in `GLOSSARY.md` and decisions in `docs/adr/` (`docs/agents/domain.md`).
+2. **Spec:** one spec issue per milestone in `docs/plan.md`, labeled `ready-for-agent`, with test
+   seams agreed with the owner.
+3. **Tickets:** tracer-bullet vertical slices as sub-issues of the spec, with native blocked-by
+   links and `ready-for-agent`. Work the frontier: tickets whose blockers are all closed.
+4. **Build:** one branch and one PR per ticket; `tdd` at the agreed seams; run the gates below,
+   then `code-review` against `main`.
+5. **Pull request:** body from the `pr` skill. Close each ticket with its own keyword:
+   "Closes #A, closes #B". `main` is protected (PR plus the `quality` check, admins included);
+   the owner merges. One PR open at a time.
+
+## Gates
+Run from the repo root; CI runs the same commands in the `quality` job.
+```sh
+uv run ruff check --no-cache .
+uv run ruff format --check .
+uv run mypy src tests
+uv run pytest
+```
+On Windows, call `.venv/Scripts/python.exe -m pytest` directly: a timeout around `uv run`
+orphans pytest and hangs.
