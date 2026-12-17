@@ -27,5 +27,6 @@ orange under tritanopia). Vega's default Tableau10 fails both rules (ΔE 1.2 und
 - Few categories get distinct colors (five on white). Charts with more should highlight one series
   and draw the rest in context gray, not cycle colors.
 - No published diverging ramp has a dark midpoint, so the dark diverging ramp is derived from the
-  ColorBrewer RdBu end hues and must pass the same ramp checks. It is the one data ramp gestalt
+  ColorBrewer RdBu red and blue (the hue and chroma of each arm's most saturated stop) and must pass
+  the same ramp checks. It is the one data ramp gestalt
   designs itself.
