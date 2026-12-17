@@ -56,7 +56,19 @@ for problem in check(mine):
 
 ## Gallery
 
-`python scripts/build_gallery.py` writes `build/gallery/index.html`: the same charts under Altair's default theme and under gestalt, each categorical palette as color-blind readers see it, every palette with its `check()` result, and each kind of color on light and dark. Charts render live with Vega (internet needed).
+**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, and a preview of highlighting. It is rebuilt from `main` on every merge.
+
+The same chart before and after `gestalt.use_theme()`:
+
+| Altair default | gestalt |
+|---|---|
+| ![A line chart of five regions in Altair's default theme, with a chart frame, gridlines and Vega's default colors](docs/images/before.png) | ![The same chart in gestalt's theme: no frame or gridlines, gray axes, and Okabe–Ito colors](docs/images/after.png) |
+
+What color-blind readers see of each categorical palette. Vega's default colors merge into look-alike olives and grays; gestalt's stay apart:
+
+![Swatches of Altair's default palette and gestalt's palette under normal vision and simulated protanopia, deuteranopia and tritanopia](docs/images/color-blind.png)
+
+Build the gallery locally with `python scripts/build_gallery.py` (writes `build/gallery/index.html`; the charts load Vega from a CDN). Re-render these images with `python scripts/build_gallery.py --images docs/images` after a change to the theme or palettes.
 
 ## Development
 

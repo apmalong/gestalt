@@ -1,24 +1,30 @@
 """Build a one-page gallery of what gestalt does, as live Vega-Lite charts.
 
-    python scripts/build_gallery.py            # writes build/gallery/index.html
-    python scripts/build_gallery.py OUT.html   # or anywhere else
+    python scripts/build_gallery.py                        # writes build/gallery/index.html
+    python scripts/build_gallery.py OUT.html               # or anywhere else
+    python scripts/build_gallery.py --images docs/images   # the README's static images instead
 
 The page shows the same charts under Altair's default theme and under gestalt, what color-blind
 readers see of each categorical palette, every palette on both backgrounds with its check()
 result, and one chart of each kind on light and dark. The data is synthetic and seeded, so the
 page is the same on every run. Charts render in the browser with Vega from a CDN, with tooltips.
+
+GitHub shows no JavaScript in a README, so ``--images`` renders a few of the same charts to PNG
+with vl-convert for the README; the live page is deployed to GitHub Pages by
+.github/workflows/pages.yml.
 """
 
+import argparse
 import html
 import json
 import random
-import sys
 from itertools import combinations
 from pathlib import Path
 from typing import Any
 
 import altair as alt
 import pandas as pd
+import vl_convert as vlc
 from coloraide import Color
 
 import gestalt
@@ -442,11 +448,59 @@ for (const el of document.querySelectorAll("[data-spec]")) {{
 """
 
 
+def color_blind_swatches() -> alt.Chart:
+    """Tableau10 and gestalt's categorical palette, as seen under each simulated vision."""
+    rows = []
+    for palette, label in [(TABLEAU10, "Altair default"), (categorical(), "gestalt")]:
+        for vision in (None, "protan", "deutan", "tritan"):
+            for i, color in enumerate(palette.colors):
+                seen = simulate(color, vision)
+                rows.append({"palette": label, "vision": vision or "normal", "i": i, "c": seen})
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(rows))
+        .mark_rect(stroke=BACKGROUND_COLORS["light"], strokeWidth=2)
+        .encode(
+            x=alt.X("i:O", axis=None),
+            y=alt.Y("palette:N", title=None, sort=["Altair default", "gestalt"]),
+            color=alt.Color("c:N", scale=None),
+            column=alt.Column(
+                "vision:N", title=None, sort=["normal", "protan", "deutan", "tritan"]
+            ),
+        )
+        .properties(width=150, height=60)
+    )
+    return chart
+
+
+def write_images(folder: Path) -> list[Path]:
+    """Render the README's static images: before, after and the color-blind swatches."""
+    folder.mkdir(parents=True, exist_ok=True)
+    images = {
+        "before.png": spec(line_chart().properties(width=560), "default"),
+        "after.png": spec(line_chart().properties(width=560), gestalt.THEME_NAME),
+        "color-blind.png": spec(color_blind_swatches(), gestalt.THEME_NAME),
+    }
+    alt.theme.enable("default")
+    written = []
+    for name, chart_spec in images.items():
+        path = folder / name
+        path.write_bytes(vlc.vegalite_to_png(chart_spec, scale=2))
+        written.append(path)
+    return written
+
+
 def main() -> None:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(), encoding="utf-8")
-    print(out)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("out", nargs="?", type=Path, default=OUT, help="the HTML file to write")
+    parser.add_argument("--images", type=Path, help="write the README's PNGs here instead")
+    args = parser.parse_args()
+    if args.images:
+        for path in write_images(args.images):
+            print(path)
+        return
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(build(), encoding="utf-8")
+    print(args.out)
 
 
 if __name__ == "__main__":
