@@ -74,7 +74,9 @@ def test_the_ink_stays_readable_on_the_band_farthest_from_the_background(dark: b
     assert ratio >= 3.0
 
 
-def test_the_bands_are_five_grays() -> None:
-    for color in bands().colors + bands(dark=True).colors:
-        assert Color(color).convert("lch")["chroma"] < 1
-    assert len(bands().colors) == 5
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_the_bands_are_five_grays(dark: bool) -> None:
+    colors = bands(dark).colors
+
+    assert len(colors) == 5
+    assert all(c[1:3] == c[3:5] == c[5:7] for c in colors)  # red, green and blue equal

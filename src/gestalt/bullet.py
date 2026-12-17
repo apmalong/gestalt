@@ -5,11 +5,12 @@ from typing import Any
 
 import altair as alt
 
-from gestalt.palettes import bands
+from gestalt.palettes import band_colors, bands
 from gestalt.theme import INK, active_background
 
 BAND_HEIGHT = 24
-"""Height of the bands, in px: the full height of one bullet."""
+"""Height of the bands, in px: the full height of one bullet. Few (2006), "Bullet Graph Design
+Specification": a bullet is compact, about the height of a line of a table."""
 MEASURE_HEIGHT = 8
 """Height of the measure bar, in px. Few (2006), "Bullet Graph Design Specification": the measure
 is a bar about a third as tall as the bands, so it reads over them."""
@@ -17,11 +18,12 @@ TARGET_LENGTH = 16
 """Length of the target tick, in px. Few (2006): the comparative measure is a short line
 perpendicular to the bar, taller than the measure but shorter than the bands."""
 TARGET_THICKNESS = 2
-"""Thickness of the target tick, in px."""
+"""Thickness of the target tick, in px: Few (2006) draws it as a line, about as thin as text."""
 ROW_GAP = 12
-"""Space between two bullets, in px, beyond the axis each one draws."""
+"""Space between two bullets, in px, beyond the axis each one draws: enough that each bullet
+reads as one group with its own axis (Ware, *Information Visualization*, 2004: proximity)."""
 
-_ORDER = "gestalt_bullet_order"  # the window below names it as a keyword
+_ORDER = "gestalt_bullet_order"
 MIN_RANGES = 2
 MAX_RANGES = len(bands().colors)
 
@@ -38,14 +40,17 @@ def bullet(
     takes the band farthest from the background; the others take the bands nearest it, so the
     bands stay quiet behind the measure. Each row has its own x scale, as in Few's
     specification, because the rows of a bullet graph usually measure different things.
+
+    ``data`` has one row per bullet, so each ``label`` must be unique: rows that share a label are
+    drawn as one bullet. The names are axis labels in ink rather than context gray, because they
+    say what each bullet measures (Few, 2006: the label is part of the graph, read first).
     """
     if not MIN_RANGES <= len(ranges) <= MAX_RANGES:
         raise ValueError(
             f"bullet() takes {MIN_RANGES} to {MAX_RANGES} ranges, one per band; got {len(ranges)}."
         )
     background = active_background()
-    stops = bands(background == "dark").colors
-    colors = [stops[-1], *reversed(stops[: len(ranges) - 1])]
+    colors = band_colors(len(ranges), background == "dark")
     ink = INK[background]
     # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
     # Vega-Lite's left-hand facet labels do not line up.
@@ -78,7 +83,7 @@ def bullet(
     order = alt.EncodingSortField(_ORDER, op="min")
     faceted: alt.FacetChart = (
         one_bullet.facet(row=alt.Row(f"{label}:N", sort=order, header=header), spacing=ROW_GAP)
-        .transform_window(gestalt_bullet_order="row_number()")
+        .transform_window(window=[alt.WindowFieldDef.from_dict({"op": "row_number", "as": _ORDER})])
         .resolve_scale(x="independent", y="independent")
     )
     return faceted

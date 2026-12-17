@@ -64,11 +64,6 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
                 "titleColor": CONTEXT_GRAY,
                 "titleFontWeight": "normal",
             },
-            "header": {  # facet labels, read like axis labels
-                "labelColor": CONTEXT_GRAY,
-                "titleColor": CONTEXT_GRAY,
-                "titleFontWeight": "normal",
-            },
             "title": {"color": ink, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": ink},
             "range": ranges,

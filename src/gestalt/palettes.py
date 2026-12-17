@@ -167,7 +167,9 @@ _BANDS: dict[Background, tuple[str, ...]] = {
     "light": ("#eeeeee", "#d7d7d7", "#c1c1c1", "#ababab", "#969696"),  # L* 94, 86, 78, 70, 62
     "dark": ("#2c2c2c", "#3e3e3e", "#505050", "#636363", "#777777"),  # L* 18, 26, 34, 42, 50
 }  # fmt: skip
-_BANDS_SOURCE = 'Few (2006), "Bullet Graph Design Specification": grays for qualitative ranges'
+_BANDS_SOURCE = (
+    'gestalt, after Few (2006), "Bullet Graph Design Specification": grays for qualitative ranges'
+)
 
 
 def bands(dark: bool = False) -> Palette:
@@ -187,3 +189,16 @@ def bands(dark: bool = False) -> Palette:
         background=background,
         source=_BANDS_SOURCE,
     )
+
+
+def band_colors(ranges: int, dark: bool = False) -> list[str]:
+    """The band colors for a bullet with ``ranges`` ranges, from the worst range to the best.
+
+    The worst range takes the stop farthest from the background; the others take the stops
+    nearest it, so with fewer than five ranges the bands stay quiet behind the measure (Few
+    (2006), "Bullet Graph Design Specification": the worst range is the most intense gray).
+    """
+    stops = bands(dark).colors
+    if not 1 <= ranges <= len(stops):
+        raise ValueError(f"There are {len(stops)} bands; got {ranges} ranges.")
+    return [stops[-1], *reversed(stops[: ranges - 1])]

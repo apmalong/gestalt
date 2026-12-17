@@ -106,16 +106,3 @@ def _hex(fill: str) -> str:
         return fill
     r, g, b = (int(n) for n in re.findall(r"\d+", fill))
     return f"#{r:02x}{g:02x}{b:02x}"
-
-
-def test_facet_headers_are_drawn_in_context_gray_like_axis_labels() -> None:
-    gestalt.use_theme(dark=True)
-    data = pd.DataFrame({"g": ["a", "b"], "v": [1, 2]})
-    chart = alt.Chart(data).mark_bar().encode(x="v:Q").facet(row="g:N")
-
-    svg = vlc.vegalite_to_svg(chart.to_dict())
-
-    headers = re.findall(
-        r"aria-label=\"Title text '[ab]'\"[^>]*><text[^>]*fill=\"(#[0-9a-fA-F]{6})\"", svg
-    )
-    assert headers and set(headers) == {CONTEXT_GRAY}

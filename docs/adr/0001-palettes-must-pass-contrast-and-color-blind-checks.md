@@ -28,5 +28,8 @@ orange under tritanopia). Vega's default Tableau10 fails both rules (ΔE 1.2 und
   and draw the rest in context gray, not cycle colors.
 - No published diverging ramp has a dark midpoint, so the dark diverging ramp is derived from the
   ColorBrewer RdBu red and blue (the hue and chroma of each arm's most saturated stop) and must pass
-  the same ramp checks. It is the one data ramp gestalt
-  designs itself.
+  the same ramp checks. It is one of two ramps gestalt designs itself.
+- The bands behind a bullet graph are the other: five grays in equal CIELAB L* steps outward
+  from each background, after Few's bullet graph specification. The farthest stays at least 3:1
+  against the theme's ink, so the measure and target stay readable over it. They pass the same
+  ramp checks.
