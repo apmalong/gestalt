@@ -54,6 +54,10 @@ for problem in check(mine):
 # color-blind separation ('#ff7f0e', '#2ca02c') 2.5 protan
 ```
 
+## Gallery
+
+`python scripts/build_gallery.py` writes `build/gallery/index.html`: the same charts under Altair's default theme and under gestalt, each categorical palette as color-blind readers see it, every palette with its `check()` result, and each kind of color on light and dark. Charts render live with Vega (internet needed).
+
 ## Development
 
 ```sh

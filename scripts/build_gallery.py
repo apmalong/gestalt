@@ -1,0 +1,453 @@
+"""Build a one-page gallery of what gestalt does, as live Vega-Lite charts.
+
+    python scripts/build_gallery.py            # writes build/gallery/index.html
+    python scripts/build_gallery.py OUT.html   # or anywhere else
+
+The page shows the same charts under Altair's default theme and under gestalt, what color-blind
+readers see of each categorical palette, every palette on both backgrounds with its check()
+result, and one chart of each kind on light and dark. The data is synthetic and seeded, so the
+page is the same on every run. Charts render in the browser with Vega from a CDN, with tooltips.
+"""
+
+import html
+import json
+import random
+import sys
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+import altair as alt
+import pandas as pd
+from coloraide import Color
+
+import gestalt
+from gestalt import check
+from gestalt.palettes import (
+    BACKGROUND_COLORS,
+    CONTEXT_GRAY,
+    Palette,
+    categorical,
+    diverging,
+    highlight,
+    sequential,
+)
+
+OUT = Path(__file__).parents[1] / "build" / "gallery" / "index.html"
+
+# The versions Altair 5.5 targets (alt.VEGALITE_VERSION), newest matching releases of the others.
+VEGA = "https://cdn.jsdelivr.net/npm/vega@5.33.1/build/vega.min.js"
+VEGA_LITE = "https://cdn.jsdelivr.net/npm/vega-lite@5.20.1/build/vega-lite.min.js"
+VEGA_EMBED = "https://cdn.jsdelivr.net/npm/vega-embed@6.29.0/build/vega-embed.min.js"
+
+TABLEAU10 = Palette(
+    name="tableau10",
+    kind="categorical",
+    colors=(
+        "#4c78a8",
+        "#f58518",
+        "#e45756",
+        "#72b7b2",
+        "#54a24b",
+        "#eeca3b",
+        "#b279a2",
+        "#ff9da6",
+        "#9d755d",
+        "#bab0ac",
+    ),  # fmt: skip
+    background="light",
+    source="Vega's default categorical scheme",
+)
+VISIONS = {"protan": "machado", "deutan": "machado", "tritan": "brettel"}
+REGIONS = ["North", "South", "East", "West", "Central"]
+
+
+# --- sample data -----------------------------------------------------------------------------
+
+
+def regions_by_month() -> list[dict[str, Any]]:
+    rng = random.Random(7)
+    rows = []
+    for region in REGIONS:
+        level = rng.uniform(80, 120)
+        for m in range(24):
+            level += rng.gauss(0.8, 4)
+            month = f"{2025 + m // 12}-{m % 12 + 1:02d}-01"
+            rows.append({"region": region, "month": month, "index": round(level, 1)})
+    return rows
+
+
+def activity_by_hour() -> list[dict[str, Any]]:
+    rng = random.Random(11)
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    rows = []
+    for d, day in enumerate(days):
+        for hour in range(24):
+            work = 60 if d < 5 and 8 <= hour <= 18 else 0
+            evening = 35 if 19 <= hour <= 22 else 0
+            weekend = 30 if d >= 5 and 10 <= hour <= 20 else 0
+            visits = 5 + work + evening + weekend + rng.uniform(0, 15)
+            rows.append({"day": day, "hour": hour, "visits": round(visits)})
+    return rows
+
+
+def anomaly_by_month() -> list[dict[str, Any]]:
+    rng = random.Random(3)
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    rows = []
+    for year in range(2015, 2027):
+        for month in months:
+            anomaly = (year - 2020.5) * 0.25 + rng.gauss(0, 0.6)
+            rows.append({"year": str(year), "month": month, "anomaly": round(anomaly, 2)})
+    return rows
+
+
+def survey_answers() -> list[dict[str, Any]]:
+    rng = random.Random(5)
+    levels = ["Very poor", "Poor", "Fair", "Good", "Very good"]
+    rows = []
+    for feature in ["Search", "Checkout", "Reviews", "Delivery", "Returns", "Support"]:
+        weights = [rng.uniform(0.2, 1) * (1 + i * rng.uniform(0, 0.8)) for i in range(5)]
+        total = sum(weights)
+        for level, w in zip(levels, weights, strict=True):
+            rows.append({"feature": feature, "answer": level, "share": round(w / total, 3)})
+    return rows
+
+
+# --- charts -----------------------------------------------------------------------------------
+
+LEVELS = ["Very poor", "Poor", "Fair", "Good", "Very good"]
+
+
+def line_chart() -> alt.Chart:
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(regions_by_month()))
+        .mark_line(strokeWidth=2)
+        .encode(
+            x=alt.X("month:T", title=None),
+            y=alt.Y("index:Q", title="Sales index", scale=alt.Scale(zero=False)),
+            color=alt.Color("region:N", title="Region"),
+            tooltip=["region:N", alt.Tooltip("month:T", format="%b %Y"), "index:Q"],
+        )
+        .properties(width="container", height=240)
+    )
+    return chart
+
+
+def heatmap() -> alt.Chart:
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(activity_by_hour()))
+        .mark_rect()
+        .encode(
+            x=alt.X("hour:O", title="Hour"),
+            y=alt.Y("day:O", title=None, sort=["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
+            color=alt.Color("visits:Q", title="Visits"),
+            tooltip=["day:O", "hour:O", "visits:Q"],
+        )
+        .properties(width="container", height=200)
+    )
+    return chart
+
+
+def anomaly_map() -> alt.Chart:
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(anomaly_by_month()))
+        .mark_rect()
+        .encode(
+            x=alt.X("month:O", title=None, sort=None),
+            y=alt.Y("year:O", title=None),
+            color=alt.Color(
+                "anomaly:Q",
+                title="°C vs mean",
+                scale=alt.Scale(type="linear", domainMid=0, reverse=True),  # warm is red
+            ),
+            tooltip=["year:O", "month:O", "anomaly:Q"],
+        )
+        .properties(width="container", height=240)
+    )
+    return chart
+
+
+def survey_bars() -> alt.Chart:
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(survey_answers()))
+        .mark_bar()
+        .encode(
+            y=alt.Y("feature:N", title=None),
+            x=alt.X(
+                "share:Q", title="Share of answers", stack="normalize", axis=alt.Axis(format="%")
+            ),
+            color=alt.Color("answer:O", title="Answer", sort=LEVELS),
+            order=alt.Order("rank:Q"),
+            tooltip=["feature:N", "answer:O", alt.Tooltip("share:Q", format=".0%")],
+        )
+        .transform_calculate(rank=f"indexof({json.dumps(LEVELS)}, datum.answer)")
+        .properties(width="container", height=200)
+    )
+    return chart
+
+
+def highlighted_lines(dark: bool) -> alt.LayerChart:
+    """Milestone 2 by hand: one series in the highlight color, the rest in context gray."""
+    focus = "East"
+    base = alt.Chart(pd.DataFrame(regions_by_month())).encode(
+        x=alt.X("month:T", title=None),
+        y=alt.Y("index:Q", title="Sales index", scale=alt.Scale(zero=False)),
+    )
+    lines = base.mark_line(strokeWidth=2).encode(
+        color=alt.condition(
+            alt.datum.region == focus, alt.value(highlight(dark)), alt.value(CONTEXT_GRAY)
+        ),
+        detail="region:N",
+        tooltip=["region:N", alt.Tooltip("month:T", format="%b %Y"), "index:Q"],
+    )
+    label = (
+        base.transform_filter(alt.datum.region == focus)
+        .transform_window(rank="rank()", sort=[alt.SortField("month", order="descending")])
+        .transform_filter(alt.datum.rank == 1)
+        .mark_text(align="left", dx=6, fontWeight="bold", color=highlight(dark))
+        .encode(text="region:N")
+    )
+    layered: alt.LayerChart = (lines + label).properties(width="container", height=240)
+    return layered
+
+
+def spec(chart: alt.Chart | alt.LayerChart, theme: str) -> dict[str, Any]:
+    """The chart's Vega-Lite spec under the named Altair theme."""
+    alt.theme.enable(theme)
+    result: dict[str, Any] = chart.to_dict()
+    return result
+
+
+# --- color-blind view ------------------------------------------------------------------------
+
+
+def simulate(color: str, vision: str | None) -> str:
+    if vision is None:
+        return color
+    seen = Color(color).filter(vision, method=VISIONS[vision]).clip()
+    return str(seen.convert("srgb").to_string(hex=True))
+
+
+def min_separation(colors: tuple[str, ...], vision: str | None) -> float:
+    seen = [Color(simulate(c, vision)) for c in colors]
+    return min(a.delta_e(b, method="2000") for a, b in combinations(seen, 2))
+
+
+# --- page -------------------------------------------------------------------------------------
+
+
+def swatches(colors: tuple[str, ...] | list[str], bg: str | None = None) -> str:
+    cells = "".join(
+        f'<i style="background:{html.escape(c)}" title="{html.escape(c)}"></i>' for c in colors
+    )
+    style = f' style="background:{html.escape(bg)}"' if bg else ""
+    return f'<div class="sw"{style}>{cells}</div>'
+
+
+def chart_div(key: str, dark: bool = False) -> str:
+    cls = "chart dark" if dark else "chart"
+    return f'<div class="{cls}" data-spec="{html.escape(key)}"></div>'
+
+
+def build() -> str:
+    specs: dict[str, dict[str, Any]] = {
+        "before": spec(line_chart(), "default"),
+        "after": spec(line_chart(), gestalt.THEME_NAME),
+    }
+    kinds = {
+        "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
+        "heat": ("Sequential", "Visits by hour: viridis, low values near the background", heatmap),
+        "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
+        "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
+    }
+    for key, (_, _, make) in kinds.items():
+        specs[f"{key}-light"] = spec(make(), gestalt.THEME_NAME)
+        specs[f"{key}-dark"] = spec(make(), gestalt.DARK_THEME_NAME)
+    specs["focus-light"] = spec(highlighted_lines(False), gestalt.THEME_NAME)
+    specs["focus-dark"] = spec(highlighted_lines(True), gestalt.DARK_THEME_NAME)
+    alt.theme.enable("default")
+
+    # What color-blind readers see.
+    cvd_rows = []
+    for palette, label in [(TABLEAU10, "Altair / Vega default"), (categorical(), "gestalt")]:
+        cells = []
+        for vision in (None, "protan", "deutan", "tritan"):
+            seen = [simulate(c, vision) for c in palette.colors]
+            delta = min_separation(palette.colors, vision)
+            cls = ' class="bad"' if delta < 10 else ""
+            cells.append(f"<td>{swatches(seen)}<span{cls}>closest pair ΔE {delta:.1f}</span></td>")
+        cvd_rows.append(f"<tr><th>{html.escape(label)}</th>{''.join(cells)}</tr>")
+
+    # Every palette with its check() result.
+    palette_rows = []
+    for p in (
+        categorical(),
+        sequential(),
+        diverging(),
+        categorical(dark=True),
+        sequential(dark=True),
+        diverging(dark=True),
+        TABLEAU10,
+    ):
+        problems = check(p)
+        verdict = (
+            '<span class="ok">passes every check</span>'
+            if not problems
+            else f'<span class="bad">{len(problems)} problems</span>'
+        )
+        palette_rows.append(
+            f"<tr><th>{html.escape(p.name)}<small>{html.escape(p.kind)} · "
+            f"{html.escape(p.background)}</small></th>"
+            f"<td>{swatches(p.colors, BACKGROUND_COLORS[p.background])}</td>"
+            f"<td>{verdict}<small>{html.escape(p.source)}</small></td></tr>"
+        )
+
+    tableau_problems = len(check(TABLEAU10))
+    worst_default = min(min_separation(TABLEAU10.colors, v) for v in VISIONS)
+    worst_gestalt = min(min_separation(categorical().colors, v) for v in VISIONS)
+
+    kind_sections = "".join(
+        f"<section class=pair><h3>{html.escape(title)}<small>{html.escape(note)}</small></h3>"
+        f"<div class=two>{chart_div(f'{key}-light')}{chart_div(f'{key}-dark', dark=True)}</div>"
+        "</section>"
+        for key, (title, note, _) in kinds.items()
+    )
+    specs_json = json.dumps(specs).replace("</", "<\\/")
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gestalt gallery</title>
+<meta name="claude:search" content="A gallery of charts made with gestalt, a Python package that \
+gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
+Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
+shows line charts, heatmaps and stacked bars on light and dark backgrounds, with hover tooltips.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--ink:light-dark(#14213d,#e6eaf3);
+--panel:light-dark(#fff,#0f1a38);--muted:light-dark(#5a6480,#9aa3bd);--band:#0b1f4b;--hot:#e0115f}}
+:root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
+*{{box-sizing:border-box;min-width:0}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}}
+h1,h2,h3{{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}}
+h1{{font-size:clamp(32px,5vw,52px);max-width:22ch}}h2{{font-size:28px;margin-bottom:6px}}h3{{font-size:20px}}
+small{{display:block;color:var(--muted);font:400 14px/1.4 "Red Hat Text",sans-serif;margin-top:4px}}
+header{{background:var(--band);color:#fff;padding:40px 20px 28px}}
+header p{{max-width:66ch;color:#c9d3ea;margin:14px 0 0}}
+.wrap{{max-width:1240px;margin:0 auto;padding:0 20px}}
+.figs{{display:flex;flex-wrap:wrap;gap:28px;margin-top:24px}}
+.figs b{{display:block;font:700 34px/1 "Red Hat Display",sans-serif;color:#fff}}
+.figs span{{color:#c9d3ea;font-size:14px}}.figs .hot{{color:#ff5c93}}
+section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
+.two{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}}
+.panel{{background:var(--panel);border-radius:10px;padding:16px}}
+.panel h3{{margin-bottom:10px}}
+.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%}}
+.chart.dark{{background:#1e1e1e}}
+.chart>div,.chart .vega-embed{{width:100%}}
+.pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
+table{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
+th,td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid light-dark(#e3e7f0,#1d2a4d)}}
+thead th{{border-top:0;font-size:14px;color:var(--muted);font-weight:600}}
+tbody th{{font-weight:600;white-space:nowrap}}
+.sw{{display:flex;gap:2px;padding:6px;border-radius:6px;min-width:150px}}
+.sw i{{flex:1;height:26px;border-radius:3px;min-width:8px}}
+td span{{display:block;font-size:14px;margin-top:6px}}
+.bad{{color:var(--hot);font-weight:600}}.ok{{font-weight:600}}
+.scroll{{overflow-x:auto}}
+code{{font-size:14px;overflow-wrap:anywhere}}
+footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
+@media(max-width:600px){{th,td{{padding:10px 8px}}}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Same data, less ink, and colors every reader can tell apart</h1>
+<p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
+palettes, a public <code>check()</code>, and light and dark themes. Hover any chart for values.</p>
+<div class="figs">
+<div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
+<div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
+<div><b>{tableau_problems}</b><span>problems <code>check()</code> finds in the default palette</span></div>
+</div>
+</div></header>
+
+<main class="wrap">
+<section>
+<h2>One line of code changes the whole chart</h2>
+<p>The same Altair chart, before and after <code>gestalt.use_theme()</code>. The frame, gridlines
+and tick marks go; axes drop to a quiet gray; the five regions take color-blind-safe colors.</p>
+<div class="two">
+<div class="panel"><h3>Altair default</h3>{chart_div("before")}</div>
+<div class="panel"><h3>gestalt</h3>{chart_div("after")}</div>
+</div>
+</section>
+
+<section>
+<h2>What color-blind readers see</h2>
+<p>Each palette as seen with normal vision and under simulated protanopia, deuteranopia and
+tritanopia. gestalt keeps every pair at least ΔE2000 10 apart; the default palette has pairs that
+become nearly the same color.</p>
+<div class="scroll"><table>
+<thead><tr><th>Palette</th><th>Normal vision</th><th>Protan</th><th>Deutan</th><th>Tritan</th></tr></thead>
+<tbody>{"".join(cvd_rows)}</tbody>
+</table></div>
+</section>
+
+<section>
+<h2>Every palette, on its own background</h2>
+<p>What <code>gestalt.check()</code> says about each palette gestalt ships, and about Vega's
+default for comparison.</p>
+<div class="scroll"><table>
+<thead><tr><th>Palette</th><th>Colors</th><th>check()</th></tr></thead>
+<tbody>{"".join(palette_rows)}</tbody>
+</table></div>
+</section>
+
+<section>
+<h2>Each kind of color, light and dark</h2>
+<p>The same chart under <code>use_theme()</code> and <code>use_theme(dark=True)</code>.</p>
+{kind_sections}
+</section>
+
+<section>
+<h2>Next: highlight one series, gray the rest</h2>
+<p>Milestone 2 will make this one call. Here it is by hand, with <code>highlight()</code> and
+<code>CONTEXT_GRAY</code>, and a direct label in place of a legend.</p>
+<div class="two">{chart_div("focus-light")}{chart_div("focus-dark", dark=True)}</div>
+</section>
+
+<footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>
+with Vega-Lite 5.20.1.</footer>
+</main>
+
+<script src="{VEGA}"></script>
+<script src="{VEGA_LITE}"></script>
+<script src="{VEGA_EMBED}"></script>
+<script>
+{{
+const specs = {specs_json};
+for (const el of document.querySelectorAll("[data-spec]")) {{
+  vegaEmbed(el, specs[el.dataset.spec], {{actions: false, renderer: "svg"}})
+    .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }});
+}}
+}}
+</script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(build(), encoding="utf-8")
+    print(out)
+
+
+if __name__ == "__main__":
+    main()

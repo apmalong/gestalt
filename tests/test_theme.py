@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import altair as alt
@@ -81,3 +82,27 @@ def test_the_dark_theme_colors_with_the_dark_palettes() -> None:
 @pytest.mark.parametrize("dark", [False, True])
 def test_ordinal_levels_are_sampled_across_the_sequential_ramp(dark: bool) -> None:
     assert _config(dark)["range"]["ordinal"] == {"scheme": list(sequential(dark).colors)}
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_a_heatmap_is_colored_with_the_sequential_ramp(dark: bool) -> None:
+    # Vega-Lite colors quantitative rect marks from range.heatmap, not range.ramp.
+    gestalt.use_theme(dark=dark)
+    chart = (
+        alt.Chart(pd.DataFrame({"x": ["low", "high"], "v": [1, 9]}))
+        .mark_rect()
+        .encode(x=alt.X("x:N", sort=None), color="v:Q")
+    )
+
+    svg = vlc.vegalite_to_svg(chart.to_dict())
+    fills = re.findall(r'fill="(rgb\([^)]+\)|#[0-9a-f]{6})"', svg.split("mark-rect")[1])[:2]
+
+    ramp = sequential(dark).colors
+    assert [_hex(f) for f in fills] == [ramp[0], ramp[-1]]
+
+
+def _hex(fill: str) -> str:
+    if fill.startswith("#"):
+        return fill
+    r, g, b = (int(n) for n in re.findall(r"\d+", fill))
+    return f"#{r:02x}{g:02x}{b:02x}"
