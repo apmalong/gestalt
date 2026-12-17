@@ -34,7 +34,11 @@ lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region
 gestalt.focus(lines, "region", "East")
 ```
 
-`focus()` returns an ordinary Altair layered chart. The other series are drawn first, thin and gray, and the focus is drawn on top, thicker and in the highlight, so no gray line crosses over it (ADR 0003). It takes one line chart. Layered and faceted charts raise `ValueError`; layer or facet the result instead.
+`focus()` returns an ordinary Altair layered chart. The other series are drawn first, in gray, and the focus is drawn on top, so no gray mark covers it (ADR 0003). Focus lines are 2.5px against 1.5px for the gray ones; points and bars keep their size.
+
+Pass a list to focus several series: `gestalt.focus(lines, "region", ["East", "North"])`. They take the categorical palette's colors in the order given, so you can focus at most five series on light and six on dark.
+
+`focus()` takes one line, point or bar chart. Stacked bars, areas, and layered or faceted charts raise `ValueError`; unstack the bars (`stack=None`), or layer or facet the result instead.
 
 ## Palettes
 
