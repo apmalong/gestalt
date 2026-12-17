@@ -38,6 +38,27 @@ _Avoid_: Muted color, background color
 The one color reserved for the data in focus when the rest is drawn in context gray.
 _Avoid_: Accent, emphasis color
 
+## Emphasis
+
+**Focus**:
+The data a chart is about, drawn in the Highlight (or the first categorical colors, for several
+series) while the rest of the data stays in Context gray.
+_Avoid_: Selection, emphasis, highlight (Highlight is the color, not the act)
+
+**Bullet graph**:
+A bar showing one measure against a target and a few qualitative Bands, after Few; a compact
+replacement for a gauge.
+_Avoid_: Gauge, meter, progress bar
+
+**Band**:
+One qualitative range behind a Bullet graph's measure, such as poor, satisfactory or good, drawn in
+a shade of gray.
+_Avoid_: Zone, threshold
+
+**Sparkline**:
+A word-sized line with no axes that shows the shape of a series, after Tufte.
+_Avoid_: Mini chart, micro chart
+
 ## Checks
 
 **Check**:
