@@ -1,10 +1,15 @@
-"""Focus: draw chosen series in the highlight and the rest in context gray (Few; ADR 0003)."""
+"""Focus: draw chosen series in the categorical colors and the rest in context gray (Few; ADR 0003).
+
+One focus value takes the highlight, the first categorical color. On line marks the context is also
+drawn thinner and the focus thicker; points and bars keep their size.
+"""
 
 import json
 from collections.abc import Sequence
 from typing import Any
 
 import altair as alt
+import vl_convert as vlc
 
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.theme import active_background
@@ -13,32 +18,31 @@ CONTEXT_STROKE = 1.5
 """Line width of the context, in px: thinner than Altair's 2px default so it recedes."""
 FOCUS_STROKE = 2.5
 """Line width of the focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
-well as a stronger color, so the focus still stands out where color alone is not seen."""
+well as a stronger color, so the focus still stands out where color alone is not seen. Only
+lines change width: a point's or bar's size encodes data or is read as area, so it is kept."""
 
 SUPPORTED_MARKS = {"line", "point", "bar"}
 _FACET_CHANNELS = ("row", "column", "facet")
-_STACK_BY_CHANNELS = ("color", "detail", "opacity", "size")
+_OFFSET_CHANNELS = ("xOffset", "yOffset")
+
+FocusValue = str | int | float | bool
 
 
-Value = str | float
-
-
-def focus(chart: Any, field: str, values: Value | Sequence[Value]) -> alt.LayerChart:
+def focus(chart: Any, field: str, values: FocusValue | Sequence[FocusValue]) -> alt.LayerChart:
     """Return ``chart`` with the series where ``field`` is one of ``values`` in focus.
 
     One value is drawn in the highlight; several take the categorical palette's colors in the
     order given (the highlight is its first color).
 
-    Few, *Now You See It* (2009): emphasize the data that matters with a strong color and a
-    heavier line, and draw everything else in context gray. The result is two layers, the context
-    first and the focus on top, because Vega draws the series of one line mark in sorted order
-    whatever their color (ADR 0003). The chart's own color title and legend settings carry over to
-    the focus layer.
+    Few, *Now You See It* (2009): emphasize the data that matters with a strong color, and draw
+    everything else in context gray. Lines also get a heavier focus stroke (``FOCUS_STROKE``).
+    The result is two layers, the context first and the focus on top, because Vega draws the
+    series of one line mark in sorted order whatever their color (ADR 0003). The chart's own
+    color title and legend settings carry over to the focus layer.
     """
     _require_supported(chart)
-    dark = active_background() == "dark"
-    chosen = [values] if isinstance(values, str | int | float) else list(values)
-    colors = categorical(dark).colors
+    chosen = _focus_values(values)
+    colors = categorical(active_background() == "dark").colors
     if not chosen or len(chosen) > len(colors):
         raise ValueError(
             f"focus() takes 1 to {len(colors)} values, one per categorical color "
@@ -47,12 +51,10 @@ def focus(chart: Any, field: str, values: Value | Sequence[Value]) -> alt.LayerC
     encoding = chart.to_dict().get("encoding", {})
     # A Vega expression: Altair's typed filters have no typed way to negate "one of".
     in_focus = f"indexof({json.dumps(chosen)}, datum[{json.dumps(field)}]) >= 0"
+    is_line = _mark_definition(chart)["type"] == "line"
 
-    lines = _mark_definition(chart)["type"] == "line"
-    context = _with_mark(chart, **({"strokeWidth": CONTEXT_STROKE} if lines else {})).encode(
-        color=alt.value(CONTEXT_GRAY)
-    )
-    if lines:  # with its color now a constant, the context needs detail to keep lines apart
+    context = _with_stroke(chart, CONTEXT_STROKE, is_line).encode(color=alt.value(CONTEXT_GRAY))
+    if is_line:  # with its color now a constant, the context needs detail to keep lines apart
         context = context.encode(
             detail=[*_as_list(encoding.get("detail")), alt.Detail(f"{field}:N")]
         )
@@ -62,15 +64,22 @@ def focus(chart: Any, field: str, values: Value | Sequence[Value]) -> alt.LayerC
         "type": "nominal",
         "scale": {"domain": chosen, "range": list(colors[: len(chosen)])},
     }
-    focused = _with_mark(chart, **({"strokeWidth": FOCUS_STROKE} if lines else {})).encode(
-        color=alt.Color(**color)
-    )
+    focused = _with_stroke(chart, FOCUS_STROKE, is_line).encode(color=alt.Color(**color))
 
     layered: alt.LayerChart = alt.layer(
         context.transform_filter(f"!({in_focus})"),
         focused.transform_filter(in_focus),
     )
     return layered
+
+
+def _focus_values(values: Any) -> list[Any]:
+    """``values`` as a list of plain Python scalars; numpy scalars become their Python value."""
+    many = isinstance(values, Sequence) and not isinstance(values, str)
+    chosen = [v.item() if hasattr(v, "item") else v for v in (values if many else [values])]
+    if len(set(chosen)) != len(chosen):
+        raise ValueError(f"focus() values must be distinct; got {chosen}.")
+    return chosen
 
 
 def _own_color(encoding: dict[str, Any], field: str) -> dict[str, Any]:
@@ -89,7 +98,7 @@ def _as_list(detail: Any) -> list[Any]:
 
 def _require_supported(chart: Any) -> None:
     """Refuse a chart focus() cannot rebuild as layers: not one unlayered, unfaceted chart of a
-    supported mark (ADR 0003)."""
+    supported mark, or bars that Vega-Lite stacks (ADR 0003)."""
     if not isinstance(chart, alt.Chart):
         raise ValueError(
             f"focus() needs one alt.Chart, not a {type(chart).__name__}: layer or facet the "
@@ -104,24 +113,27 @@ def _require_supported(chart: Any) -> None:
         raise ValueError(
             f"focus() supports {', '.join(sorted(SUPPORTED_MARKS))} marks, not {mark}."
         )
-    if mark == "bar" and _stacked(encoding):
+    if mark == "bar" and _stacked(chart):
         raise ValueError(
-            "focus() cannot gray part of a stacked bar: segments are read against each other. "
-            "Unstack it (stack=None) or draw one bar per series."
+            "focus() cannot gray part of a stacked bar. Cleveland & McGill (1984): a segment "
+            "off the baseline sits on a non-aligned scale, so it cannot be read on its own. "
+            "Draw one bar per series: aggregate the rows that share a bar, or pass stack=None "
+            "on the quantitative axis."
         )
 
 
-def _stacked(encoding: dict[str, Any]) -> bool:
-    """Whether Vega-Lite stacks these bars: explicitly, or by default when a color, detail,
-    opacity or size field splits bars that share a position."""
-    positions = [encoding[c] for c in ("x", "y") if c in encoding]
-    if any(p.get("stack") not in (None, False) for p in positions if "stack" in p):
-        return True
-    if any("stack" in p for p in positions):  # stack=None or False: explicitly unstacked
-        return False
-    placed = {encoding[c].get("field") for c in ("x", "y", "xOffset", "yOffset") if c in encoding}
-    splits = [d.get("field") for c in _STACK_BY_CHANNELS for d in _as_list(encoding.get(c)) if d]
-    return any(f is not None and f not in placed for f in splits)
+def _stacked(chart: alt.Chart) -> bool:
+    """Whether Vega-Lite stacks these bars, asked of Vega-Lite itself: the compiled Vega spec has
+    a stack transform. Grouped bars (an x or y offset) also compile to one, grouped by the offset
+    field, but nothing stacks unless another field splits the groups into segments."""
+    vega = vlc.vegalite_to_vega(chart.to_dict())
+    stacks = [
+        t for d in vega.get("data", []) for t in d.get("transform", []) if t["type"] == "stack"
+    ]
+    encoding = chart.to_dict().get("encoding", {})
+    if any(c in encoding for c in _OFFSET_CHANNELS):
+        return any(t.get("sort", {}).get("field") for t in stacks)
+    return bool(stacks)
 
 
 def _mark_definition(chart: alt.Chart) -> dict[str, Any]:
@@ -129,8 +141,10 @@ def _mark_definition(chart: alt.Chart) -> dict[str, Any]:
     return {"type": mark} if isinstance(mark, str) else dict(mark.to_dict())
 
 
-def _with_mark(chart: alt.Chart, **properties: Any) -> alt.Chart:
-    """A copy of ``chart`` with its mark's other properties kept and ``properties`` set."""
+def _with_stroke(chart: alt.Chart, width: float, is_line: bool) -> alt.Chart:
+    """A copy of ``chart`` with its mark's properties kept, and ``width`` set if it is a line."""
     copy: alt.Chart = chart.copy()
-    copy.mark = alt.MarkDef(**{**_mark_definition(chart), **properties})
+    copy.mark = alt.MarkDef(
+        **{**_mark_definition(chart), **({"strokeWidth": width} if is_line else {})}
+    )
     return copy

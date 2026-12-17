@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "altair>=5.5,<6",
     "coloraide==8.17.1",
+    "vl-convert-python==1.9.0.post1",
 ]
 
 [build-system]
@@ -23,7 +24,6 @@ dev = [
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
-    "vl-convert-python>=1.9.0.post1",
 ]
 
 [tool.pytest.ini_options]

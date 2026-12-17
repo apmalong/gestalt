@@ -102,6 +102,20 @@ def test_several_focus_values_take_the_categorical_colors_in_the_order_given() -
     }
 
 
+def test_numpy_focus_values_work_like_python_values() -> None:
+    gestalt.use_theme()
+    chart = alt.Chart(SERIES).mark_line().encode(x="region:N", y="y:Q", color="x:N")
+
+    _, focused = _layers(gestalt.focus(chart, "x", SERIES["x"].unique()[1]))
+
+    assert focused["encoding"]["color"]["scale"]["domain"] == [1]
+
+
+def test_repeated_focus_values_are_refused() -> None:
+    with pytest.raises(ValueError, match="distinct"):
+        gestalt.focus(_lines(), "region", ["East", "East"])
+
+
 def test_more_focus_values_than_categorical_colors_is_refused() -> None:
     gestalt.use_theme()
     six = ["A", "B", "C", "D", "E", "F"]  # the light categorical palette has five colors
@@ -116,8 +130,18 @@ def test_more_focus_values_than_categorical_colors_is_refused() -> None:
         alt.Chart(SERIES).mark_point().encode(x="x:Q", y="y:Q", color="region:N"),
         alt.Chart(SERIES).mark_bar().encode(x="region:N", y="sum(y):Q", color="region:N"),
         alt.Chart(SERIES).mark_bar().encode(x="x:O", y=alt.Y("y:Q", stack=None), color="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:Q", x2="y:Q", y="region:N", color="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:O", y="region:N", color="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:O", xOffset="region:N", y="y:Q", color="region:N"),
     ],
-    ids=["points", "one bar per region", "overlapping bars"],
+    ids=[
+        "points",
+        "one bar per region",
+        "overlapping bars",
+        "range bars",
+        "both axes discrete",
+        "grouped bars",
+    ],
 )
 def test_points_and_unstacked_bars_keep_their_size_with_the_focus_on_top(chart: Any) -> None:
     gestalt.use_theme()
@@ -135,12 +159,50 @@ def test_points_and_unstacked_bars_keep_their_size_with_the_focus_on_top(chart: 
         alt.Chart(SERIES)
         .mark_bar()
         .encode(x="x:O", y=alt.Y("y:Q", stack="normalize"), color="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:O", y="y:Q", fill="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:O", y="y:Q"),
+        alt.Chart(SERIES).mark_bar().encode(x=alt.X("x:O", stack=None), y="y:Q", color="region:N"),
+        alt.Chart(SERIES).mark_bar().encode(x="x:O", xOffset="region:N", y="y:Q", color="store:N"),
     ],
-    ids=["stacked by default", "normalized"],
+    ids=[
+        "stacked by default",
+        "normalized",
+        "split by fill",
+        "rows share a bar",
+        "stack=None on x",
+        "grouped bars split again",
+    ],
 )
 def test_stacked_bars_are_refused(chart: Any) -> None:
     with pytest.raises(ValueError, match="stacked"):
         gestalt.focus(chart, "region", "East")
+
+
+def test_the_stacked_bar_refusal_says_how_to_unstack() -> None:
+    chart = alt.Chart(SERIES).mark_bar().encode(x="x:O", y="y:Q")
+
+    with pytest.raises(ValueError, match=r"aggregate.*stack=None"):
+        gestalt.focus(chart, "region", "East")
+
+
+@pytest.mark.parametrize(
+    ("chart", "role"),
+    [
+        (alt.Chart(SERIES).mark_point().encode(x="x:Q", y="y:Q", color="region:N"), "point"),
+        (alt.Chart(SERIES).mark_bar().encode(x="region:N", y="sum(y):Q", color="region:N"), "bar"),
+    ],
+    ids=["points", "bars"],
+)
+def test_points_and_bars_draw_the_focus_last(chart: Any, role: str) -> None:
+    gestalt.use_theme()
+
+    svg = vlc.vegalite_to_svg(gestalt.focus(chart, "region", "East").to_dict())
+
+    marks = re.findall(
+        rf'aria-roledescription="{role}"[^>]*?(?:fill|stroke)="(#[0-9a-fA-F]{{6}})"', svg
+    )
+    first_focus = marks.index(highlight())
+    assert set(marks[:first_focus]) == {CONTEXT_GRAY} and set(marks[first_focus:]) == {highlight()}
 
 
 def test_an_area_chart_is_refused() -> None:
