@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+import altair as alt
+
 Kind = Literal["categorical", "sequential", "diverging"]
 Background = Literal["light", "dark"]
 
@@ -19,19 +21,26 @@ class Palette:
     background: Background
     source: str
 
+    def scale(self) -> alt.Scale:
+        """An Altair scale whose range is this palette's colors (ADR 0002)."""
+        return alt.Scale(range=list(self.colors))
+
 
 CONTEXT_GRAY = "#8c8c8c"
 """The gray for everything not in focus: axes, labels and de-emphasized data (Few, *Show Me the
 Numbers*). It reaches 3.4:1 on light and 5.0:1 on dark (ADR 0001)."""
 
-_OKABE_ITO = "Okabe & Ito (2008), Color Universal Design"
+_OKABE_ITO = (
+    "Okabe & Ito (2008), Color Universal Design: "
+    "How to make figures and presentations that are friendly to Colorblind people"
+)
 
 
 def categorical() -> Palette:
     """The categorical palette for the light background.
 
-    The five Okabe–Ito colors that reach 3:1 contrast on white; orange, sky blue and yellow fall
-    to 1.3–2.3:1 and are left out (ADR 0001).
+    From Okabe & Ito (2008), *Color Universal Design*: the five colors that reach 3:1
+    contrast on white. Orange, sky blue and yellow fall to 1.3–2.3:1 and are left out (ADR 0001).
     """
     return Palette(
         name="okabe-ito-light",
@@ -43,5 +52,9 @@ def categorical() -> Palette:
 
 
 def highlight() -> str:
-    """The color for the data in focus: the first categorical color."""
+    """The color for the data in focus: the first categorical color.
+
+    Few, *Now You See It* (2009): draw the data that matters in one strong color and the rest
+    in context gray, so it stands out preattentively (Ware, *Information Visualization*).
+    """
     return categorical().colors[0]

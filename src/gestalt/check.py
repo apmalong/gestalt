@@ -9,6 +9,7 @@ from coloraide import Color
 from gestalt.palettes import BACKGROUND_COLORS, Palette
 
 Vision = Literal["protan", "deutan", "tritan"]
+Rule = Literal["contrast", "color-blind separation"]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors (ADR 0001)
@@ -25,7 +26,7 @@ class Problem:
     ``vision`` names the simulated color-vision deficiency for a color-blind separation problem.
     """
 
-    rule: str
+    rule: Rule
     colors: tuple[str, ...]
     measured: float
     threshold: float
@@ -34,7 +35,10 @@ class Problem:
 
 def check(palette: Palette) -> list[Problem]:
     """Return every rule the palette breaks; an empty list means it passes."""
-    return _contrast(palette) + _separation(palette)
+    problems = _contrast(palette)
+    if palette.kind == "categorical":  # ramps are held to lightness order instead (ADR 0001)
+        problems += _separation(palette)
+    return problems
 
 
 def _contrast(palette: Palette) -> list[Problem]:
@@ -50,9 +54,9 @@ def _contrast(palette: Palette) -> list[Problem]:
 def _separation(palette: Palette) -> list[Problem]:
     problems = []
     for vision, method in _SIMULATION.items():
-        seen = {c: Color(c).filter(vision, method=method) for c in palette.colors}
+        simulated = {c: Color(c).filter(vision, method=method) for c in palette.colors}
         for a, b in combinations(palette.colors, 2):
-            delta = seen[a].delta_e(seen[b], method="2000")
+            delta = simulated[a].delta_e(simulated[b], method="2000")
             if delta < MIN_SEPARATION:
                 problems.append(
                     Problem("color-blind separation", (a, b), delta, MIN_SEPARATION, vision)

@@ -34,5 +34,5 @@ def test_categorical_colors_that_merge_under_color_blindness_are_separation_prob
     problems = check(palette)
 
     assert {p.rule for p in problems} == {"color-blind separation"}
-    assert {p.vision for p in problems} >= {"protan", "deutan"}
+    assert {p.vision for p in problems} == {"protan", "deutan", "tritan"}
     assert all(len(p.colors) == 2 and p.measured < p.threshold == 10 for p in problems)

@@ -29,7 +29,7 @@ Every palette gestalt ships passes `gestalt.check` (ADR 0001):
 
 | Palette | Kind | Background | Source | License |
 |---|---|---|---|---|
-| `palettes.categorical()` | categorical | light | Okabe & Ito (2008): blue, vermillion, green, purple, black | published values |
+| `palettes.categorical()` | categorical | light | Okabe & Ito (2008): blue, vermillion, green, purple, black | none needed: published color values |
 
 `palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus. `palettes.highlight()` is the color for the data in focus. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
 
