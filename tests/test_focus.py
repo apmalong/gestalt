@@ -10,12 +10,16 @@ import gestalt
 from gestalt.palettes import CONTEXT_GRAY, highlight
 
 SERIES = pd.DataFrame(
-    [{"s": s, "x": x, "y": x * (i + 1)} for i, s in enumerate(["A", "East", "Z"]) for x in range(3)]
+    [
+        {"region": r, "x": x, "y": x * (i + 1)}
+        for i, r in enumerate(["A", "East", "Z"])
+        for x in range(3)
+    ]
 )
 
 
 def _lines() -> alt.Chart:
-    chart: alt.Chart = alt.Chart(SERIES).mark_line().encode(x="x:Q", y="y:Q", color="s:N")
+    chart: alt.Chart = alt.Chart(SERIES).mark_line().encode(x="x:Q", y="y:Q", color="region:N")
     return chart
 
 
@@ -27,7 +31,7 @@ def _layers(chart: alt.LayerChart) -> list[dict[str, Any]]:
 def test_focus_draws_the_rest_thin_and_gray_and_the_focus_thick_in_the_highlight() -> None:
     gestalt.use_theme()
 
-    context, focused = _layers(gestalt.focus(_lines(), "s", "East"))
+    context, focused = _layers(gestalt.focus(_lines(), "region", "East"))
 
     assert (context["mark"]["strokeWidth"], context["encoding"]["color"]) == (
         1.5,
@@ -40,7 +44,7 @@ def test_focus_draws_the_rest_thin_and_gray_and_the_focus_thick_in_the_highlight
 def test_the_focus_series_is_drawn_last() -> None:
     gestalt.use_theme()
 
-    svg = vlc.vegalite_to_svg(gestalt.focus(_lines(), "s", "East").to_dict())
+    svg = vlc.vegalite_to_svg(gestalt.focus(_lines(), "region", "East").to_dict())
 
     lines = re.findall(r'aria-roledescription="line mark"[^>]*stroke="(#[0-9a-fA-F]{6})"', svg)
     assert lines == [CONTEXT_GRAY, CONTEXT_GRAY, highlight()]
@@ -49,20 +53,39 @@ def test_the_focus_series_is_drawn_last() -> None:
 @pytest.mark.parametrize(
     ("chart", "named"),
     [
-        (alt.Chart(SERIES).mark_bar().encode(x="s:N", y="y:Q"), "bar"),
+        (alt.Chart(SERIES).mark_bar().encode(x="region:N", y="y:Q"), "bar"),
         (alt.layer(_lines(), _lines()), "LayerChart"),
-        (_lines().facet(row="s:N"), "FacetChart"),
-        (_lines().encode(column="s:N"), "column"),
+        (_lines().facet(row="region:N"), "FacetChart"),
+        (_lines().encode(column="region:N"), "column"),
     ],
 )
 def test_focus_refuses_charts_it_cannot_rebuild_as_layers(chart: Any, named: str) -> None:
     with pytest.raises(ValueError, match=named):
-        gestalt.focus(chart, "s", "East")
+        gestalt.focus(chart, "region", "East")
 
 
 def test_focus_on_dark_uses_the_dark_highlight() -> None:
     gestalt.use_theme(dark=True)
 
-    _, focused = _layers(gestalt.focus(_lines(), "s", "East"))
+    _, focused = _layers(gestalt.focus(_lines(), "region", "East"))
 
     assert focused["encoding"]["color"]["scale"]["range"] == [highlight(dark=True)]
+
+
+def test_the_focus_legend_keeps_the_charts_own_title() -> None:
+    gestalt.use_theme()
+    chart = _lines().encode(color=alt.Color("region:N", title="Sales region"))
+
+    _, focused = _layers(gestalt.focus(chart, "region", "East"))
+
+    assert focused["encoding"]["color"]["title"] == "Sales region"
+
+
+def test_the_context_keeps_the_charts_own_detail_split() -> None:
+    gestalt.use_theme()
+    chart = _lines().encode(detail="store:N")
+
+    context, _ = _layers(gestalt.focus(chart, "region", "East"))
+
+    fields = [d["field"] for d in context["encoding"]["detail"]]
+    assert fields == ["store", "region"]
