@@ -32,7 +32,7 @@ Run from the repo root; CI runs the same commands in the `quality` job.
 ```sh
 uv run ruff check --no-cache .
 uv run ruff format --check .
-uv run mypy src tests
+uv run mypy src tests scripts
 uv run pytest
 ```
 On Windows, call `.venv/Scripts/python.exe -m pytest` directly: a timeout around `uv run`

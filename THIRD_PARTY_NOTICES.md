@@ -4,7 +4,8 @@ gestalt ships color values from these works.
 
 ## ColorBrewer
 
-- **Used in:** `gestalt.palettes.diverging()` (RdBu, 11 classes).
+- **Used in:** `gestalt.palettes.diverging()` (RdBu, 11 classes), and as the source of the hues and
+  chroma of `diverging(dark=True)`, which `scripts/derive_dark_diverging.py` derives from it.
 - **Source:** https://colorbrewer2.org
 - **License:** Apache License 2.0; the full text is in `LICENSES/Apache-2.0.txt`.
 
