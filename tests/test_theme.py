@@ -1,9 +1,12 @@
+from typing import Any
+
 import altair as alt
 import pandas as pd
+import pytest
 import vl_convert as vlc
 
 import gestalt
-from gestalt.palettes import categorical, diverging, sequential
+from gestalt.palettes import CONTEXT_GRAY, categorical, diverging, sequential
 
 
 def test_the_theme_removes_non_data_ink() -> None:
@@ -17,8 +20,9 @@ def test_the_theme_removes_non_data_ink() -> None:
     assert config["axis"]["ticks"] is False
 
 
-def test_the_theme_renders_to_svg() -> None:
-    gestalt.use_theme()
+@pytest.mark.parametrize("dark", [False, True])
+def test_the_theme_renders_to_svg_on_each_background(dark: bool) -> None:
+    gestalt.use_theme(dark=dark)
     chart = alt.Chart(pd.DataFrame({"x": [1, 2], "y": [3, 4]})).mark_line().encode(x="x", y="y")
 
     assert vlc.vegalite_to_svg(chart.to_dict()).startswith("<svg")
@@ -45,3 +49,34 @@ def test_the_theme_colors_quantities_with_the_ramps() -> None:
         list(sequential().colors),
         list(diverging().colors),
     )
+
+
+def _config(dark: bool) -> dict[str, Any]:
+    gestalt.use_theme(dark=dark)
+    chart = alt.Chart(pd.DataFrame({"x": [1, 2]})).mark_point().encode(x="x")
+    config: dict[str, Any] = chart.to_dict()["config"]
+    return config
+
+
+def test_the_dark_theme_draws_light_ink_on_a_dark_background() -> None:
+    config = _config(dark=True)
+
+    assert (config["background"], config["title"]["color"], config["axis"]["labelColor"]) == (
+        "#1e1e1e",
+        "#e0e0e0",
+        CONTEXT_GRAY,
+    )
+
+
+def test_the_dark_theme_colors_with_the_dark_palettes() -> None:
+    ranges = _config(dark=True)["range"]
+
+    assert (ranges["category"], ranges["ramp"]) == (
+        list(categorical(dark=True).colors),
+        list(sequential(dark=True).colors),
+    )
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_ordinal_levels_are_sampled_across_the_sequential_ramp(dark: bool) -> None:
+    assert _config(dark)["range"]["ordinal"] == {"scheme": list(sequential(dark).colors)}

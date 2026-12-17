@@ -36,3 +36,14 @@ def test_a_diverging_palette_needs_a_middle_stop() -> None:
 
     with pytest.raises(ValueError, match="odd number"):
         Palette("no middle", "diverging", even, "light", "test")
+
+
+def test_the_dark_palettes_pass_every_check() -> None:
+    dark_palettes = (categorical(dark=True), sequential(dark=True))
+    gray = Palette("context gray", "categorical", (CONTEXT_GRAY,), "dark", "gestalt")
+
+    assert [check(p) for p in (*dark_palettes, gray)] == [[], [], []]
+
+
+def test_the_dark_highlight_is_orange() -> None:
+    assert highlight(dark=True) == categorical(dark=True).colors[0] == "#E69F00"

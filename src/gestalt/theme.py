@@ -7,21 +7,47 @@ Okabe & Ito, viridis and ColorBrewer: categories and quantities get color-blind-
 default (ADR 0001).
 """
 
+from functools import partial
+
 import altair as alt
 
-from gestalt.palettes import CONTEXT_GRAY, categorical, diverging, sequential
+from gestalt.palettes import (
+    BACKGROUND_COLORS,
+    CONTEXT_GRAY,
+    Background,
+    categorical,
+    diverging,
+    sequential,
+)
 
 THEME_NAME = "gestalt"
+DARK_THEME_NAME = "gestalt-dark"
 
-INK = "#333333"  # text and the data's default mark color
+INK: dict[Background, str] = {"light": "#333333", "dark": "#e0e0e0"}
+"""Text and the data's default mark color for each background: near-black on light, near-white on
+dark. Each is softer than pure black or white, because maximum luminance contrast makes text glare
+and vibrate against its background (Ware, *Information Visualization: Perception for Design*)."""
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 
-def theme_config() -> alt.theme.ThemeConfig:
-    """Return the theme's Vega-Lite config."""
+def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
+    """Return the theme's Vega-Lite config for the light or dark background."""
+    background: Background = "dark" if dark else "light"
+    ink = INK[background]
+    ramp = list(sequential(dark).colors)
+    ranges: alt.theme.RangeConfigKwds = {
+        "category": list(categorical(dark).colors),
+        "ramp": ramp,
+        # A plain list would give ordinal levels the first stops only; a scheme makes Vega sample
+        # them evenly inside the ramp. Vega-Lite's schema accepts a scheme of colors here, but
+        # Altair's typed config leaves that form out.
+        "ordinal": {"scheme": ramp},  # type: ignore[typeddict-item]
+    }
+    if not dark:  # the dark diverging ramp arrives with #6
+        ranges["diverging"] = list(diverging().colors)
     return {
         "config": {
-            "background": "white",
+            "background": BACKGROUND_COLORS[background],
             "font": FONT,
             "view": {"stroke": None},  # no chart frame
             "axis": {
@@ -38,20 +64,20 @@ def theme_config() -> alt.theme.ThemeConfig:
                 "titleColor": CONTEXT_GRAY,
                 "titleFontWeight": "normal",
             },
-            "title": {"color": INK, "anchor": "start", "fontWeight": "normal"},
-            "mark": {"color": INK},
-            "range": {
-                "category": list(categorical().colors),
-                "ramp": list(sequential().colors),
-                "diverging": list(diverging().colors),
-            },
+            "title": {"color": ink, "anchor": "start", "fontWeight": "normal"},
+            "mark": {"color": ink},
+            "range": ranges,
         }
     }
 
 
 alt.theme.register(THEME_NAME, enable=False)(theme_config)
+alt.theme.register(DARK_THEME_NAME, enable=False)(partial(theme_config, dark=True))
 
 
-def use_theme() -> None:
-    """Enable the gestalt theme for every chart made afterward."""
-    alt.theme.enable(THEME_NAME)
+def use_theme(dark: bool = False) -> None:
+    """Enable the gestalt theme, light or dark, for every chart made afterward.
+
+    Vega charts cannot follow the page's dark-mode setting, so the choice is explicit.
+    """
+    alt.theme.enable(DARK_THEME_NAME if dark else THEME_NAME)

@@ -16,7 +16,7 @@ A Python package for building data visualizations with [Altair](https://altair-v
 import altair as alt
 import gestalt
 
-gestalt.use_theme()
+gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 
 alt.Chart(df).mark_line().encode(x="date:T", y="value:Q")
 ```
@@ -33,8 +33,10 @@ Every palette gestalt ships passes `gestalt.check` (ADR 0001):
 | `palettes.categorical()` | categorical | light | Okabe & Ito (2008): blue, vermillion, green, purple, black | none needed: published color values |
 | `palettes.sequential()` | sequential | light | viridis (van der Walt & Smith), yellow → purple, 9 stops | CC0 |
 | `palettes.diverging()` | diverging | light | ColorBrewer RdBu (Brewer), 11 stops | Apache-2.0 (see `THIRD_PARTY_NOTICES.md`) |
+| `palettes.categorical(dark=True)` | categorical | dark | Okabe & Ito (2008): orange, sky blue, green, yellow, vermillion, blue | none needed: published color values |
+| `palettes.sequential(dark=True)` | sequential | dark | viridis (van der Walt & Smith), purple → yellow, 9 stops | CC0 |
 
-`palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus. `palettes.highlight()` is the color for the data in focus. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
+`palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus, on either background. `palettes.highlight()` (or `highlight(dark=True)`) is the color for the data in focus. The theme colors ordered categories (`:O`) with evenly spaced samples of the sequential ramp. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
 
 Check your own palette:
 

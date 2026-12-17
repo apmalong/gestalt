@@ -10,5 +10,7 @@ background-specific subsets and the derived dark diverging ramp of ADR 0001.
 ## Consequences
 
 The theme's default ranges (`config.range.ramp` and `diverging`) are plain color lists, and
-Vega-Lite's config has no way to set how a range blends. Charts that rely on the theme default
+Vega-Lite's config has no way to set how a range blends. The `ordinal` range is
+`{"scheme": [colors]}`, still gestalt's own hex values: a plain list would give ordinal levels the
+first stops only, and a scheme makes Vega sample them evenly inside the ramp. Charts that rely on the theme default
 blend between stops in Vega's default space; `Palette.scale()` is the way to get Lab blending.
