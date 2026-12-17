@@ -78,3 +78,15 @@ def test_a_diverging_middle_that_is_not_nearest_the_background_is_a_lightness_or
     palette = Palette("swapped RdBu", "diverging", swapped, "light", "test")
 
     assert {p.rule for p in check(palette)} >= {"lightness order"}
+
+
+def test_okabe_ito_purple_merges_with_orange_under_tritanopia_on_dark() -> None:
+    # The seven Okabe–Ito colors that pass contrast on dark (black is too dark).
+    seven = ("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#D55E00", "#CC79A7", "#0072B2")
+    palette = Palette("okabe-ito with purple", "categorical", seven, "dark", "test")
+
+    problems = check(palette)
+
+    assert [(p.rule, p.colors, p.vision) for p in problems] == [
+        ("color-blind separation", ("#E69F00", "#CC79A7"), "tritan")
+    ]

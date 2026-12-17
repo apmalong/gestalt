@@ -50,12 +50,22 @@ _OKABE_ITO = (
 )
 
 
-def categorical() -> Palette:
-    """The categorical palette for the light background.
+def categorical(dark: bool = False) -> Palette:
+    """The categorical palette for the light or dark background.
 
-    From Okabe & Ito (2008), *Color Universal Design*: the five colors that reach 3:1
-    contrast on white. Orange, sky blue and yellow fall to 1.3–2.3:1 and are left out (ADR 0001).
+    From Okabe & Ito (2008), *Color Universal Design*, keeping the colors that pass ADR 0001.
+    On light, five colors reach 3:1 contrast on white; orange, sky blue and yellow fall to
+    1.3–2.3:1. On dark, six: black fails contrast, and purple sits ΔE 7.9 from orange under
+    tritanopia.
     """
+    if dark:
+        return Palette(
+            name="okabe-ito-dark",
+            kind="categorical",
+            colors=("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#D55E00", "#0072B2"),
+            background="dark",
+            source=_OKABE_ITO,
+        )
     return Palette(
         name="okabe-ito-light",
         kind="categorical",
@@ -65,39 +75,32 @@ def categorical() -> Palette:
     )
 
 
-def highlight() -> str:
+def highlight(dark: bool = False) -> str:
     """The color for the data in focus: the first categorical color.
 
     Few, *Now You See It* (2009): draw the data that matters in one strong color and the rest
     in context gray, so it stands out preattentively (Ware, *Information Visualization*).
     """
-    return categorical().colors[0]
+    return categorical(dark).colors[0]
 
 
-def sequential() -> Palette:
-    """The sequential ramp for the light background: viridis, from yellow near white to purple.
+_VIRIDIS = (
+    "#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c",
+    "#28ae80", "#5ec962", "#addc30", "#fde725",
+)  # fmt: skip
+_VIRIDIS_SOURCE = "van der Walt & Smith (2015), viridis colormap for matplotlib (CC0)"
+
+
+def sequential(dark: bool = False) -> Palette:
+    """The sequential ramp: viridis, running from near the background to far from it.
 
     van der Walt & Smith (2015), viridis for matplotlib (CC0): perceptually uniform and readable
-    under color blindness. Nine evenly spaced samples, reversed so low values sit near the
-    background (ADR 0001).
+    under color blindness. Nine evenly spaced samples, oriented so low values sit near the
+    background (ADR 0001): yellow → purple on light, purple → yellow on dark.
     """
-    return Palette(
-        name="viridis-light",
-        kind="sequential",
-        colors=(
-            "#fde725",
-            "#addc30",
-            "#5ec962",
-            "#28ae80",
-            "#21918c",
-            "#2c728e",
-            "#3b528b",
-            "#472d7b",
-            "#440154",
-        ),  # fmt: skip
-        background="light",
-        source="van der Walt & Smith (2015), viridis colormap for matplotlib (CC0)",
-    )
+    if dark:
+        return Palette("viridis-dark", "sequential", _VIRIDIS, "dark", _VIRIDIS_SOURCE)
+    return Palette("viridis-light", "sequential", _VIRIDIS[::-1], "light", _VIRIDIS_SOURCE)
 
 
 def diverging() -> Palette:
