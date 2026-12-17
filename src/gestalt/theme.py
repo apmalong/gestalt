@@ -38,6 +38,7 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
     ranges: alt.theme.RangeConfigKwds = {
         "category": list(categorical(dark).colors),
         "ramp": ramp,
+        "heatmap": ramp,  # Vega-Lite colors quantitative rect marks from this, not from ramp
         # A plain list would give ordinal levels the first stops only; a scheme makes Vega sample
         # them evenly inside the ramp. Vega-Lite's schema accepts a scheme of colors here, but
         # Altair's typed config leaves that form out.
