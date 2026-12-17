@@ -45,10 +45,12 @@ def focus(
     series of one line mark in sorted order whatever their color (ADR 0003). The chart's own
     color title and legend settings carry over to the focus layer.
 
-    ``on="hover"`` makes the focus follow the pointer (Few: details on demand). The series under
-    the pointer, or the nearest line, is drawn on top in the highlight and every other series in
-    gray. Before any pointer, and again after it leaves, the chart shows ``values`` in focus, or
-    with no ``values`` every series in its own categorical color. A tap acts as a hover.
+    ``on="hover"`` makes the focus follow the pointer. Shneiderman, "The Eyes Have It" (1996):
+    details on demand, so the reader picks the series to read. The series under the pointer, or
+    the nearest line, is drawn on top in the highlight and every other series in gray. Before any
+    pointer, and again after a mouse leaves, the chart shows its starting view: ``values`` in
+    focus, or with no ``values`` every series in its own categorical color. A tap acts as a hover
+    and stays until another series is tapped.
     """
     if on not in (None, "hover"):
         raise ValueError(f'focus() takes on=None or on="hover", not on={on!r}.')
@@ -73,7 +75,8 @@ def focus(
     color = {**_own_color(encoding, field), "field": field, "type": "nominal"}
     if chosen is not None:
         color["scale"] = {"domain": chosen, "range": list(colors[: len(chosen)])}
-    focused = _with_stroke(chart, FOCUS_STROKE, is_line).encode(color=alt.Color(**color))
+    heavy = _with_stroke(chart, FOCUS_STROKE, is_line)
+    focused = heavy.encode(color=alt.Color(**color))
     if chosen is not None:
         # A Vega expression: Altair's typed filters have no typed way to negate "one of".
         in_focus = f"indexof({json.dumps(chosen)}, datum[{json.dumps(field)}]) >= 0"
@@ -84,25 +87,30 @@ def focus(
     if on is None:
         static: alt.LayerChart = alt.layer(context, focused)
         return static
-    return _with_hover(chart, context, focused, color, is_line, colors[0])
+    return _with_hover(chart, heavy, context, focused, color, is_line, colors[0])
 
 
 def _with_hover(
     chart: alt.Chart,
+    heavy: alt.Chart,
     context: alt.Chart,
     starting: alt.Chart,
     color: dict[str, Any],
     is_line: bool,
     highlight: str,
 ) -> alt.LayerChart:
-    """Layer the hovered series over the starting view. The starting view hides while the
-    pointer is on a series, so the hovered one stands alone against the gray context."""
+    """Layer the hovered series (``heavy``, the chart with its focus stroke) over the starting
+    view. The starting view and its legend hide while a series is hovered, so the hovered one
+    stands alone against the gray context and no legend names colors that are not shown."""
+    # A touch pointer fires pointerout as the finger lifts, which would undo the tap at once.
     hover = alt.selection_point(
-        fields=[color["field"]], on="pointerover", clear="pointerout", nearest=is_line
+        fields=[color["field"]],
+        on="pointerover",
+        clear="pointerout[event.pointerType !== 'touch']",
+        nearest=is_line,
     )
     hovering = f"length(data({json.dumps(hover.name + '_store')}))"
     # Hidden by opacity, not filtered out: a filter would remove the mark under the pointer.
-    # The legend names the starting view's colors, so it fades with it.
     fade = {"expr": f"{hovering} ? 0 : 1"}
     legend = color.get("legend", {})
     if legend is not None:
@@ -113,10 +121,8 @@ def _with_hover(
     starting = starting.encode(
         color=alt.Color(**color), opacity=alt.condition(hovering, alt.value(0), alt.value(1))
     )
-    hovered = (
-        _with_stroke(chart, FOCUS_STROKE, is_line)
-        .encode(color=alt.value(highlight))
-        .transform_filter({"param": hover.name, "empty": False})
+    hovered = heavy.encode(color=alt.value(highlight)).transform_filter(
+        {"param": hover.name, "empty": False}
     )
     if not is_line:
         layered: alt.LayerChart = alt.layer(context.add_params(hover), starting, hovered)

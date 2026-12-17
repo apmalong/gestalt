@@ -247,7 +247,10 @@ def test_hover_focus_draws_the_hovered_series_on_top() -> None:
 
     (param,) = _params(chart)
     selected = {"filter": {"param": param["name"], "empty": False}}
-    (top,) = [layer for layer in _layers(chart) if selected in layer.get("transform", [])]
+    drawn = [layer for layer in _layers(chart) if layer["mark"].get("opacity") != 0]
+    top = drawn[-1]
+
+    assert selected in top["transform"]
 
     assert (top["mark"]["strokeWidth"], top["encoding"]["color"]) == (2.5, {"value": highlight()})
 
@@ -283,7 +286,11 @@ def test_hover_focus_fades_the_starting_legend_while_a_series_is_hovered() -> No
     chart = gestalt.focus(_lines(), "region", "East", on="hover")
 
     (param,) = _params(chart)
-    legend = _layers(chart)[1]["encoding"]["color"]["legend"]
+    (legend,) = [
+        layer["encoding"]["color"]["legend"]
+        for layer in _layers(chart)
+        if "legend" in layer["encoding"].get("color", {})
+    ]
 
     hovering = f'length(data("{param["name"]}_store"))'
     assert (
@@ -292,3 +299,11 @@ def test_hover_focus_fades_the_starting_legend_while_a_series_is_hovered() -> No
         == legend["titleOpacity"]
         == {"expr": f"{hovering} ? 0 : 1"}
     )
+
+
+def test_a_tap_keeps_its_focus_when_the_finger_lifts() -> None:
+    gestalt.use_theme()
+
+    (param,) = _params(gestalt.focus(_lines(), "region", on="hover"))
+
+    assert param["select"]["clear"] == "pointerout[event.pointerType !== 'touch']"
