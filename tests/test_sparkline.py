@@ -100,3 +100,32 @@ def test_rows_keep_the_order_of_the_data() -> None:
     svg = _svg(gestalt.sparkline(reordered, x="day", y="sales", by="region"))
 
     assert re.findall(r"aria-label=\"Title text '(\w+)'\"", svg) == ["West", "North", "South"]
+
+
+def test_the_last_point_follows_the_x_order_for_named_x_values() -> None:
+    gestalt.use_theme()
+    months = pd.DataFrame({"month": ["c-Mar", "a-Jan", "b-Feb"], "v": [3.0, 1.0, 2.0]})
+
+    svg = _svg(gestalt.sparkline(months, x="month:O", y="v", label=True))
+
+    assert _points(svg) == [highlight()]
+    assert re.findall(r'<text[^>]*aria-roledescription="text mark"[^>]*>([^<]+)</text>', svg) == [
+        "3"
+    ]
+
+
+def test_tied_extremes_get_one_point_each() -> None:
+    gestalt.use_theme()
+    flat = pd.DataFrame({"day": range(4), "v": [1.0, 1.0, 2.0, 2.0]})
+
+    svg = _svg(gestalt.sparkline(flat, x="day", y="v", marks=("min", "max")))
+
+    assert len(_points(svg)) == 2
+
+
+def test_rows_share_the_x_scale() -> None:
+    gestalt.use_theme()
+
+    spec = gestalt.sparkline(REGIONS, x="day", y="sales", by="region").to_dict()
+
+    assert spec["resolve"]["scale"] == {"y": "independent"}
