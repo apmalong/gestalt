@@ -1,7 +1,18 @@
 import pytest
+from coloraide import Color
 
 from gestalt import check
-from gestalt.palettes import CONTEXT_GRAY, Palette, categorical, diverging, highlight, sequential
+from gestalt.palettes import (
+    CONTEXT_GRAY,
+    Background,
+    Palette,
+    bands,
+    categorical,
+    diverging,
+    highlight,
+    sequential,
+)
+from gestalt.theme import INK
 
 
 def test_the_shipped_palettes_pass_every_check() -> None:
@@ -47,3 +58,23 @@ def test_the_dark_palettes_pass_every_check() -> None:
 
 def test_the_dark_highlight_is_orange() -> None:
     assert highlight(dark=True) == categorical(dark=True).colors[0] == "#E69F00"
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_the_bands_pass_every_check(dark: bool) -> None:
+    assert check(bands(dark)) == []
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_the_ink_stays_readable_on_the_band_farthest_from_the_background(dark: bool) -> None:
+    background: Background = "dark" if dark else "light"
+
+    ratio = Color(INK[background]).contrast(Color(bands(dark).colors[-1]), method="wcag21")
+
+    assert ratio >= 3.0
+
+
+def test_the_bands_are_five_grays() -> None:
+    for color in bands().colors + bands(dark=True).colors:
+        assert Color(color).convert("lch")["chroma"] < 1
+    assert len(bands().colors) == 5

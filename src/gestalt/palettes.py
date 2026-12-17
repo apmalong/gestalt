@@ -161,3 +161,29 @@ def diverging(dark: bool = False) -> Palette:
         background="light",
         source=_RDBU_SOURCE,
     )
+
+
+_BANDS: dict[Background, tuple[str, ...]] = {
+    "light": ("#eeeeee", "#d7d7d7", "#c1c1c1", "#ababab", "#969696"),  # L* 94, 86, 78, 70, 62
+    "dark": ("#2c2c2c", "#3e3e3e", "#505050", "#636363", "#777777"),  # L* 18, 26, 34, 42, 50
+}  # fmt: skip
+_BANDS_SOURCE = 'Few (2006), "Bullet Graph Design Specification": grays for qualitative ranges'
+
+
+def bands(dark: bool = False) -> Palette:
+    """The grays behind a bullet graph's measure, running outward from the background.
+
+    Few (2006), "Bullet Graph Design Specification": qualitative ranges in shades of one gray,
+    darker for worse, so they stay behind the measure and survive color blindness and grayscale
+    print. Five stops in equal CIELAB L* steps of 8, starting 6 to 7 L* from the background. The
+    stop farthest from it stops where the theme's ink still reaches 3:1, so the measure and the
+    target stay readable where they cross the worst range.
+    """
+    background: Background = "dark" if dark else "light"
+    return Palette(
+        name=f"bands-{background}",
+        kind="sequential",
+        colors=_BANDS[background],
+        background=background,
+        source=_BANDS_SOURCE,
+    )

@@ -1,0 +1,89 @@
+"""Bullet graphs: one measure against a target and a few qualitative bands (Few, 2006)."""
+
+from collections.abc import Sequence
+from typing import Any
+
+import altair as alt
+
+from gestalt.palettes import bands
+from gestalt.theme import INK, active_background
+
+BAND_HEIGHT = 24
+"""Height of the bands, in px: the full height of one bullet."""
+MEASURE_HEIGHT = 8
+"""Height of the measure bar, in px. Few (2006), "Bullet Graph Design Specification": the measure
+is a bar about a third as tall as the bands, so it reads over them."""
+TARGET_LENGTH = 16
+"""Length of the target tick, in px. Few (2006): the comparative measure is a short line
+perpendicular to the bar, taller than the measure but shorter than the bands."""
+TARGET_THICKNESS = 2
+"""Thickness of the target tick, in px."""
+ROW_GAP = 12
+"""Space between two bullets, in px, beyond the axis each one draws."""
+
+_ORDER = "gestalt_bullet_order"  # the window below names it as a keyword
+MIN_RANGES = 2
+MAX_RANGES = len(bands().colors)
+
+
+def bullet(
+    data: Any, *, label: str, value: str, target: str, ranges: Sequence[str]
+) -> alt.FacetChart:
+    """A horizontal bullet graph with one row per row of ``data``, named by ``label`` at the left.
+
+    Few (2006), "Bullet Graph Design Specification": a compact replacement for a gauge. The
+    measure (``value``) is a thin bar in ink, the target a short perpendicular tick in ink, and
+    behind them the qualitative bands in grays (``palettes.bands``). ``ranges`` names 2 to 5
+    columns holding each band's upper bound, from the worst range to the best. The worst range
+    takes the band farthest from the background; the others take the bands nearest it, so the
+    bands stay quiet behind the measure. Each row has its own x scale, as in Few's
+    specification, because the rows of a bullet graph usually measure different things.
+    """
+    if not MIN_RANGES <= len(ranges) <= MAX_RANGES:
+        raise ValueError(
+            f"bullet() takes {MIN_RANGES} to {MAX_RANGES} ranges, one per band; got {len(ranges)}."
+        )
+    background = active_background()
+    stops = bands(background == "dark").colors
+    colors = [stops[-1], *reversed(stops[: len(ranges) - 1])]
+    ink = INK[background]
+    # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
+    # Vega-Lite's left-hand facet labels do not line up.
+    y = alt.Y(f"{label}:N", title=None, axis=alt.Axis(domain=False, labelColor=ink, labelPadding=8))
+
+    # Folded widest first, so each narrower band is drawn over the wider ones behind it.
+    band_layer = (
+        alt.Chart()
+        .transform_fold(list(reversed(ranges)), as_=["band", "upper"])
+        .mark_bar(size=BAND_HEIGHT)
+        .encode(
+            x=_x("upper", stack=None),
+            y=y,
+            color=alt.Color(
+                "band:N", scale=alt.Scale(domain=list(ranges), range=colors), legend=None
+            ),
+        )
+    )
+    measure = alt.Chart().mark_bar(size=MEASURE_HEIGHT, color=ink).encode(x=_x(value), y=y)
+    target_tick = (
+        alt.Chart()
+        .mark_tick(size=TARGET_LENGTH, thickness=TARGET_THICKNESS, color=ink, opacity=1)
+        .encode(x=_x(target), y=y)
+    )
+    one_bullet = alt.layer(band_layer, measure, target_tick, data=data).properties(
+        height=BAND_HEIGHT
+    )
+    header = alt.Header(title=None, labels=False)
+    # Rows keep the order of the data: a facet would otherwise sort them by label.
+    order = alt.EncodingSortField(_ORDER, op="min")
+    faceted: alt.FacetChart = (
+        one_bullet.facet(row=alt.Row(f"{label}:N", sort=order, header=header), spacing=ROW_GAP)
+        .transform_window(gestalt_bullet_order="row_number()")
+        .resolve_scale(x="independent", y="independent")
+    )
+    return faceted
+
+
+def _x(field: str, **settings: Any) -> alt.X:
+    """A quantitative x with no title or gridlines: each bullet's axis carries only its numbers."""
+    return alt.X(f"{field}:Q", title=None, axis=alt.Axis(grid=False), **settings)

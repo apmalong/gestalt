@@ -42,6 +42,26 @@ Pass `on="hover"` to let the reader choose: the series under the pointer (the ne
 
 `focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
+## Bullet graphs
+
+A bullet graph shows one measure against a target and a few qualitative ranges, in the space of a single bar (Few, "Bullet Graph Design Specification", 2006):
+
+```python
+import pandas as pd
+import gestalt
+
+gestalt.use_theme()
+scores = pd.DataFrame(
+    [
+        {"kpi": "Revenue", "actual": 270, "goal": 250, "poor": 150, "fair": 225, "good": 300},
+        {"kpi": "Profit", "actual": 22, "goal": 27, "poor": 20, "fair": 25, "good": 30},
+    ]
+)
+gestalt.bullet(scores, label="kpi", value="actual", target="goal", ranges=["poor", "fair", "good"])
+```
+
+Each row of the data is one bullet, named at the left and drawn on its own scale. `ranges` names 2 to 5 columns holding the upper bound of each band, from the worst range to the best. The bands are grays from `gestalt.palettes.bands()`: the worst range takes the gray farthest from the background, the others the grays nearest it. The measure is a thin bar and the target a short tick, both in the theme's ink, which stays at least 3:1 against every band. The result is an ordinary Altair facet chart.
+
 ## Palettes
 
 Every palette gestalt ships passes `gestalt.check` (ADR 0001):
@@ -57,6 +77,7 @@ Every palette gestalt ships passes `gestalt.check` (ADR 0001):
 | `palettes.categorical(dark=True)` | categorical | dark | Okabe & Ito (2008): orange, sky blue, green, yellow, vermillion, blue | none needed: published color values |
 | `palettes.sequential(dark=True)` | sequential | dark | viridis (van der Walt & Smith), purple → yellow, 9 stops | CC0 |
 | `palettes.diverging(dark=True)` | diverging | dark | derived from ColorBrewer RdBu by `scripts/derive_dark_diverging.py`: gray middle, red and blue arms brightening outward, 11 stops | Apache-2.0 (see `THIRD_PARTY_NOTICES.md`) |
+| `palettes.bands()` / `bands(dark=True)` | sequential | light / dark | grays for bullet-graph bands after Few (2006), 5 stops in equal L* steps | none needed: gestalt's own values |
 
 `palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus, on either background. `palettes.highlight()` (or `highlight(dark=True)`) is the color for the data in focus. The theme colors ordered categories (`:O`) with evenly spaced samples of the sequential ramp. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
 
