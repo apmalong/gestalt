@@ -62,6 +62,17 @@ gestalt.bullet(scores, label="kpi", value="actual", target="goal", ranges=["poor
 
 Each row of the data is one bullet, named at the left and drawn on its own scale. `ranges` names 2 to 5 columns holding the upper bound of each band, from the worst range to the best. The bands are grays from `gestalt.palettes.bands()`: the worst range takes the gray farthest from the background, the others the grays nearest it. The measure is a thin bar and the target a short tick, both in the theme's ink, which stays at least 3:1 against every band. The result is an ordinary Altair facet chart.
 
+## Sparklines
+
+A sparkline is a word-sized line with no axes, gridlines or frame (Tufte, *Beautiful Evidence*, 2006):
+
+```python
+gestalt.sparkline(prices, x="day", y="close", marks=("last", "min", "max"), label=True)
+gestalt.sparkline(sales, x="month:T", y="revenue", by="region")
+```
+
+Each line is 100×20px, 1px wide and in context gray. `marks` dots the last value in the highlight and the lowest and highest in ink; `label=True` writes the last value to the right. With `by`, you get one sparkline per value, named at the left in the order they first appear in the data. The rows share the x scale, and each has its own y scale, since a sparkline shows the shape of its series rather than its size against the others.
+
 ## Palettes
 
 Every palette gestalt ships passes `gestalt.check` (ADR 0001):
