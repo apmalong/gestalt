@@ -257,8 +257,10 @@ def swatches(colors: tuple[str, ...] | list[str], bg: str | None = None) -> str:
 
 
 def chart_div(key: str, dark: bool = False) -> str:
+    # Vega sizes a container-width chart from its element's full width, padding included, so it
+    # draws into an unpadded box inside the padded panel.
     cls = "chart dark" if dark else "chart"
-    return f'<div class="{cls}" data-spec="{html.escape(key)}"></div>'
+    return f'<div class="{cls}"><div class="vis" data-spec="{html.escape(key)}"></div></div>'
 
 
 def build() -> str:
@@ -357,9 +359,9 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .two{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}}
 .panel{{background:var(--panel);border-radius:10px;padding:16px}}
 .panel h3{{margin-bottom:10px}}
-.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%;overflow:hidden}}
+.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%}}
 .chart.dark{{background:#1e1e1e}}
-.chart>div,.chart .vega-embed{{width:100%}}
+.vis{{display:block!important;width:100%}}
 .pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
 table{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
 th,td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid light-dark(#e3e7f0,#1d2a4d)}}
