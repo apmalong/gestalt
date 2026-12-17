@@ -21,11 +21,19 @@ class Palette:
     background: Background
     source: str
 
+    def __post_init__(self) -> None:
+        if self.kind == "diverging" and len(self.colors) % 2 == 0:
+            raise ValueError(
+                f"A diverging palette needs an odd number of colors, so one sits at its middle; "
+                f"{self.name!r} has {len(self.colors)}."
+            )
+
     def scale(self) -> alt.Scale:
         """An Altair scale whose range is this palette's colors (ADR 0002).
 
         A ramp blends between its stops in CIELAB, so steps of equal value look like steps of
-        equal color difference, with no detour through other hues.
+        equal color difference, with no detour through other hues (Moreland (2009), "Diverging
+        Color Maps for Scientific Visualization": interpolate in a perceptual space, not RGB).
         """
         if self.kind == "categorical":
             return alt.Scale(range=list(self.colors))

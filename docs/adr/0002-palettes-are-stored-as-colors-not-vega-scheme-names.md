@@ -6,3 +6,9 @@ would be the obvious way to use them. gestalt instead stores each palette's colo
 `range` of those colors (ramps blended with `interpolate="lab"`). A scheme name hides the colors
 inside the renderer, where `check()` cannot inspect them, and Vega cannot express the
 background-specific subsets and the derived dark diverging ramp of ADR 0001.
+
+## Consequences
+
+The theme's default ranges (`config.range.ramp` and `diverging`) are plain color lists, and
+Vega-Lite's config has no way to set how a range blends. Charts that rely on the theme default
+blend between stops in Vega's default space; `Palette.scale()` is the way to get Lab blending.

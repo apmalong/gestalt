@@ -1,17 +1,16 @@
 """Check a palette against the color rules of ADR 0001."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Literal
 
 from coloraide import Color
 
-from gestalt.palettes import BACKGROUND_COLORS, Palette
+from gestalt.palettes import BACKGROUND_COLORS, Kind, Palette
 
 Vision = Literal["protan", "deutan", "tritan"]
-Rule = Literal[
-    "contrast", "color-blind separation", "sequential order", "diverging order", "arm balance"
-]
+Rule = Literal["contrast", "color-blind separation", "lightness order", "arm balance"]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
@@ -38,13 +37,34 @@ class Problem:
 
 def check(palette: Palette) -> list[Problem]:
     """Return every rule the palette breaks; an empty list means it passes."""
-    if palette.kind == "categorical":
-        return _contrast(palette) + _separation(palette)
+    return _RULES[palette.kind](palette)
+
+
+def _categorical(palette: Palette) -> list[Problem]:
+    return _contrast(palette) + _separation(palette.colors)
+
+
+def _sequential(palette: Palette) -> list[Problem]:
     # A ramp's low end sits near the background on purpose, so ramps are held to lightness order
     # instead of contrast; lightness survives every color-vision deficiency (ADR 0001).
-    if palette.kind == "sequential":
-        return _sequential_order(palette)
-    return _diverging(palette)
+    return _lightness_order(palette, middle=0)
+
+
+def _diverging(palette: Palette) -> list[Problem]:
+    colors = palette.colors
+    middle = len(colors) // 2  # Palette guarantees an odd number of stops
+    return (
+        _lightness_order(palette, middle)
+        + _arm_balance(colors, middle)
+        + _separation((colors[0], colors[-1]))
+    )
+
+
+_RULES: dict[Kind, Callable[[Palette], list[Problem]]] = {
+    "categorical": _categorical,
+    "sequential": _sequential,
+    "diverging": _diverging,
+}
 
 
 def _contrast(palette: Palette) -> list[Problem]:
@@ -57,9 +77,8 @@ def _contrast(palette: Palette) -> list[Problem]:
     return problems
 
 
-def _separation(palette: Palette, colors: tuple[str, ...] | None = None) -> list[Problem]:
-    """Every pair of ``colors`` (default: the whole palette) must stay apart under simulation."""
-    colors = palette.colors if colors is None else colors
+def _separation(colors: tuple[str, ...]) -> list[Problem]:
+    """Every pair of colors must stay apart under each simulated color-vision deficiency."""
     problems = []
     for vision, method in _SIMULATION.items():
         simulated = {c: Color(c).filter(vision, method=method) for c in colors}
@@ -72,47 +91,32 @@ def _separation(palette: Palette, colors: tuple[str, ...] | None = None) -> list
     return problems
 
 
-def _distance_from_background(palette: Palette) -> list[float]:
-    """Each stop's CIELAB lightness distance from the background's lightness."""
+def _lightness_order(palette: Palette, middle: int) -> list[Problem]:
+    """Walking outward from ``middle``, each stop must sit strictly farther in lightness from the
+    background than the one before it. This also makes ``middle`` the stop nearest the
+    background."""
     background = _lightness(BACKGROUND_COLORS[palette.background])
-    return [abs(_lightness(c) - background) for c in palette.colors]
+    distance = [abs(_lightness(c) - background) for c in palette.colors]
+    problems = []
+    for i in range(1, len(distance)):
+        inner, outer = (i, i - 1) if i <= middle else (i - 1, i)
+        step = distance[outer] - distance[inner]
+        if step <= 0:
+            pair = (palette.colors[inner], palette.colors[outer])
+            problems.append(Problem("lightness order", pair, step, 0.0))
+    return problems
+
+
+def _arm_balance(colors: tuple[str, ...], middle: int) -> list[Problem]:
+    """Mirrored stops of a diverging ramp's two arms must match in lightness."""
+    problems = []
+    for k in range(1, middle + 1):
+        left, right = colors[middle - k], colors[middle + k]
+        gap = abs(_lightness(left) - _lightness(right))
+        if gap > MAX_ARM_IMBALANCE:
+            problems.append(Problem("arm balance", (left, right), gap, MAX_ARM_IMBALANCE))
+    return problems
 
 
 def _lightness(color: str) -> float:
     return float(Color(color).convert("lab")["lightness"])
-
-
-def _sequential_order(palette: Palette) -> list[Problem]:
-    """Each stop must sit strictly farther in lightness from the background than the one before."""
-    distance = _distance_from_background(palette)
-    problems = []
-    for i in range(1, len(distance)):
-        step = distance[i] - distance[i - 1]
-        if step <= 0:
-            pair = (palette.colors[i - 1], palette.colors[i])
-            problems.append(Problem("sequential order", pair, step, 0.0))
-    return problems
-
-
-def _diverging(palette: Palette) -> list[Problem]:
-    """A diverging ramp (odd number of stops) moves away from the background on both sides of its
-    middle, with arms of matched lightness and ends that stay apart under color blindness."""
-    colors = palette.colors
-    distance = _distance_from_background(palette)
-    middle = len(colors) // 2
-    problems = []
-    # Walking outward from the middle, each stop must sit strictly farther from the background;
-    # this also makes the middle the stop nearest the background.
-    for i in range(1, len(colors)):
-        inner, outer = (i, i - 1) if i <= middle else (i - 1, i)
-        step = distance[outer] - distance[inner]
-        if step <= 0:
-            problems.append(Problem("diverging order", (colors[inner], colors[outer]), step, 0.0))
-    for k in range(1, middle + 1):
-        left, right = middle - k, middle + k
-        gap = abs(_lightness(colors[left]) - _lightness(colors[right]))
-        if gap > MAX_ARM_IMBALANCE:
-            problems.append(
-                Problem("arm balance", (colors[left], colors[right]), gap, MAX_ARM_IMBALANCE)
-            )
-    return problems + _separation(palette, (colors[0], colors[-1]))

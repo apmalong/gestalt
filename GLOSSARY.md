@@ -23,7 +23,7 @@ A ramp for ordered values, running from near the background (little) to far from
 
 **Diverging ramp**:
 A ramp for values on either side of a meaningful midpoint; the midpoint sits nearest the
-background and the two arms move away from it in matched steps.
+background and its two arms move away from it in matched steps.
 
 **Background**:
 The surface a chart is drawn on, light or dark. Every palette belongs to one background, because
@@ -41,7 +41,15 @@ _Avoid_: Accent, emphasis color
 ## Checks
 
 **Check**:
-A test of a palette against the color rules: contrast, color-blind separation and lightness order.
+A test of a palette against the color rules: contrast, color-blind separation, lightness order and
+arm balance.
+
+**Lightness order**:
+The rule that a ramp's stops move steadily away from the background in lightness, outward from its
+low end (sequential) or its middle (diverging).
+
+**Arm balance**:
+The rule that the two arms of a diverging ramp match in lightness at mirrored stops.
 
 **Problem**:
 One rule a palette breaks, with the colors involved, the measured value and the threshold.
