@@ -127,6 +127,7 @@ source = { editable = "." }
 dependencies = [
     { name = "altair" },
     { name = "coloraide" },
+    { name = "vl-convert-python" },
 ]
 
 [package.dev-dependencies]
@@ -136,13 +137,13 @@ dev = [
     { name = "pandas-stubs" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "vl-convert-python" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "altair", specifier = ">=5.5,<6" },
     { name = "coloraide", specifier = "==8.17.1" },
+    { name = "vl-convert-python", specifier = "==1.9.0.post1" },
 ]
 
 [package.metadata.requires-dev]
@@ -152,7 +153,6 @@ dev = [
     { name = "pandas-stubs", specifier = ">=3.1.2.261202" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
-    { name = "vl-convert-python", specifier = ">=1.9.0.post1" },
 ]
 
 [[package]]

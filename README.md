@@ -34,7 +34,11 @@ lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region
 gestalt.focus(lines, "region", "East")
 ```
 
-`focus()` returns an ordinary Altair layered chart. The other series are drawn first, thin and gray, and the focus is drawn on top, thicker and in the highlight, so no gray line crosses over it (ADR 0003). It takes one line chart. Layered and faceted charts raise `ValueError`; layer or facet the result instead.
+`focus()` returns an ordinary Altair layered chart. The other series are drawn first, in gray, and the focus is drawn on top, so no gray mark covers it (ADR 0003). Focus lines are 2.5px against 1.5px for the gray ones; points and bars keep their size.
+
+Pass a list to focus several series: `gestalt.focus(lines, "region", ["East", "North"])`. They take the categorical palette's colors in the order given, so you can focus at most five series on light and six on dark.
+
+`focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
 ## Palettes
 
