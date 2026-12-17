@@ -42,9 +42,8 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
         # them evenly inside the ramp. Vega-Lite's schema accepts a scheme of colors here, but
         # Altair's typed config leaves that form out.
         "ordinal": {"scheme": ramp},  # type: ignore[typeddict-item]
+        "diverging": list(diverging(dark).colors),
     }
-    if not dark:  # the dark diverging ramp arrives with #6
-        ranges["diverging"] = list(diverging().colors)
     return {
         "config": {
             "background": BACKGROUND_COLORS[background],

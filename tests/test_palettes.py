@@ -39,10 +39,10 @@ def test_a_diverging_palette_needs_a_middle_stop() -> None:
 
 
 def test_the_dark_palettes_pass_every_check() -> None:
-    dark_palettes = (categorical(dark=True), sequential(dark=True))
+    dark_palettes = (categorical(dark=True), sequential(dark=True), diverging(dark=True))
     gray = Palette("context gray", "categorical", (CONTEXT_GRAY,), "dark", "gestalt")
 
-    assert [check(p) for p in (*dark_palettes, gray)] == [[], [], []]
+    assert [check(p) for p in (*dark_palettes, gray)] == [[], [], [], []]
 
 
 def test_the_dark_highlight_is_orange() -> None:

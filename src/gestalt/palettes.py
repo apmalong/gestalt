@@ -108,13 +108,40 @@ def sequential(dark: bool = False) -> Palette:
     )
 
 
-def diverging() -> Palette:
-    """The diverging ramp for the light background: ColorBrewer RdBu, 11 classes.
+_RDBU_SOURCE = "Brewer, Hatchard & Harrower (2003), ColorBrewer RdBu (Apache-2.0)"
 
-    Brewer, Hatchard & Harrower (2003), ColorBrewer (Apache-2.0; see THIRD_PARTY_NOTICES.md).
-    Red and blue arms of matched lightness around a near-white middle; red against blue stays
-    apart under every color-vision deficiency (ADR 0001).
+
+def diverging(dark: bool = False) -> Palette:
+    """The diverging ramp, with its middle nearest the background.
+
+    On light: Brewer, Hatchard & Harrower (2003), ColorBrewer RdBu, 11 classes (Apache-2.0; see
+    THIRD_PARTY_NOTICES.md). Red and blue arms of matched lightness around a near-white middle;
+    red against blue stays apart under every color-vision deficiency (ADR 0001).
+
+    On dark: no published diverging ramp has a dark middle, so this one is derived from RdBu's red
+    and blue by ``scripts/derive_dark_diverging.py``: a neutral middle at L* 20 and arms that
+    brighten in equal steps to L* 75 (ADR 0001).
     """
+    if dark:
+        return Palette(
+            name="rdbu-dark",
+            kind="diverging",
+            colors=(
+                "#ff958d",
+                "#ee756f",
+                "#bc645f",
+                "#8b534f",
+                "#5d423f",
+                "#303030",
+                "#434957",
+                "#556480",
+                "#6680ac",
+                "#779eda",
+                "#88bcff",
+            ),  # fmt: skip
+            background="dark",
+            source=f"Derived from {_RDBU_SOURCE} by scripts/derive_dark_diverging.py",
+        )
     return Palette(
         name="rdbu-light",
         kind="diverging",
@@ -132,5 +159,5 @@ def diverging() -> Palette:
             "#053061",
         ),  # fmt: skip
         background="light",
-        source="Brewer, Hatchard & Harrower (2003), ColorBrewer RdBu (Apache-2.0)",
+        source=_RDBU_SOURCE,
     )

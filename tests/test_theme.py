@@ -71,9 +71,10 @@ def test_the_dark_theme_draws_light_ink_on_a_dark_background() -> None:
 def test_the_dark_theme_colors_with_the_dark_palettes() -> None:
     ranges = _config(dark=True)["range"]
 
-    assert (ranges["category"], ranges["ramp"]) == (
+    assert (ranges["category"], ranges["ramp"], ranges["diverging"]) == (
         list(categorical(dark=True).colors),
         list(sequential(dark=True).colors),
+        list(diverging(dark=True).colors),
     )
 
 

@@ -35,6 +35,7 @@ Every palette gestalt ships passes `gestalt.check` (ADR 0001):
 | `palettes.diverging()` | diverging | light | ColorBrewer RdBu (Brewer), 11 stops | Apache-2.0 (see `THIRD_PARTY_NOTICES.md`) |
 | `palettes.categorical(dark=True)` | categorical | dark | Okabe & Ito (2008): orange, sky blue, green, yellow, vermillion, blue | none needed: published color values |
 | `palettes.sequential(dark=True)` | sequential | dark | viridis (van der Walt & Smith), purple → yellow, 9 stops | CC0 |
+| `palettes.diverging(dark=True)` | diverging | dark | derived from ColorBrewer RdBu by `scripts/derive_dark_diverging.py`: gray middle, red and blue arms brightening outward, 11 stops | Apache-2.0 (see `THIRD_PARTY_NOTICES.md`) |
 
 `palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus, on either background. `palettes.highlight()` (or `highlight(dark=True)`) is the color for the data in focus. The theme colors ordered categories (`:O`) with evenly spaced samples of the sequential ramp. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
 
@@ -59,5 +60,5 @@ for problem in check(mine):
 uv sync
 uv run pytest
 uv run ruff check --no-cache . && uv run ruff format --check .
-uv run mypy src
+uv run mypy src tests scripts
 ```
