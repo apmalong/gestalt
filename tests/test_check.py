@@ -36,3 +36,41 @@ def test_categorical_colors_that_merge_under_color_blindness_are_separation_prob
     assert {p.rule for p in problems} == {"color-blind separation"}
     assert {p.vision for p in problems} == {"protan", "deutan", "tritan"}
     assert all(len(p.colors) == 2 and p.measured < p.threshold == 10 for p in problems)
+
+
+VIRIDIS_LIGHT = (
+    "#fde725", "#addc30", "#5ec962", "#28ae80", "#21918c",
+    "#2c728e", "#3b528b", "#472d7b", "#440154",
+)  # fmt: skip
+
+
+def test_a_sequential_ramp_out_of_lightness_order_is_an_order_problem() -> None:
+    shuffled = VIRIDIS_LIGHT[:3] + VIRIDIS_LIGHT[5:6] + VIRIDIS_LIGHT[3:5] + VIRIDIS_LIGHT[6:]
+    palette = Palette("shuffled viridis", "sequential", shuffled, "light", "test")
+
+    assert [p.rule for p in check(palette)] == ["sequential order"]
+
+
+RDBU = (
+    "#67001f", "#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7",
+    "#d1e5f0", "#92c5de", "#4393c3", "#2166ac", "#053061",
+)  # fmt: skip
+
+
+def test_diverging_arms_of_unequal_lightness_are_an_arm_balance_problem() -> None:
+    # The blue arm's second stop is far lighter than its red mirror, #f4a582.
+    lopsided = RDBU[:7] + ("#c6dfee",) + RDBU[8:]
+    palette = Palette("lopsided RdBu", "diverging", lopsided, "light", "test")
+
+    problems = check(palette)
+
+    assert [(p.rule, p.colors, p.threshold) for p in problems] == [
+        ("arm balance", ("#f4a582", "#c6dfee"), 5.0)
+    ]
+
+
+def test_a_diverging_middle_that_is_not_nearest_the_background_is_an_order_problem() -> None:
+    swapped = RDBU[:4] + (RDBU[5], RDBU[4]) + RDBU[6:]
+    palette = Palette("swapped RdBu", "diverging", swapped, "light", "test")
+
+    assert {p.rule for p in check(palette)} >= {"diverging order"}

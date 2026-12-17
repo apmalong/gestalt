@@ -24,12 +24,15 @@ alt.Chart(df).mark_line().encode(x="date:T", y="value:Q")
 ## Palettes
 
 Every palette gestalt ships passes `gestalt.check` (ADR 0001):
-- **Contrast:** at least 3:1 against its background.
+- **Contrast** (categorical): at least 3:1 against its background.
 - **Color-blind separation:** every pair of categorical colors stays apart by CIEDE2000 ΔE ≥ 10 under simulated protanopia, deuteranopia and tritanopia.
+- **Lightness order** (ramps): each stop sits farther in lightness from the background than the one before; a diverging ramp does so on both sides of its middle, with arms matched within 5 L\*, and its two ends stay apart under color blindness.
 
 | Palette | Kind | Background | Source | License |
 |---|---|---|---|---|
 | `palettes.categorical()` | categorical | light | Okabe & Ito (2008): blue, vermillion, green, purple, black | none needed: published color values |
+| `palettes.sequential()` | sequential | light | viridis (van der Walt & Smith), yellow → purple, 9 stops | CC0 |
+| `palettes.diverging()` | diverging | light | ColorBrewer RdBu (Brewer), 11 stops | Apache-2.0 (see `THIRD_PARTY_NOTICES.md`) |
 
 `palettes.CONTEXT_GRAY` (`#8c8c8c`) is for everything not in focus. `palettes.highlight()` is the color for the data in focus. When a chart has more categories than its palette has colors, Vega starts reusing colors; highlight the series that matters and draw the rest in gray instead.
 

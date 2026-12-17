@@ -3,7 +3,7 @@ import pandas as pd
 import vl_convert as vlc
 
 import gestalt
-from gestalt.palettes import categorical
+from gestalt.palettes import categorical, diverging, sequential
 
 
 def test_the_theme_removes_non_data_ink() -> None:
@@ -33,3 +33,15 @@ def test_the_theme_colors_categories_with_the_categorical_palette() -> None:
     )
 
     assert chart.to_dict()["config"]["range"]["category"] == list(categorical().colors)
+
+
+def test_the_theme_colors_quantities_with_the_ramps() -> None:
+    gestalt.use_theme()
+    chart = alt.Chart(pd.DataFrame({"x": [1, 2]})).mark_point().encode(x="x", color="x")
+
+    ranges = chart.to_dict()["config"]["range"]
+
+    assert (ranges["ramp"], ranges["diverging"]) == (
+        list(sequential().colors),
+        list(diverging().colors),
+    )

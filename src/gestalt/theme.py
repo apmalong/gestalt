@@ -3,12 +3,13 @@
 Tufte: maximize the data-ink ratio, so remove the chart frame, gridlines and tick marks.
 Few: use muted gray for everything that is not data, so the data stands out.
 Ware: keep text and axes low in contrast, and save color for meaning.
-Okabe & Ito: categories get color-blind-safe colors by default (ADR 0001).
+Okabe & Ito, viridis and ColorBrewer: categories and quantities get color-blind-safe colors by
+default (ADR 0001).
 """
 
 import altair as alt
 
-from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.palettes import CONTEXT_GRAY, categorical, diverging, sequential
 
 THEME_NAME = "gestalt"
 
@@ -39,7 +40,11 @@ def theme_config() -> alt.theme.ThemeConfig:
             },
             "title": {"color": INK, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": INK},
-            "range": {"category": list(categorical().colors)},
+            "range": {
+                "category": list(categorical().colors),
+                "ramp": list(sequential().colors),
+                "diverging": list(diverging().colors),
+            },
         }
     }
 
