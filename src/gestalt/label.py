@@ -71,6 +71,14 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
         }
     )
     labelled: alt.LayerChart = alt.layer(lines, end_labels).resolve_scale(color="independent")
+    if spec.get("height") != "container":
+        moves = _apart(labelled.to_dict(), series.title)
+        if any(moves.values()):
+            # A Vega expression, evaluated for each name: its move in px, by its series.
+            end_labels.mark.dy = alt.ExprRef(
+                f"({json.dumps(moves)})[datum[{json.dumps(series.field)}]] || 0"
+            )
+            labelled = alt.layer(lines, end_labels).resolve_scale(color="independent")
     if "background" in spec:
         labelled = labelled.properties(background=spec["background"])
     return labelled
@@ -171,6 +179,31 @@ def _last_points(chart: alt.Chart, encoding: dict[str, Any], field: str) -> alt.
         else f"datum.{_END} === datum.{_LAST}"
     )
     return ends.transform_filter(at_last)
+
+
+def _apart(spec: dict[str, Any], title: str) -> dict[str, float]:
+    """How far to move each series' name, in px, so that no two names collide: vertically only,
+    keeping their order, by the least total distance, ``LABEL_GAP`` apart and within the plot.
+
+    Imhof, "Positioning names on maps" (1975), via Christensen, Marks & Shieber (1995): names must
+    not overlap, and each stays as near its feature as the others allow. Vertical positions depend
+    on the chart's height, not its width, so one placement holds at every container width.
+    """
+    drawn = {**spec, "width": 600} if spec.get("width") == "container" else spec
+    root = layout.scene(drawn)
+    names = sorted(
+        (n for n in layout.labels(root) if title in n.fields),
+        key=lambda n: ((n.box.y1 + n.box.y2) / 2, n.text),
+    )
+    plot = layout.plot_area(root)
+    centers = [(n.box.y1 + n.box.y2) / 2 for n in names]
+    placed = layout.spread(
+        centers, [n.box.y2 - n.box.y1 for n in names], LABEL_GAP, plot.y1, plot.y2
+    )
+    return {
+        n.fields[title]: round(new - old, 1)
+        for n, old, new in zip(names, centers, placed, strict=True)
+    }
 
 
 def _readable_colors(spec: dict[str, Any], title: str) -> dict[str, str]:

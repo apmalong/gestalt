@@ -288,6 +288,52 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def plot_area(root: dict[str, Any]) -> Box:
+    """The plot area of a chart drawn in one view."""
+    view = root["items"][0]
+    x, y = view.get("x", 0), view.get("y", 0)
+    return Box(x, y, x + view.get("width", 0), y + view.get("height", 0))
+
+
+def spread(
+    centers: Sequence[float], heights: Sequence[float], gap: float, top: float, bottom: float
+) -> list[float]:
+    """New centers for boxes stacked top to bottom, ``gap`` apart, moved the least in total.
+
+    The boxes keep their order and stay between ``top`` and ``bottom``. When they cannot all fit,
+    the gaps shrink alike, so the boxes overlap as evenly as they must.
+
+    Least squares under ordered minimum gaps is isotonic regression once each center is offset by
+    the room the boxes above it need: pool adjacent violators, then clip to the bounds.
+    """
+    if not centers:
+        return []
+    needed = [0.0]
+    for above, below in zip(heights, heights[1:], strict=False):
+        needed.append(needed[-1] + (above + below) / 2 + gap)
+    first, last = top + heights[0] / 2, bottom - heights[-1] / 2
+    if needed[-1] > last - first:
+        shrink = max(0.0, last - first) / needed[-1]
+        needed = [n * shrink for n in needed]
+    pooled = _pool([c - n for c, n in zip(centers, needed, strict=True)])
+    low, high = first, last - needed[-1]
+    return [min(max(q, low), high) + n for q, n in zip(pooled, needed, strict=True)]
+
+
+def _pool(values: Sequence[float]) -> list[float]:
+    """The nondecreasing sequence nearest ``values`` in least squares (pool adjacent violators)."""
+    blocks: list[list[float]] = []  # each block: [mean, count]
+    for value in values:
+        blocks.append([value, 1])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            mean, count = blocks.pop()
+            blocks[-1] = [
+                (blocks[-1][0] * blocks[-1][1] + mean * count) / (blocks[-1][1] + count),
+                blocks[-1][1] + count,
+            ]
+    return [mean for mean, count in blocks for _ in range(int(count))]
+
+
 def background(spec: dict[str, Any]) -> str:
     """The color a chart is drawn on: its own background, its config's, or Vega's white."""
     return str(spec.get("background", spec.get("config", {}).get("background", "white")))
