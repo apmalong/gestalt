@@ -228,19 +228,16 @@ def kpis() -> pd.DataFrame:
 
 
 def quarterly_sales() -> list[dict[str, Any]]:
-    """Four regions over six quarters; East and North end three units apart, so their end labels
-    collide. ``label_at`` is where a nudged label goes: those two moved 2.5 units outward, away
-    from each other, the rest in place."""
+    """Four regions over six quarters; East and North end three units apart, so names written at
+    their ends collide."""
     quarters = ["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01", "2027-01-01", "2027-04-01"]
     series = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 58)}
     series |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
-    nudged = {"East": 52.5, "North": 60.5}
     return [
         {
             "region": region,
             "quarter": quarter,
             "sales": sales,
-            "label_at": nudged.get(region, sales),
             "last": quarter == quarters[-1],
         }
         for region, values in series.items()
@@ -248,21 +245,39 @@ def quarterly_sales() -> list[dict[str, Any]]:
     ]
 
 
-def end_labels(nudged: bool) -> alt.LayerChart:
-    """Lines named at their ends instead of in a legend (Tufte, *The Visual Display of
-    Quantitative Information*; Wilke, *Fundamentals of Data Visualization*, ch. 20). With
-    ``nudged``, the two labels that collide move apart. The names are in ink, as in
-    ``sparkline()`` and ``bullet()``: text is read against the background, not against its line."""
-    base = alt.Chart(pd.DataFrame(quarterly_sales())).encode(
-        x=alt.X("quarter:T", title=None), color=alt.Color("region:N", legend=None)
+def quarterly_lines() -> alt.Chart:
+    """Four regions' sales by quarter, whose ends East and North share (``quarterly_sales``)."""
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(quarterly_sales()))
+        .mark_line(strokeWidth=2)
+        .encode(
+            x=alt.X("quarter:T", title=None),
+            y=alt.Y("sales:Q", title="Sales ($k)"),
+            color="region:N",
+        )
+        .properties(width="container", height=200)
     )
-    lines = base.mark_line(strokeWidth=2).encode(y=alt.Y("sales:Q", title="Sales ($k)"))
-    last = base.transform_filter("datum.last")
-    names = last.mark_text(align="left", dx=6).encode(
-        y="label_at:Q" if nudged else "sales:Q", text="region:N", color=alt.value(INK["light"])
+    return chart
+
+
+def names_by_hand() -> alt.LayerChart:
+    """Lines named at their ends the plain Altair way: a text layer on each series' last row, at
+    its own value, so names of lines ending close together collide. The names are in ink, as a
+    hand-written label usually is."""
+    lines = quarterly_lines().encode(color=alt.Color("region:N", legend=None))
+    names = (
+        quarterly_lines()
+        .transform_filter("datum.last")
+        .mark_text(align="left", dx=4)
+        .encode(text="region:N", color=alt.value(INK["light"]))
     )
-    result: alt.LayerChart = (lines + names).properties(width="container", height=200)
+    result: alt.LayerChart = lines + names
     return result
+
+
+def names_by_label() -> alt.LayerChart:
+    """The same lines named by ``gestalt.label()``, which moves colliding names apart."""
+    return gestalt.label(quarterly_lines())
 
 
 def small_multiples(spacing: int | None) -> alt.FacetChart:
@@ -440,8 +455,8 @@ def build() -> str:
     def shown(key: str, dark: bool = False, fixed: bool = False) -> str:
         return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
 
-    specs["labels-collide-light"] = spec(lambda: end_labels(nudged=False), gestalt.THEME_NAME)
-    specs["labels-apart-light"] = spec(lambda: end_labels(nudged=True), gestalt.THEME_NAME)
+    specs["labels-collide-light"] = spec(names_by_hand, gestalt.THEME_NAME)
+    specs["labels-apart-light"] = spec(names_by_label, gestalt.THEME_NAME)
     specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
     specs["panels-apart-light"] = spec(lambda: small_multiples(spacing=None), gestalt.THEME_NAME)
 
@@ -635,11 +650,12 @@ lowest, highest and last values marked and the last one written out (Tufte).</p>
 <section>
 <h2>Layout check: labels that collide</h2>
 <p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
-desktop width and measures where every label lands. Here East and North end three units apart:
-their names cover each other, and each sits as near the other line as its own, so a reader can't
-tell which is which. Moving the two names apart, each to its own side, passes both rules.</p>
-<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(lambda: end_labels(nudged=False))}</div>
-<div>{chart_div("labels-apart-light")}{layout_verdict(lambda: end_labels(nudged=True))}</div></div>
+desktop width and measures where every label lands. Here East and North end three units apart.
+Written at their line ends by hand, their names cover each other, and each sits as near the other
+line as its own, so a reader can't tell which is which. <code>gestalt.label()</code> moves the
+two names apart, each the least it can and in the order of their lines, and passes.</p>
+<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
+<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_label)}</div></div>
 </section>
 
 <section>

@@ -189,3 +189,39 @@ def test_a_chart_on_its_own_background_is_labelled_against_it(dark: bool) -> Non
 
     assert labelled.to_dict()["background"] == "#202020"
     assert [p.rule for p in gestalt.check(labelled)] == []
+
+
+def ending_at(ends: dict[str, float], height: int = 200) -> alt.Chart:
+    """One line per series, rising from 50 to its end value over two months, on a 0–100 scale."""
+    rows = [
+        {"month": month, "region": region, "sales": value}
+        for region, end in ends.items()
+        for month, value in (("2027-01-01", 50), ("2027-02-01", end))
+    ]
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(rows))
+        .mark_line()
+        .encode(
+            x=alt.X("month:T", title=None),
+            y=alt.Y("sales:Q", scale=alt.Scale(domain=[0, 100])),
+            color="region:N",
+        )
+        .properties(width="container", height=height)
+    )
+    return chart
+
+
+def test_names_of_lines_ending_close_together_move_apart(dark: bool) -> None:
+    # East and North end 4 units (8px) apart, as in the gallery: their names would cover each other.
+    chart = ending_at({"East": 55, "North": 59, "South": 20, "West": 85})
+
+    assert gestalt.check(gestalt.label(chart), widths=[390, 1280]) == []
+
+
+def test_names_too_many_for_the_height_are_still_reported() -> None:
+    # Eight names cannot fit in 40px: label() places them as well as it can, check() says so.
+    chart = ending_at({f"Region {i}": 40 + i for i in range(8)}, height=40)
+
+    problems = gestalt.check(gestalt.label(chart))
+
+    assert "overlap" in {p.rule for p in problems}
