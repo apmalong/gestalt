@@ -1,7 +1,6 @@
 """The lines Form: change over time, each line named where it ends (Tufte, Few, Wilke)."""
 
 import json
-import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,7 +14,7 @@ from gestalt.fields import (
     require_numbers,
     require_one_row_per,
 )
-from gestalt.form import FallbackWarning, finished, verified
+from gestalt.form import fallen_back, finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.small_multiples import rows
@@ -32,6 +31,11 @@ FOCUS_STROKE = 2.5
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
 
 SeriesValue = str | int | float | bool
+
+_SMALL_MULTIPLES_INSTEAD = (
+    "gestalt drew small multiples instead; pass small_multiples=True to ask for this."
+)
+"""What a ``FallbackWarning`` says ``lines()`` drew for more series than colors (ADR 0006)."""
 
 
 def lines(
@@ -62,8 +66,9 @@ def lines(
     Each series takes the next categorical color in the order the lines end, top to bottom, so a
     fallback legend lists the colors in palette order: gestalt's own choice. The reader could not
     tell apart more series than the palette has colors, so those are drawn as small multiples
-    instead, with a ``FallbackWarning`` (ADR 0007); a Focus with more series than colors is
-    refused.
+    instead, with a ``FallbackWarning``: Tufte's small multiples (*Envisioning Information*, 1990),
+    which tell series apart by place rather than color (ADR 0007). A Focus with more series than
+    colors is refused.
 
     ``highlight`` names the series in Focus, one or several. Few, *Now You See It* (2009): draw
     the data that matters in a strong color and the rest in Context gray. Only the Focus takes
@@ -100,26 +105,19 @@ def lines(
     focus = order if highlight is None else _highlighted(highlight, order, str(series))
     if small_multiples:
         focus = [] if highlight is None else focus
-    too_many = _too_many_colors(focus, highlighted=highlight is not None)
-    if too_many is not None and highlight is not None:
-        raise ValueError(too_many)
-    if too_many is not None:
-        small_multiples, focus = True, []
+    refusal = _color_refusal(focus, highlighted=highlight is not None)
+    if refusal is not None and highlight is not None:
+        raise ValueError(refusal)
+    if refusal is not None:
+        gray = rows(frame, x_axis, y_axis, y, series, dict.fromkeys(order, CONTEXT_GRAY))
+        return fallen_back(finished(gray, title), refusal, _SMALL_MULTIPLES_INSTEAD)
     colors = dict(zip(focus, _palette(), strict=False))
     line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     if small_multiples:
         stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
-        drawn = verified(
+        return verified(
             finished(stacked, title), "lines() draws only small multiples that pass check()"
         )
-        if too_many is not None:
-            warnings.warn(
-                f"{too_many} gestalt drew small multiples instead; "
-                "pass small_multiples=True to ask for this.",
-                FallbackWarning,
-                stacklevel=2,
-            )
-        return drawn
     points: alt.Chart = (
         alt.Chart(frame)
         .mark_line()
@@ -156,16 +154,17 @@ def _palette() -> tuple[str, ...]:
     return categorical(active_background() == "dark").colors
 
 
-def _too_many_colors(colored: list[Any], highlighted: bool) -> str | None:
+def _color_refusal(colored: list[Any], highlighted: bool) -> str | None:
     """Why the series ``colored`` cannot each take a color of their own, or ``None`` if they can:
     the reader could not tell apart more than the palette has."""
-    palette = _palette()
+    background = active_background()
+    palette = categorical(background == "dark").colors
     if len(colored) <= len(palette):
         return None
     fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
     return (
         f"lines() tells series apart by color: {len(colored)} series is more than the "
-        f"{len(palette)} colors of the {active_background()} palette; {fix}."
+        f"{len(palette)} colors of the {background} palette; {fix}."
     )
 
 

@@ -419,8 +419,7 @@ def store_sales() -> pd.DataFrame:
 
 def store_warning() -> str:
     """The FallbackWarning ``lines()`` gives for the eight stores, on light."""
-    gestalt.use_theme()
-    with warnings.catch_warnings(record=True) as caught:
+    with themed(gestalt.THEME_NAME), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", gestalt.FallbackWarning)
         gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
     return str(caught[0].message)

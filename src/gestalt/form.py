@@ -32,6 +32,16 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
     raise ValueError(f"{found}; change what it names.")
 
 
+def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -> F:
+    """``fallback``, for a chart that could not be drawn at all, with a ``FallbackWarning`` that
+    gives ``refusal`` and ``instead``, if it passes ``check()`` at ``WIDTHS``; else a
+    ``ValueError`` with ``refusal`` alone (ADR 0006)."""
+    if check(fallback, widths=WIDTHS):
+        raise ValueError(refusal)
+    warnings.warn(f"{refusal} {instead}", FallbackWarning, stacklevel=3)
+    return fallback
+
+
 def _described(problems: list[Problem]) -> str:
     """Each distinct rule broken, with what it involves, at most three."""
     seen = dict.fromkeys(f"{p.rule} ({', '.join(p.items)})" for p in problems)

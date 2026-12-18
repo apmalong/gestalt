@@ -293,15 +293,18 @@ def test_more_highlights_than_colors_are_refused(small_multiples: bool) -> None:
         )
 
 
-def test_more_series_than_colors_fall_back_to_small_multiples() -> None:
-    gestalt.use_theme()
+def test_more_series_than_colors_fall_back_to_small_multiples(dark: bool) -> None:
+    colors = 6 if dark else 5
     many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
 
     with pytest.warns(gestalt.FallbackWarning) as warned:
         chart = gestalt.lines(many, x="month", y="sales", series="region")
 
-    message = str(warned[0].message)
-    assert "8 series is more than the" in message
-    assert "pass small_multiples=True to ask for this" in message
+    assert str(warned[0].message) == (
+        f"lines() tells series apart by color: 8 series is more than the {colors} "
+        f"colors of the {'dark' if dark else 'light'} palette; pass highlight= to focus on a "
+        "few. gestalt drew small multiples instead; pass small_multiples=True to ask for this."
+    )
+    assert warned[0].filename == __file__  # reported at the caller's line
     assert len(rows(chart)) == 8
     assert gestalt.check(chart, widths=WIDTHS) == []
