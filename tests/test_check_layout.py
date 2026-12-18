@@ -219,3 +219,14 @@ def test_panels_nested_in_concatenations_are_all_checked() -> None:
     assert [(p.rule, p.items, p.measured) for p in check(chart)] == [
         ("panel alignment", ("panel 1", "panel 2"), 20)
     ]
+
+
+def test_row_names_farther_from_their_panel_than_the_gutter_are_a_gutter_problem() -> None:
+    # With no y axis, each row's name is its nearest label: 20px from its panel, while the rows
+    # sit only 20px apart.
+    data = pd.DataFrame({"x": [1, 2, 3, 4], "y": [1, 4, 2, 3], "p": ["a", "a", "b", "b"]})
+    panel = alt.Chart(data).mark_point().encode(x="x:Q", y=alt.Y("y:Q", axis=None))
+    row = alt.Row("p:N", header=alt.Header(labelPadding=20, labelAngle=0))
+    problems = check(panel.properties(width=100, height=60).facet(row=row, spacing=20))
+
+    assert [(p.rule, p.items) for p in problems] == [("gutter", ("panel 1", "panel 2"))]

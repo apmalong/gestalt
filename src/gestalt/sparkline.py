@@ -7,7 +7,7 @@ import altair as alt
 from altair.utils import parse_shorthand
 
 from gestalt.palettes import CONTEXT_GRAY, highlight
-from gestalt.theme import INK, active_background
+from gestalt.theme import INK, SPACING, active_background
 
 WIDTH = 100
 """Width of one sparkline, in px. Tufte, *Beautiful Evidence* (2006), "Sparklines": a sparkline
@@ -21,11 +21,14 @@ LINE_WIDTH = 1
 POINT_SIZE = 12
 """Area of the marked points, in px²: small dots, as on the sparklines in Tufte, *Beautiful
 Evidence* (2006)."""
-LABEL_GAP = 4
-"""Space between the last point and its label, in px: close enough that the number reads as
-part of the line (Tufte, *Beautiful Evidence*, 2006: the value sits right after the line)."""
-ROW_GAP = 4
-"""Space between two sparklines, in px: tight, so a column of them reads as one table of small
+LABEL_GAP = SPACING[0]
+"""Space between a line and its labels, in px: the value after its last point and the name before
+it. The smallest step of the Spacing scale, so each reads as part of the line (Tufte, *Beautiful
+Evidence*, 2006: the value sits right after the line)."""
+ROW_GAP = SPACING[1]
+"""Space between two sparklines, in px: the step above LABEL_GAP, so each name groups with its
+own line rather than the next (proximity: Kubovy, Holcombe & Wagemans, 1998, via Wagemans et
+al., 2012; ADR 0004), and still tight enough that a column of them reads as one table of small
 multiples (Tufte, *Envisioning Information*, 1990)."""
 
 SparklineMark = Literal["last", "min", "max"]
@@ -105,7 +108,9 @@ def sparkline(
     single: alt.LayerChart = alt.layer(*layers, data=data).properties(width=WIDTH, height=HEIGHT)
     if by is None:
         return single
-    header = alt.Header(title=None, labelAngle=0, labelAlign="left", labelColor=ink)
+    header = alt.Header(
+        title=None, labelAngle=0, labelAlign="left", labelColor=ink, labelPadding=LABEL_GAP
+    )
     # Rows keep the order in which their series first appear: a facet would sort them by name.
     first_seen = alt.EncodingSortField("gestalt_row", op="min")
     faceted: alt.FacetChart = (
