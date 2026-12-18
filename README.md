@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `bars` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -37,6 +37,21 @@ gestalt.lines(df, x="month", y="sales", series="region", title="Sales by region"
 - **Fallback:** when the names still cannot be told apart (lines that end almost together), the chart gets a legend in the order the lines end (Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph comprehension", 2011) and a `FallbackWarning`.
 - **Highlight:** `highlight="East"` (or a list) draws those series in Focus: in color (the highlight first), 2.5px and on top, with every other line 1.5px in context gray underneath (Few, *Now You See It*, 2009; ADR 0003). Only the Focus needs colors, so any number of series can be drawn as context. Every line keeps its name, the context's in a readable gray; a fallback legend names the Focus only, since gray lines cannot be told apart by a legend.
 - **Axes:** a category column on x runs in the order the data gives (or a categorical's own order). The y axis spans the data rather than zero, since a line's message is its slope (Few).
+
+## Bars
+
+Magnitudes as bars, each starting at zero (Cleveland & McGill, 1984: a bar's message is its length):
+
+```python
+gestalt.bars(sales, x="revenue", y="region")  # names on y: horizontal bars
+gestalt.bars(monthly, x="month", y="revenue")  # dates on x: vertical bars
+gestalt.bars(sales, x="revenue", y="region", highlight="East")
+gestalt.bars(sales, x="revenue", y="region", series="year", small_multiples=True)
+```
+
+`x` and `y` are the axes drawn, and the column types decide which way round is allowed (ADR 0008): names run down y, so each reads level at any length, and dates or an ordered categorical run along x, so time reads left to right. The other way round raises `ValueError` with "swap x and y". Names sort by value, largest first (Few, *Show Me the Numbers*); dates and ordered categories keep their own order. Negative values grow from a zero rule in ink, and the value axis carries light gridlines rather than a number on each bar. Horizontal bars are 16px thick with 8px between them, so the chart grows with the bars; vertical bars share 300px of height.
+
+Every bar takes one color, the highlight; `highlight=` keeps it for the bars named and turns the rest context gray. A `series` is drawn only as small multiples: one panel per series, stacked and titled with its name, on shared scales, with names in one order by their median across the series (Cleveland, *Visualizing Data*, 1993) and the axis along x labelled under the last panel. There `highlight=` names series. Panels sit one above another rather than side by side because Vega-Lite gives each panel in a row the container's whole width.
 
 ## Bullet graphs
 

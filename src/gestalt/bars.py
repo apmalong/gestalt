@@ -30,6 +30,10 @@ BAR_GAP = SPACING[1]
 HEIGHT = 300
 """The plot's height in px when the bars stand vertically; its width fills the container. The
 same as ``lines.HEIGHT``, so a bar chart over time sits beside a line chart: gestalt's own."""
+PANEL_HEIGHT = 3 * SPACING[3]
+"""The plot's height in px of each panel of vertical bars drawn as small multiples: short enough
+to stack several on a screen, tall enough to compare bars well past the 24px of
+``check()``'s panel height rule: gestalt's own."""
 GRID_OPACITY = 0.3
 """Opacity of the value axis' gridlines over Context gray: light enough to recede behind the bars,
 as Few asks of any gridline (*Show Me the Numbers*, 2nd ed., 2012); the value is gestalt's own."""
@@ -46,7 +50,7 @@ def bars(
     highlight: Value | Sequence[Value] | None = None,
     small_multiples: bool = False,
     title: str | None = None,
-) -> alt.LayerChart:
+) -> alt.LayerChart | alt.VConcatChart:
     """A bar chart of ``x`` for each name in ``y``, or of ``y`` over the dates in ``x``, each bar
     starting at zero.
 
@@ -58,13 +62,19 @@ def bars(
     ed., 2012); dates and ordered categories keep their own order. Horizontal bars take
     ``BAR_WIDTH`` px each with ``BAR_GAP`` px between them, so the chart grows with the bars;
     vertical bars share ``HEIGHT`` px, in the same proportion. The width fills the container.
-    ``data`` has one row per name or date: aggregate first. ``series`` is drawn only as small
-    multiples, since bars side by side in groups crowd each other.
+    ``data`` has one row per name or date (and series): aggregate first.
+
+    ``series`` is drawn only as small multiples (``small_multiples=True``), since bars grouped
+    side by side crowd each other: one panel per series, titled with its name, stacked so each
+    fills the container's width, on shared scales so the panels compare (Tufte, *Envisioning
+    Information*, 1990; ADR 0007). Names keep one order in every panel, by their median across
+    the series, largest first (Cleveland, *Visualizing Data*, 1993); the axis along x is labelled
+    under the last panel only.
 
     Every bar takes one color, the Highlight, since color says nothing more about it.
-    ``highlight`` names the bars in Focus: Few, *Now You See It* (2009), draw the data that
-    matters in a strong color and the rest in Context gray.
-    The chart carries the gestalt theme for the background ``use_theme()`` chose.
+    ``highlight`` names the bars in Focus, or the series in Focus when there is one: Few, *Now
+    You See It* (2009), draw the data that matters in a strong color and the rest in Context
+    gray. The chart carries the gestalt theme for the background ``use_theme()`` chose.
     """
     require_columns("bars", data, [x, y] if series is None else [x, y, series])
     if series is not None and not small_multiples:
@@ -74,42 +84,84 @@ def bars(
         )
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)
-    require_one_row_per("bars", data, [named])
+    require_one_row_per("bars", data, [named] if series is None else [named, series])
     require_numbers("bars", data, [value])
     background = active_background()
     ink = INK[background]
-    band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
-    length: dict[str, Any] = {
-        "field": value,
-        "type": "quantitative",
-        "scale": alt.Scale(zero=True),
-        "axis": alt.Axis(grid=True, gridColor=CONTEXT_GRAY, gridOpacity=GRID_OPACITY),
-    }
-    if horizontal:
-        order = list(data.sort_values(value, ascending=False, kind="stable")[named])
-        names = alt.Y(
-            named,
-            type="nominal",
-            sort=order,
-            title=None,
-            scale=band,
-            axis=alt.Axis(domain=False, labelColor=ink),
-        )
-        encoding: dict[str, Any] = {"x": alt.X(**length), "y": names}
-        zero = alt.Chart().mark_rule(color=ink).encode(x=alt.datum(0))
-        size: dict[str, Any] = {"height": alt.Step(BAR_WIDTH + BAR_GAP)}
-    else:
-        encoding = {"x": _along(data[named], band), "y": alt.Y(**length)}
-        zero = alt.Chart().mark_rule(color=ink).encode(y=alt.datum(0))
-        size = {"height": HEIGHT}
     strong = highlight_color(background == "dark")
-    if highlight is not None:
-        focus = highlighted("bars", highlight, categories(data[named]), named)
-        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(named)}]) >= 0"
-        encoding["color"] = alt.condition(in_focus, alt.value(strong), alt.value(CONTEXT_GRAY))
-    drawn = alt.Chart(data).mark_bar(color=strong).encode(**encoding)
-    chart = alt.layer(drawn, zero).properties(width="container", **size)
-    return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
+    colored = named if series is None else series
+    focus = (
+        None
+        if highlight is None
+        else highlighted("bars", highlight, categories(data[colored]), colored)
+    )
+    band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
+    # Every panel lists the names in one order: by their median across the series, which is each
+    # bar's own value when there is no series (Cleveland, *Visualizing Data*, 1993).
+    medians = data.groupby(named, sort=False, observed=True)[value].median()
+    order = list(medians.sort_values(ascending=False, kind="stable").index)
+
+    def panel(rows: pd.DataFrame, labelled: bool, height: Any) -> alt.LayerChart:
+        """The bars of ``rows``, with the axis along x labelled only if ``labelled``."""
+        grid = alt.Axis(
+            grid=True,
+            gridColor=CONTEXT_GRAY,
+            gridOpacity=GRID_OPACITY,
+            labels=labelled,
+            title=value if labelled else None,
+        )
+        length: dict[str, Any] = {
+            "field": value,
+            "type": "quantitative",
+            "scale": alt.Scale(zero=True),
+        }
+        if horizontal:
+            names = alt.Y(
+                named,
+                type="nominal",
+                sort=order,
+                title=None,
+                scale=band,
+                axis=alt.Axis(domain=False, labelColor=ink),
+            )
+            encoding: dict[str, Any] = {"x": alt.X(**length, axis=grid), "y": names}
+            zero = alt.Chart().mark_rule(color=ink).encode(x=alt.datum(0))
+        else:
+            numbers = alt.Axis(grid=True, gridColor=CONTEXT_GRAY, gridOpacity=GRID_OPACITY)
+            encoding = {
+                "x": _along(data[named], band, labelled),
+                "y": alt.Y(**length, axis=numbers),
+            }
+            zero = alt.Chart().mark_rule(color=ink).encode(y=alt.datum(0))
+        if focus is not None:
+            in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(colored)}]) >= 0"
+            encoding["color"] = alt.condition(in_focus, alt.value(strong), alt.value(CONTEXT_GRAY))
+        drawn = alt.Chart(rows).mark_bar(color=strong).encode(**encoding)
+        layered: alt.LayerChart = alt.layer(drawn, zero).properties(
+            width="container", height=height
+        )
+        return layered
+
+    step = alt.Step(BAR_WIDTH + BAR_GAP)
+    if series is None:
+        chart = panel(data, labelled=True, height=step if horizontal else HEIGHT)
+        return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
+    groups = categories(data[series])
+    stacked = [
+        panel(
+            data[data[series] == group], i == len(groups) - 1, step if horizontal else PANEL_HEIGHT
+        ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
+        for i, group in enumerate(groups)
+    ]
+    # The panels, names and axes included, fit the container's width (as in ``lines``).
+    multiples: alt.VConcatChart = (
+        alt.vconcat(*stacked, spacing=SPACING[2])
+        .resolve_scale(x="shared", y="shared")
+        .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+    )
+    return verified(
+        finished(multiples, title), "bars() draws only small multiples that pass check()"
+    )
 
 
 def _role(column: pd.Series) -> Role:
@@ -137,7 +189,7 @@ def _horizontal(data: pd.DataFrame, x: str, y: str) -> bool:
     return down == "names"
 
 
-def _along(column: pd.Series, band: alt.Scale) -> alt.X:
+def _along(column: pd.Series, band: alt.Scale, labelled: bool) -> alt.X:
     """The x encoding of a time column: dates by the unit they step in, or an ordered category in
     its own order, each a band in order."""
     name = str(column.name)
@@ -148,7 +200,7 @@ def _along(column: pd.Series, band: alt.Scale) -> alt.X:
             sort=categories(column),
             title=None,
             scale=band,
-            axis=alt.Axis(labelAngle=0, domain=False),
+            axis=alt.Axis(labelAngle=0, domain=False, labels=labelled),
         )
     return alt.X(
         name,
@@ -156,7 +208,7 @@ def _along(column: pd.Series, band: alt.Scale) -> alt.X:
         timeUnit=_time_unit(column),
         title=None,
         scale=band,
-        axis=alt.Axis(labelAngle=0, labelOverlap=True, domain=False),
+        axis=alt.Axis(labelAngle=0, labelOverlap=True, domain=False, labels=labelled),
     )
 
 

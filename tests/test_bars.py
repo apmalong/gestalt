@@ -124,3 +124,56 @@ def test_highlighted_bars_take_the_highlight_and_the_rest_context_gray(dark: boo
 def test_a_highlight_that_names_no_bar_is_refused() -> None:
     with pytest.raises(ValueError, match="'Atlantis' is not one of them; pick from"):
         gestalt.bars(SALES, x="sales", y="region", highlight="Atlantis")
+
+
+YEARS = pd.DataFrame(
+    {
+        "region": ["East", "West", "North"] * 3,
+        "year": ["2025"] * 3 + ["2026"] * 3 + ["2027"] * 3,
+        "sales": [5.0, 3.0, 4.0, 6.0, 2.0, 4.0, 7.0, 3.0, 5.0],
+    }
+)
+
+
+def panels(chart: Any) -> list[dict[str, Any]]:
+    """The panels of a small-multiples chart, top to bottom."""
+    found: list[dict[str, Any]] = chart.to_dict()["vconcat"]
+    return found
+
+
+def test_small_multiples_of_bars_stack_one_titled_panel_per_series(dark: bool) -> None:
+    chart = gestalt.bars(YEARS, x="sales", y="region", series="year", small_multiples=True)
+
+    stacked = panels(chart)
+    assert [p["title"]["text"] for p in stacked] == ["2025", "2026", "2027"]
+    assert chart.to_dict()["resolve"]["scale"] == {"x": "shared", "y": "shared"}
+    names = {tuple(bar_layer_of(p)["encoding"]["y"]["sort"]) for p in stacked}
+    assert names == {("East", "North", "West")}  # one order, by median across the years
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_small_multiples_of_bars_over_time_stack_panels_sharing_the_time_axis(dark: bool) -> None:
+    twice = pd.concat([MONTHS.assign(shop="A"), MONTHS.assign(shop="B")])
+
+    chart = gestalt.bars(twice, x="month", y="sales", series="shop", small_multiples=True)
+
+    stacked = panels(chart)
+    shown = [bar_layer_of(p)["encoding"]["x"]["axis"].get("labels", True) for p in stacked]
+    assert shown == [False, True]  # the time axis is labelled under the last panel only
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_a_highlight_in_small_multiples_names_a_series() -> None:
+    gestalt.use_theme()
+    chart = gestalt.bars(
+        YEARS, x="sales", y="region", series="year", highlight="2027", small_multiples=True
+    )
+
+    assert bar_fills(chart) == [CONTEXT_GRAY] * 6 + [highlight(False)] * 3
+
+
+def bar_layer_of(panel: dict[str, Any]) -> dict[str, Any]:
+    found: dict[str, Any] = next(
+        layer for layer in panel["layer"] if layer["mark"]["type"] == "bar"
+    )
+    return found
