@@ -340,22 +340,24 @@ Verdict = Callable[[tuple[str, ...], float, float], str]
 # How each layout rule reads in the gallery, from the problem's items, measured value and
 # threshold.
 VERDICTS: dict[str, Verdict] = {
-    "overlap": lambda i, m, t: f"{i[0]} and {i[1]} overlap by {m:g}px",
-    "label proximity": lambda i, m, t: (
-        f"{i[0]} is only {m:g}× as far from {i[1]} as from its own mark (needs {t:g}×)"
+    "overlap": lambda items, measured, _: f"{items[0]} and {items[1]} overlap by {measured:g}px",
+    "label proximity": lambda items, measured, needed: (
+        f"{items[0]} is only {measured:g}× as far from {items[1]} as from its own mark "
+        f"(needs {needed:g}×)"
     ),
-    "panel alignment": lambda i, m, t: (
-        f"the edges of {i[0]} and {i[1]} differ by {m:g}px (at most {t:g}px)"
+    "panel alignment": lambda items, measured, needed: (
+        f"the edges of {items[0]} and {items[1]} differ by {measured:g}px (at most {needed:g}px)"
     ),
-    "gutter": lambda i, m, t: (
-        f"the gutter between {i[0]} and {i[1]} is {m:g}× the widest "
-        f"spacing inside a panel (needs {t:g}×)"
+    "gutter": lambda items, measured, needed: (
+        f"the gutter between {items[0]} and {items[1]} is {measured:g}× the widest spacing "
+        f"inside a panel (needs {needed:g}×)"
     ),
-    "label contrast": lambda i, m, t: (
-        f"{i[0]} stands only {m:g}:1 against the background (needs {t:g}:1)"
+    "label contrast": lambda items, measured, needed: (
+        f"{items[0]} stands only {measured:g}:1 against the background (needs {needed:g}:1)"
     ),
-    "legend order": lambda i, m, t: (
-        f"{m:g} entries are out of the order the lines end: sort the legend {', '.join(i)}"
+    "legend order": lambda items, measured, _: (
+        f"{measured:g} entries are out of the order the lines end: sort the legend "
+        f"{', '.join(items)}"
     ),
 }
 

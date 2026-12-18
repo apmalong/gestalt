@@ -104,6 +104,14 @@ class Shape:
         return {k: v for k, v in first.items() if all(f.get(k) == v for f in self.fields)}
 
     @property
+    def end(self) -> tuple[float, float]:
+        """Where a line ends on the right: its rightmost point, the highest if several share it.
+        On a reversed x scale that is where the data starts, as it is for ``label()``."""
+        points = [p for s in self.segments for p in ((s[0], s[1]), (s[2], s[3]))]
+        x, y = max(points, key=lambda p: (p[0], -p[1]))
+        return x, y
+
+    @property
     def name(self) -> str:
         values = ", ".join(self.identity.values())
         return f"{self.kind} '{values}'" if values else self.kind
@@ -312,7 +320,9 @@ choice, a common width for a chart in a page of text."""
 
 
 def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
-    """Each legend's entries, in reading order: top to bottom, then left to right."""
+    """Each legend's entries, in the legend's own order. Vega fills a legend down each column in
+    turn, so its order is column by column: top to bottom in one column, left to right in one
+    row."""
     found = []
     for mark, x, y in _marks(root):
         if mark.get("role") != "legend" or mark.get("marktype") != "group":
@@ -327,24 +337,25 @@ def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
                 for item in inner.get("items", [])
                 if item.get("text") is not None
             ]
-            found.append(sorted(entries, key=lambda e: (round(e.y), e.x)))
+            found.append(sorted(entries, key=lambda e: (round(e.x), e.y)))
     return found
 
 
 def end_heights(lines: Sequence[Shape], names: Sequence[str]) -> dict[str, float] | None:
-    """How high each named line ends (its rightmost point's y, so smaller is higher), when
-    ``names`` are the values of one field of the lines' series; ``None`` when they are not."""
-    for field in {key for line in lines for key in line.identity}:
-        ends: dict[str, tuple[float, float]] = {}
+    """How high each named line ends, as its y (smaller is higher), when ``names`` name the
+    lines one to one: each is the value, on one field, of exactly one series. ``None`` when no
+    field does, as for a legend of groups that each hold several lines."""
+    for field in sorted({key for line in lines for key in line.identity}):
+        named: dict[str, list[Shape]] = {}
         for line in lines:
-            name = line.identity.get(field)
-            if name is not None and name in names:
-                points = [p for s in line.segments for p in ((s[0], s[1]), (s[2], s[3]))]
-                x, y = max(points, key=lambda p: (p[0], -p[1]))
-                if name not in ends or (x, -y) > (ends[name][0], -ends[name][1]):
-                    ends[name] = (x, y)
-        if names and set(ends) == set(names):
-            return {name: y for name, (_, y) in ends.items()}
+            if line.identity.get(field) in names:
+                named.setdefault(line.identity[field], []).append(line)
+        one_each = all(
+            len({tuple(sorted(line.identity.items())) for line in group}) == 1
+            for group in named.values()
+        )
+        if set(named) == set(names) and one_each:
+            return {name: min(line.end[1] for line in group) for name, group in named.items()}
     return None
 
 

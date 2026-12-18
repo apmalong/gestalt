@@ -78,8 +78,8 @@ low end (sequential) or its middle (diverging).
 The rule that the two arms of a diverging ramp match in lightness at mirrored stops.
 
 **Problem**:
-One rule a palette or chart breaks, with the colors or items involved, the measured value and the
-threshold.
+One rule a palette or chart breaks, with the colors or items involved (or, for an order, the order
+they should come in), the measured value and the threshold.
 _Avoid_: Error, violation, warning
 
 ## Layout

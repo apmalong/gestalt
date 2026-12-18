@@ -133,10 +133,10 @@ for problem in check(mine):
 - **Label proximity:** a label sits at least 1.5 times nearer the mark it names than any other mark, or the reader groups it with the wrong one (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012; ADR 0004).
 - **Panel alignment:** in a faceted or concatenated chart, panels side by side share their top and bottom edges, and panels one above the other their left and right edges, within 1px, so their axes line up (Wilke, 2019, §21.2; the 1px is gestalt's own choice).
 - **Gutter:** the empty band between neighbouring panels, once axis labels and ticks are drawn, is at least 1.5 times the widest spacing inside a panel, between its plot area and its axis labels, so the panels read as separate charts (the same proximity ratio; Bae & Watson, 2014, found alignment alone does not group).
-- **Legend order:** a legend that names the chart's lines lists them in the order the lines end, top to bottom (left to right for a horizontal legend), so the eye goes straight from entry to line (Huestegge & Philipp, 2011, measured with eye tracking). Lines ending at the same height may come in either order. `problem.items` is the right order, ready to pass as the color's `sort=`; `measured` is how many entries are out of place. Line ends don't move with the width, so it is reported once, with `width` `None`.
+- **Legend order:** a legend that names the chart's lines lists them in the order the lines end, top to bottom (left to right for a horizontal legend), so the eye goes straight from entry to line (Huestegge & Philipp, 2011, measured with eye tracking). Lines ending at the same height may come in either order. `problem.items` is the right order, as the legend's labels: pass it as the color's `sort=` (when the labels are formatted, sort by the values they show); `measured` is how many entries are out of place. A legend counts as naming the lines when each entry is exactly one line, so a legend for groups of lines is not held to it. Line ends don't move with the width, so it is reported once, with `width` `None`.
 - **Label contrast:** every text label the chart draws for its data stands at least 4.5:1 against the background, the WCAG minimum for text (ADR 0005).
 
-`check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
+`check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured, and legends for the order of their entries; areas, arcs, axis labels and titles are not.
 
 ```python
 import altair as alt
@@ -152,6 +152,16 @@ for problem in gestalt.check(chart, widths=[390, 1280]):
     print(problem.rule, problem.items, problem.measured, problem.width)
 # overlap ("label 'East'", "label 'North'") 4.3 390
 # overlap ("label 'East'", "label 'North'") 4.3 1280
+```
+
+A legend that names the lines gets the order to fix it with:
+
+```python
+lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region:N")
+(problem,) = gestalt.check(lines)  # Altair's legend is alphabetical
+print(problem.rule, problem.items)
+# legend order ('North', 'West', 'East', 'South', 'Central')
+lines.encode(color=alt.Color("region:N", sort=list(problem.items)))  # passes
 ```
 
 A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity, gutter and label contrast it is a ratio; for panel alignment, the px between edges that should match. Panels are named `panel 1`, `panel 2`… in reading order. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.

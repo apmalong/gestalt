@@ -60,3 +60,42 @@ def test_a_legend_that_names_no_lines_is_not_held_to_line_order() -> None:
     points = lines().mark_point()
 
     assert gestalt.check(points) == []
+
+
+def test_a_chart_without_a_legend_has_no_legend_order_problem() -> None:
+    assert gestalt.check(lines(legend=None)) == []
+
+
+def test_a_legend_for_a_field_that_groups_several_lines_is_not_held_to_line_order() -> None:
+    # The legend names two groups of lines, not the lines themselves.
+    chart = (
+        lines()
+        .encode(
+            detail="region:N",
+            color=alt.Color("group:N"),
+        )
+        .transform_calculate(group="indexof(['East', 'Central'], datum.region) >= 0 ? 'B' : 'A'")
+    )
+
+    assert gestalt.check(chart) == []
+
+
+def test_lines_ending_at_the_same_height_may_be_listed_in_either_order() -> None:
+    tied = {**ENDS, "North": 10}  # North and East both end at 10
+    rows = [
+        {"month": m, "region": r, "sales": v}
+        for r, end in tied.items()
+        for m, v in (("2027-01-01", 50), ("2027-02-01", end))
+    ]
+    order = ["Central", "West", "South"]
+    for last_two in (["North", "East"], ["East", "North"]):
+        chart = lines(sort=order + last_two)
+        chart.data = pd.DataFrame(rows)
+
+        assert gestalt.check(chart) == []
+
+
+def test_a_legend_in_columns_is_read_in_its_own_order() -> None:
+    chart = lines(sort=list(TOP_TO_BOTTOM), legend=alt.Legend(columns=2))
+
+    assert gestalt.check(chart) == []

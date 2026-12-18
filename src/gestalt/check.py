@@ -43,8 +43,9 @@ class Problem:
 
     A palette problem names its ``colors``; ``vision`` names the simulated color-vision deficiency
     for a color-blind separation problem. A layout problem names its ``items`` (such as
-    ``"label 'East'"``) and the container ``width`` it was measured at, or ``None`` for a chart of
-    fixed size; its ``colors`` are empty.
+    ``"label 'East'"``; for legend order, the legend's labels in the order they should come) and
+    the container ``width`` it was measured at, or ``None`` for a chart of fixed size or a rule
+    that does not depend on the width; its ``colors`` are empty.
     """
 
     rule: Rule
@@ -63,7 +64,8 @@ def check(
 
     A chart is drawn by Vega (through vl-convert) and measured. One whose top-level width is
     ``"container"`` is drawn at each of ``widths`` px (``layout.DEFAULT_WIDTH`` by default); any
-    other chart at its own size.
+    other chart at its own size. Legend order does not depend on the width, so it is measured on
+    the first drawing only and reported with ``width`` ``None``.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)
@@ -72,16 +74,11 @@ def check(
         sizes: list[int | None] = [None]
     else:
         sizes = [widths] if isinstance(widths, int) else list(widths)
-    problems: list[Problem] = []
-    legend: list[Problem] = []
-    for width in sizes:
-        drawn = spec if width is None else {**spec, "width": width}
-        root = layout.scene(drawn)
-        problems += _layout(drawn, root, width)
-        if width == sizes[0]:
-            # Line ends sit at the same heights at every width: legend order is measured once.
-            legend = _legend_order(root)
-    return problems + legend
+    drawings = [(w, spec if w is None else {**spec, "width": w}) for w in sizes]
+    scenes = [(w, drawn, layout.scene(drawn)) for w, drawn in drawings]
+    problems = [p for w, drawn, root in scenes for p in _layout(drawn, root, w)]
+    # Line ends sit at the same heights at every width: legend order is measured once.
+    return problems + _legend_order(scenes[0][2])
 
 
 def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> list[Problem]:
