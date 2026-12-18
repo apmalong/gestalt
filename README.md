@@ -109,7 +109,7 @@ for problem in check(mine):
 
 ## Gallery
 
-**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, and a preview of highlighting. It is rebuilt from `main` on every merge.
+**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, `focus()` (static and on hover), bullet graphs and sparklines. It is rebuilt from `main` on every merge.
 
 The same chart before and after `gestalt.use_theme()`:
 

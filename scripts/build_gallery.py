@@ -18,6 +18,7 @@ import argparse
 import html
 import json
 import random
+from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -31,11 +32,9 @@ import gestalt
 from gestalt import check
 from gestalt.palettes import (
     BACKGROUND_COLORS,
-    CONTEXT_GRAY,
     Palette,
     categorical,
     diverging,
-    highlight,
     sequential,
 )
 
@@ -193,35 +192,72 @@ def survey_bars() -> alt.Chart:
     return chart
 
 
-def highlighted_lines(dark: bool) -> alt.LayerChart:
-    """Milestone 2 by hand: one series in the highlight color, the rest in context gray."""
-    focus = "East"
-    base = alt.Chart(pd.DataFrame(regions_by_month())).encode(
-        x=alt.X("month:T", title=None),
-        y=alt.Y("index:Q", title="Sales index", scale=alt.Scale(zero=False)),
+def kpis() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "kpi": "Revenue ($k)",
+                "actual": 270,
+                "goal": 250,
+                "poor": 150,
+                "fair": 225,
+                "good": 300,
+            },
+            {"kpi": "Profit (%)", "actual": 22.5, "goal": 27, "poor": 20, "fair": 25, "good": 30},
+            {
+                "kpi": "New customers",
+                "actual": 1700,
+                "goal": 1550,
+                "poor": 1400,
+                "fair": 1700,
+                "good": 2000,
+            },
+            {
+                "kpi": "Satisfaction",
+                "actual": 4.1,
+                "goal": 4.4,
+                "poor": 3.5,
+                "fair": 4.25,
+                "good": 5,
+            },
+        ]
     )
-    lines = base.mark_line(strokeWidth=2).encode(
-        color=alt.condition(
-            alt.datum.region == focus, alt.value(highlight(dark)), alt.value(CONTEXT_GRAY)
-        ),
-        detail="region:N",
-        tooltip=["region:N", alt.Tooltip("month:T", format="%b %Y"), "index:Q"],
-    )
-    label = (
-        base.transform_filter(alt.datum.region == focus)
-        .transform_window(rank="rank()", sort=[alt.SortField("month", order="descending")])
-        .transform_filter(alt.datum.rank == 1)
-        .mark_text(align="left", dx=6, fontWeight="bold", color=highlight(dark))
-        .encode(text="region:N")
-    )
-    layered: alt.LayerChart = (lines + label).properties(width="container", height=240)
-    return layered
 
 
-def spec(chart: alt.Chart | alt.LayerChart, theme: str) -> dict[str, Any]:
-    """The chart's Vega-Lite spec under the named Altair theme."""
+def focus_one() -> alt.LayerChart:
+    return gestalt.focus(line_chart(), "region", "East")
+
+
+def focus_two() -> alt.LayerChart:
+    return gestalt.focus(line_chart(), "region", ["East", "West"])
+
+
+def focus_hover() -> alt.LayerChart:
+    return gestalt.focus(line_chart(), "region", "East", on="hover")
+
+
+def bullets() -> alt.FacetChart:
+    return gestalt.bullet(
+        kpis(), label="kpi", value="actual", target="goal", ranges=["poor", "fair", "good"]
+    )
+
+
+def sparklines() -> alt.LayerChart | alt.FacetChart:
+    return gestalt.sparkline(
+        pd.DataFrame(regions_by_month()),
+        x="month:T",
+        y="index:Q",
+        by="region",
+        marks=("last", "min", "max"),
+        label=True,
+    )
+
+
+def spec(make: Callable[[], Any], theme: str) -> dict[str, Any]:
+    """The Vega-Lite spec of the chart ``make`` builds under the named Altair theme. The theme is
+    on while the chart is built, because gestalt's helpers read its background as they build."""
     alt.theme.enable(theme)
-    result: dict[str, Any] = chart.to_dict()
+    result: dict[str, Any] = make().to_dict()
     if result.get("width") == "container":
         # Fit the whole chart, legend and axis labels included, inside its panel. By default Vega
         # sizes only the plot to the container and adds the legend outside it, so the chart's
@@ -256,17 +292,20 @@ def swatches(colors: tuple[str, ...] | list[str], bg: str | None = None) -> str:
     return f'<div class="sw"{style}>{cells}</div>'
 
 
-def chart_div(key: str, dark: bool = False) -> str:
+def chart_div(key: str, dark: bool = False, fixed: bool = False) -> str:
     # Vega sizes a container-width chart from its element's full width, padding included, so it
-    # draws into an unpadded box inside the padded panel.
+    # draws into an unpadded box inside the padded panel. A fixed-width chart (a facet) scrolls
+    # inside its panel on a narrow screen instead of spilling out of it.
     cls = "chart dark" if dark else "chart"
+    if fixed:
+        cls += " fixed"
     return f'<div class="{cls}"><div class="vis" data-spec="{html.escape(key)}"></div></div>'
 
 
 def build() -> str:
     specs: dict[str, dict[str, Any]] = {
-        "before": spec(line_chart(), "default"),
-        "after": spec(line_chart(), gestalt.THEME_NAME),
+        "before": spec(line_chart, "default"),
+        "after": spec(line_chart, gestalt.THEME_NAME),
     }
     kinds = {
         "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
@@ -274,11 +313,17 @@ def build() -> str:
         "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
         "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
     }
-    for key, (_, _, make) in kinds.items():
-        specs[f"{key}-light"] = spec(make(), gestalt.THEME_NAME)
-        specs[f"{key}-dark"] = spec(make(), gestalt.DARK_THEME_NAME)
-    specs["focus-light"] = spec(highlighted_lines(False), gestalt.THEME_NAME)
-    specs["focus-dark"] = spec(highlighted_lines(True), gestalt.DARK_THEME_NAME)
+    light_and_dark: dict[str, Callable[[], Any]] = {
+        **{key: make for key, (_, _, make) in kinds.items()},
+        "focus-one": focus_one,
+        "focus-two": focus_two,
+        "focus-hover": focus_hover,
+        "bullet": bullets,
+        "spark": sparklines,
+    }
+    for key, make in light_and_dark.items():
+        specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
+        specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
     alt.theme.enable("default")
 
     # What color-blind readers see.
@@ -337,7 +382,8 @@ def build() -> str:
 <meta name="claude:search" content="A gallery of charts made with gestalt, a Python package that \
 gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
 Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
-shows line charts, heatmaps and stacked bars on light and dark backgrounds, with hover tooltips.">
+shows line charts, heatmaps and stacked bars on light and dark backgrounds, focus on one or more \
+series (static and on hover), bullet graphs and sparklines, with hover tooltips.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -360,7 +406,7 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .panel{{background:var(--panel);border-radius:10px;padding:16px}}
 .panel h3{{margin-bottom:10px}}
 .chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%}}
-.chart.dark{{background:#1e1e1e}}
+.chart.dark{{background:#1e1e1e}}.chart.fixed{{overflow-x:auto}}
 .vis{{display:block!important;width:100%}}
 .pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
 table{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
@@ -381,7 +427,8 @@ footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 <header><div class="wrap">
 <h1>Same data, less ink, and colors every reader can tell apart</h1>
 <p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
-palettes, a public <code>check()</code>, and light and dark themes. Hover any chart for values.</p>
+palettes, a public <code>check()</code>, and light and dark themes; milestone 2 adds focus, bullet
+graphs and sparklines. Hover any chart for values.</p>
 <div class="figs">
 <div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
 <div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
@@ -428,10 +475,34 @@ default for comparison.</p>
 </section>
 
 <section>
-<h2>Next: highlight one series, gray the rest</h2>
-<p>Milestone 2 will make this one call. Here it is by hand, with <code>highlight()</code> and
-<code>CONTEXT_GRAY</code>, and a direct label in place of a legend.</p>
-<div class="two">{chart_div("focus-light")}{chart_div("focus-dark", dark=True)}</div>
+<h2>Focus: the series that matter, in color</h2>
+<p><code>gestalt.focus(chart, "region", "East")</code> draws the chosen series in the highlight and
+the rest in context gray, thinner, underneath (Few). Several values take the categorical colors in
+order.</p>
+<div class="two">{chart_div("focus-one-light")}{chart_div("focus-one-dark", dark=True)}</div>
+<div class="two" style="margin-top:16px">{chart_div("focus-two-light")}{chart_div("focus-two-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Focus on hover</h2>
+<p>With <code>on="hover"</code> the reader picks the series: point at a line, or tap it, and it
+comes to the front in the highlight. Move away and the chart returns to its starting view, here
+East in focus.</p>
+<div class="two">{chart_div("focus-hover-light")}{chart_div("focus-hover-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Bullet graphs</h2>
+<p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative bands, each row
+on its own scale (Few). The worst range takes the gray farthest from the background.</p>
+<div class="two">{chart_div("bullet-light", fixed=True)}{chart_div("bullet-dark", dark=True, fixed=True)}</div>
+</section>
+
+<section>
+<h2>Sparklines</h2>
+<p><code>gestalt.sparkline(..., by="region")</code>: a word-sized line per region, with its
+lowest, highest and last values marked and the last one written out (Tufte).</p>
+<div class="two">{chart_div("spark-light", fixed=True)}{chart_div("spark-dark", dark=True, fixed=True)}</div>
 </section>
 
 <footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>
@@ -483,9 +554,9 @@ def write_images(folder: Path) -> list[Path]:
     """Render the README's static images: before, after and the color-blind swatches."""
     folder.mkdir(parents=True, exist_ok=True)
     images = {
-        "before.png": spec(line_chart().properties(width=560), "default"),
-        "after.png": spec(line_chart().properties(width=560), gestalt.THEME_NAME),
-        "color-blind.png": spec(color_blind_swatches(), gestalt.THEME_NAME),
+        "before.png": spec(lambda: line_chart().properties(width=560), "default"),
+        "after.png": spec(lambda: line_chart().properties(width=560), gestalt.THEME_NAME),
+        "color-blind.png": spec(color_blind_swatches, gestalt.THEME_NAME),
     }
     alt.theme.enable("default")
     written = []
