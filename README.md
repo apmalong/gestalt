@@ -110,9 +110,10 @@ for problem in check(mine):
 ## Layout check
 
 `check()` also takes any Altair chart. It has Vega lay the chart out (through `vl-convert-python`, with no browser), measures where each text label the chart draws lands, and returns the layout rules the chart breaks (ADR 0004):
-- **Overlap:** no text label covers another (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
+- **Overlap:** no text label covers another label, or a data mark other than the one it names (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
+- **Label proximity:** a label sits at least 1.5 times nearer the mark it names than any other mark, or the reader groups it with the wrong one (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012; ADR 0004).
 
-Axis labels, titles and legends are Vega's own and are not measured yet.
+A label names the mark that draws the same datum: `check()` matches the field values Vega-Lite writes into every item's description for screen readers, so a line's end label names that line. A label that names no mark, such as a note, is held only to overlap. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
 
 ```python
 import altair as alt
@@ -130,7 +131,7 @@ for problem in gestalt.check(chart, widths=[390, 1280]):
 # overlap ("label 'East'", "label 'North'") 4.3 1280
 ```
 
-A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. `measured` is how far the two labels cover each other, in px. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
+A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity it is the ratio of the two distances. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
 
 ## Gallery
 

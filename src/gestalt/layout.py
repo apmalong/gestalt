@@ -3,16 +3,24 @@
 Positions come from the Vega scenegraph that vl-convert computes, so no browser is needed. The
 scenegraph gives a text item's anchor but not its box, so each distinct label is measured by
 Vega itself (``_text_box``), with the fonts vl-convert renders with.
+
+A label names the data mark that shows the same datum. Vega-Lite describes every item it draws
+for screen readers ("region: East; sales: 55"), so a label names a mark when one of the mark's
+items agrees with the label on every field the two descriptions share.
 """
 
 import json
-from collections.abc import Iterator, Sequence
+import math
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
 from typing import Any
 
 import vl_convert
+
+Fields = Mapping[str, str]
+Segment = tuple[float, float, float, float]
 
 _FAR = 1000  # px from the origin, beyond any label, for measuring a text box
 
@@ -38,17 +46,60 @@ class Box:
         down = min(self.y2, other.y2) - max(self.y1, other.y1)
         return max(0.0, min(across, down))
 
+    def distance(self, other: "Box") -> float:
+        """The shortest gap between the two boxes, 0 when they touch or intersect."""
+        across = max(0.0, other.x1 - self.x2, self.x1 - other.x2)
+        down = max(0.0, other.y1 - self.y2, self.y1 - other.y2)
+        return math.hypot(across, down)
+
 
 @dataclass(frozen=True)
 class Label:
-    """A text mark the chart draws, with the box it covers."""
+    """A text mark the chart draws, with the box it covers and the fields of its datum."""
 
     text: str
     box: Box
+    fields: Fields
 
     @property
     def name(self) -> str:
         return f"label '{self.text}'"
+
+
+@dataclass(frozen=True)
+class Shape:
+    """A data mark a label can name or cover: one series' line, or one bar, point or rule.
+
+    A line is its segments; a bar or point is its box; a rule is one segment. ``fields`` holds
+    the datum of each item the mark draws.
+    """
+
+    kind: str
+    segments: tuple[Segment, ...]
+    boxes: tuple[Box, ...]
+    fields: tuple[Fields, ...]
+
+    @property
+    def name(self) -> str:
+        # What every item shares: a line's series, or the one datum of a bar, point or rule.
+        shared = [v for k, v in self.fields[0].items() if all(f.get(k) == v for f in self.fields)]
+        return f"{self.kind} '{', '.join(shared)}'" if shared else self.kind
+
+    def names(self, label: Label) -> bool:
+        """Whether the label shows a datum this mark draws."""
+        return any(_agree(label.fields, f) for f in self.fields)
+
+    def distance(self, box: Box) -> float:
+        """The shortest gap between the mark and the box."""
+        gaps = [box.distance(b) for b in self.boxes]
+        gaps += [_segment_distance(box, s) for s in self.segments]
+        return min(gaps, default=math.inf)
+
+    def covers(self, box: Box) -> float:
+        """How much of the box the mark covers: px of line inside it, or how far a bar or point
+        intersects it."""
+        inside = sum(_clipped_length(box, s) for s in self.segments)
+        return max([inside, *(box.overlap(b) for b in self.boxes)])
 
 
 def scene(spec: dict[str, Any]) -> dict[str, Any]:
@@ -60,12 +111,34 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
 def labels(root: dict[str, Any]) -> list[Label]:
     """Every visible text mark in the scenegraph, in drawing order."""
     return [
-        Label(_text(item), _place(item, x, y))
+        Label(_text(item), _place(item, x, y), _fields(item))
         for mark, x, y in _marks(root)
         if mark.get("marktype") == "text" and mark.get("role") == "mark"
         for item in mark.get("items", [])
-        if _text(item) and item.get("opacity", 1) != 0 and item.get("fillOpacity", 1) != 0
+        if _text(item) and _visible(item, "fillOpacity")
     ]
+
+
+def shapes(root: dict[str, Any]) -> list[Shape]:
+    """Every visible line, bar, point and rule the chart draws for its data.
+
+    Areas, arcs and other marks are not measured yet.
+    """
+    found = []
+    for mark, x, y in _marks(root):
+        kind = _KINDS.get(mark.get("marktype", ""))
+        if mark.get("role") != "mark" or kind is None:
+            continue
+        items = [i for i in mark.get("items", []) if _visible(i, _PAINT[kind])]
+        if not items:
+            continue
+        if kind == "line":
+            points = [(x + i["x"], y + i["y"]) for i in items if i.get("defined", True)]
+            segments = tuple((*a, *b) for a, b in zip(points, points[1:], strict=False))
+            found.append(Shape(kind, segments, (), tuple(_fields(i) for i in items)))
+        else:
+            found += [_item_shape(kind, i, x, y) for i in items]
+    return found
 
 
 def overlaps(found: Sequence[Label]) -> Iterator[tuple[Label, Label, float]]:
@@ -87,6 +160,88 @@ def _marks(
             gx, gy = x + group.get("x", 0), y + group.get("y", 0)
             for child in group.get("items", []):
                 yield from _marks(child, gx, gy)
+
+
+_KINDS = {"line": "line", "rect": "bar", "symbol": "point", "rule": "rule"}
+_PAINT = {
+    "line": "strokeOpacity",
+    "rule": "strokeOpacity",
+    "bar": "fillOpacity",
+    "point": "fillOpacity",
+}
+
+
+def _item_shape(kind: str, item: dict[str, Any], x: float, y: float) -> Shape:
+    ix, iy = x + item.get("x", 0), y + item.get("y", 0)
+    if kind == "rule":
+        segment = (
+            ix,
+            iy,
+            x + item.get("x2", item.get("x", 0)),
+            y + item.get("y2", item.get("y", 0)),
+        )
+        return Shape(kind, (segment,), (), (_fields(item),))
+    if kind == "point":
+        half = math.sqrt(item.get("size", 64)) / 2  # Vega's symbol size is its area in px²
+        box = Box(ix - half, iy - half, ix + half, iy + half)
+    else:
+        w, h = item.get("width", 0), item.get("height", 0)
+        box = Box(min(ix, ix + w), min(iy, iy + h), max(ix, ix + w), max(iy, iy + h))
+    return Shape(kind, (), (box,), (_fields(item),))
+
+
+def _visible(item: dict[str, Any], paint: str) -> bool:
+    return bool(item.get("opacity", 1) != 0 and item.get(paint, 1) != 0)
+
+
+def _fields(item: dict[str, Any]) -> Fields:
+    # Vega-Lite's description: "field: value; field: value".
+    pairs = (part.partition(": ") for part in str(item.get("description", "")).split("; "))
+    return {key: value for key, sep, value in pairs if sep}
+
+
+def _agree(a: Fields, b: Fields) -> bool:
+    shared = a.keys() & b.keys()
+    return bool(shared) and all(a[k] == b[k] for k in shared)
+
+
+def _segment_distance(box: Box, segment: Segment) -> float:
+    if _clipped_length(box, segment) > 0:
+        return 0.0
+    x1, y1, x2, y2 = segment
+    ends = [_point_distance(box, x1, y1), _point_distance(box, x2, y2)]
+    corners = [(box.x1, box.y1), (box.x2, box.y1), (box.x1, box.y2), (box.x2, box.y2)]
+    return min(ends + [_to_segment(cx, cy, segment) for cx, cy in corners])
+
+
+def _point_distance(box: Box, x: float, y: float) -> float:
+    return box.distance(Box(x, y, x, y))
+
+
+def _to_segment(px: float, py: float, segment: Segment) -> float:
+    x1, y1, x2, y2 = segment
+    dx, dy = x2 - x1, y2 - y1
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / length))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+def _clipped_length(box: Box, segment: Segment) -> float:
+    """The length of the segment inside the box (Liang–Barsky clipping)."""
+    x1, y1, x2, y2 = segment
+    dx, dy = x2 - x1, y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x1 - box.x1), (dx, box.x2 - x1), (-dy, y1 - box.y1), (dy, box.y2 - y1)):
+        if p == 0:
+            if q < 0:
+                return 0.0
+            continue
+        t = q / p
+        if p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+    return max(0.0, t1 - t0) * math.hypot(dx, dy)
 
 
 def _text(item: dict[str, Any]) -> str:
