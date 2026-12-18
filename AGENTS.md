@@ -6,8 +6,8 @@ section is the design brief: every default the package sets serves one of those 
 
 ## Engineering rules
 - Python 3.12+, typed code (`mypy --strict`), `pytest`, `ruff`.
-- The public API returns ordinary Altair objects, so a user can keep composing them with
-  Altair. A helper adds encodings or config to a chart; it never hides the chart.
+- The public API is Forms: a Form takes a DataFrame and field names and returns an ordinary
+  Altair chart that passes `check()` (ADR 0006), so a user can keep composing it with Altair.
 - A design default cites its source (author and work) in the docstring of the code that sets it.
 - Keep the public API simple: every argument, option and rule is cognitive load on the user.
   Prefer a fixed default to a parameter, and read what the chart already says (such as the field

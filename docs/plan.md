@@ -14,16 +14,30 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    panels align, and the gutter between panels is at least 1.5x the spacing inside one (Gestalt
    proximity; ADR 0004). A 4 / 8 / 16 / 32px spacing scale in the theme, and every gallery chart
    passes at 390 and 1280px.
-4. **Direct labels:** label lines at their ends instead of with a legend (Tufte, Few, Wilke); where
-   a legend stays, its order matches the line ends (Huestegge & Philipp).
-5. **Small multiples:** facet one chart over a field on shared scales (Tufte), checked for shared
-   scales and a 24px minimum panel height (Heer, Kong & Agrawala).
-6. **Minimal forms:** slopegraphs, dot plots, range-frame axes (Tufte, Cleveland), checked for the
-   range frame.
-7. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
+4. **Direct labels** (done, #41): label lines at their ends instead of with a legend (Tufte, Few,
+   Wilke); where a legend stays, its order matches the line ends (Huestegge & Philipp).
+5. **Forms engine and lines:** each Form takes a DataFrame and field names, plans the encodings
+   from the column types, draws the chart, corrects what it can, verifies it with `check()` at
+   390 and 1280px, and falls back with a `FallbackWarning` when the data defeats it (ADR 0006).
+   `lines(data, x, y, series=None, highlight=None, title=None)` names its lines at their ends and
+   orders any legend by the line ends. `label()` and `focus()` are folded into the Forms and
+   removed; `sparkline` and `bullet` take the shared call shape. Each Form embeds its theme.
+6. **Small multiples:** `by=` on every Form, on shared scales (Tufte), checked for shared scales
+   and a 24px minimum panel height (Heer, Kong & Agrawala). It gives `lines` its Fallback for
+   too many series.
+7. **Magnitudes:** `bars` (zero-based, sorted, horizontal when labels are long; Cleveland &
+   McGill, Few) and `dots` (Cleveland).
+8. **Minimal forms:** `slope` (Tufte), `scatter` and `histogram`, with range-frame axes where
+   Tufte uses them, checked for the range frame.
+9. **CLI:** `gestalt <form> data.csv --x ... -o chart.svg`: reads CSV and Parquet, writes SVG, PNG,
+   HTML or JSON through the same Forms; warnings on stderr, a nonzero exit on refusal.
+10. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
    importance (Few); aspect ratio compared with arc-length banking, as a warning (Talbot et al.).
    Starts with its own design session, which decides enclosure. Panels of different sizes still
    fail panel alignment (ADR 0004).
 
-Research behind milestones 3-7: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
+Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, and Focus that
+follows the reader's pointer.
+
+Research behind milestones 3-10: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
 updates the gallery with the `check()` result of what it adds.
