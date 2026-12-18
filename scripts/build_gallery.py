@@ -869,7 +869,8 @@ try {{
 <style>
 :root{{color-scheme:light;--bg:light-dark(#eef1f7,#070f26);--ink:light-dark(#14213d,#e6eaf3);
 --panel:light-dark(#fff,#0f1a38);--muted:light-dark(#5a6480,#9aa3bd);--line:light-dark(#d9deea,#1d2a4d);
---chart:light-dark(#fff,#1e1e1e);--band:#0b1f4b;--hot:#e0115f}}
+--chart:light-dark(#fff,#1e1e1e);--band:light-dark(#fff,#0b1f4b);--band-muted:light-dark(#5a6480,#c9d3ea);
+--hot:light-dark(#e0115f,#ff5c93)}}
 :root[data-theme=dark]{{color-scheme:dark}}
 :root[data-theme=dark] .only-light,:root[data-theme=light] .only-dark{{display:none}}
 *{{box-sizing:border-box;min-width:0}}
@@ -889,12 +890,12 @@ small{{display:block;color:var(--muted);font:400 14px/1.4 "Red Hat Text",sans-se
 .side li a[aria-current]{{border-left-color:var(--hot);font-weight:600}}
 button{{font:600 14px/1 "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px;cursor:pointer}}
 #contents{{display:none}}
-header{{background:var(--band);color:#fff;padding:32px 0}}
-header p{{max-width:66ch;color:#c9d3ea;margin:16px 0 0}}
+header{{background:var(--band);color:var(--ink);padding:32px 0;border-bottom:1px solid var(--line)}}
+header p{{max-width:66ch;color:var(--band-muted);margin:16px 0 0}}
 .wrap{{max-width:1040px;margin:0 auto;padding:0 32px}}
 .figs{{display:flex;flex-wrap:wrap;gap:32px;margin-top:32px}}
-.figs b{{display:block;font:700 34px/1 "Red Hat Display",sans-serif;color:#fff}}
-.figs span{{color:#c9d3ea;font-size:14px}}.figs .hot{{color:#ff5c93}}
+.figs b{{display:block;font:700 34px/1 "Red Hat Display",sans-serif;color:var(--ink)}}
+.figs span{{color:var(--band-muted);font-size:14px}}.figs .hot{{color:var(--hot)}}
 .part{{font:600 13px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:64px 0 0;padding-top:16px;border-top:1px solid var(--line)}}
 section{{margin:16px 0 32px;scroll-margin-top:32px}}
 h2 a{{color:inherit;text-decoration:none}}h2 a:hover{{text-decoration:underline}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
