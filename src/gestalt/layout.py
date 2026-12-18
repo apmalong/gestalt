@@ -4,9 +4,10 @@ Positions come from the Vega scenegraph that vl-convert computes, so no browser 
 scenegraph gives a text item's anchor but not its box, so each distinct label is measured by
 Vega itself (``_text_box``), with the fonts vl-convert renders with.
 
-A label names the data mark that shows the same datum. Vega-Lite describes every item it draws
-for screen readers ("region: East; sales: 55"), so a label names a mark when one of the mark's
-items agrees with the label on every field the two descriptions share.
+A label names the data mark it belongs to. Vega-Lite describes every item it draws for screen
+readers ("region: East; sales: 55"), and those field values pair the two: a label names a line
+when it carries the line's series (the fields that stay the same along the whole line), and a
+bar, point or rule when it agrees with that item on every field the two share.
 """
 
 import json
@@ -15,11 +16,12 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
-from typing import Any
+from typing import Any, Literal
 
 import vl_convert
 
 Fields = Mapping[str, str]
+Kind = Literal["line", "bar", "point", "rule"]
 Segment = tuple[float, float, float, float]
 
 _FAR = 1000  # px from the origin, beyond any label, for measuring a text box
@@ -70,24 +72,33 @@ class Label:
 class Shape:
     """A data mark a label can name or cover: one series' line, or one bar, point or rule.
 
-    A line is its segments; a bar or point is its box; a rule is one segment. ``fields`` holds
-    the datum of each item the mark draws.
+    A line or rule is drawn as segments and has no ``boxes``; a bar or point is one box and has
+    no ``segments``. ``fields`` holds the datum of each item the mark draws.
     """
 
-    kind: str
+    kind: Kind
     segments: tuple[Segment, ...]
     boxes: tuple[Box, ...]
     fields: tuple[Fields, ...]
 
     @property
-    def name(self) -> str:
-        # What every item shares: a line's series, or the one datum of a bar, point or rule.
-        shared = [v for k, v in self.fields[0].items() if all(f.get(k) == v for f in self.fields)]
-        return f"{self.kind} '{', '.join(shared)}'" if shared else self.kind
+    def identity(self) -> Fields:
+        """The fields every item shares: a line's series, or the datum of a bar, point or rule."""
+        first = self.fields[0]
+        return {k: v for k, v in first.items() if all(f.get(k) == v for f in self.fields)}
 
-    def names(self, label: Label) -> bool:
-        """Whether the label shows a datum this mark draws."""
-        return any(_agree(label.fields, f) for f in self.fields)
+    @property
+    def name(self) -> str:
+        values = ", ".join(self.identity.values())
+        return f"{self.kind} '{values}'" if values else self.kind
+
+    def is_named_by(self, label: Label) -> bool:
+        """Whether the label belongs to this mark: it carries a line's series, or agrees with a
+        bar, point or rule on every field the two share."""
+        series = self.identity if self.kind == "line" else {}
+        if series:
+            return all(label.fields.get(k) == v for k, v in series.items())
+        return any(_consistent(label.fields, f) for f in self.fields)
 
     def distance(self, box: Box) -> float:
         """The shortest gap between the mark and the box."""
@@ -129,7 +140,7 @@ def shapes(root: dict[str, Any]) -> list[Shape]:
         kind = _KINDS.get(mark.get("marktype", ""))
         if mark.get("role") != "mark" or kind is None:
             continue
-        items = [i for i in mark.get("items", []) if _visible(i, _PAINT[kind])]
+        items = [i for i in mark.get("items", []) if _visible(i, _OPACITY[kind])]
         if not items:
             continue
         if kind == "line":
@@ -149,6 +160,36 @@ def overlaps(found: Sequence[Label]) -> Iterator[tuple[Label, Label, float]]:
             yield a, b, depth
 
 
+def coverings(
+    found: Sequence[Label], marks: Sequence[Shape]
+) -> Iterator[tuple[Label, Shape, float]]:
+    """Each label with each data mark it does not name that covers it, and by how much."""
+    for label in found:
+        for mark in marks:
+            if not mark.is_named_by(label) and (covered := mark.covers(label.box)) > 0:
+                yield label, mark, covered
+
+
+def strays(
+    found: Sequence[Label], marks: Sequence[Shape], ratio: float
+) -> Iterator[tuple[Label, Shape, float]]:
+    """Each label that is not ``ratio`` times nearer a mark it names than the nearest mark it does
+    not, with that mark and the ratio of the two distances.
+
+    A label that names no mark, or touches one it names, has nothing to stray from; one that
+    touches a mark it does not name is a covering instead.
+    """
+    for label in found:
+        gaps = [(mark.distance(label.box), mark) for mark in marks]
+        own = [gap for gap, mark in gaps if mark.is_named_by(label)]
+        others = [(gap, mark) for gap, mark in gaps if not mark.is_named_by(label)]
+        if not own or not others or min(own) == 0:
+            continue
+        gap, rival = min(others, key=lambda pair: pair[0])
+        if 0 < gap < ratio * min(own):
+            yield label, rival, gap / min(own)
+
+
 def _marks(
     mark: dict[str, Any], x: float = 0, y: float = 0
 ) -> Iterator[tuple[dict[str, Any], float, float]]:
@@ -162,8 +203,9 @@ def _marks(
                 yield from _marks(child, gx, gy)
 
 
-_KINDS = {"line": "line", "rect": "bar", "symbol": "point", "rule": "rule"}
-_PAINT = {
+_KINDS: dict[str, Kind] = {"line": "line", "rect": "bar", "symbol": "point", "rule": "rule"}
+# The opacity that hides each kind of mark when it is 0, besides the item's own opacity.
+_OPACITY: dict[Kind, str] = {
     "line": "strokeOpacity",
     "rule": "strokeOpacity",
     "bar": "fillOpacity",
@@ -171,7 +213,7 @@ _PAINT = {
 }
 
 
-def _item_shape(kind: str, item: dict[str, Any], x: float, y: float) -> Shape:
+def _item_shape(kind: Kind, item: dict[str, Any], x: float, y: float) -> Shape:
     ix, iy = x + item.get("x", 0), y + item.get("y", 0)
     if kind == "rule":
         segment = (
@@ -200,7 +242,7 @@ def _fields(item: dict[str, Any]) -> Fields:
     return {key: value for key, sep, value in pairs if sep}
 
 
-def _agree(a: Fields, b: Fields) -> bool:
+def _consistent(a: Fields, b: Fields) -> bool:
     shared = a.keys() & b.keys()
     return bool(shared) and all(a[k] == b[k] for k in shared)
 

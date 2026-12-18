@@ -80,35 +80,42 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     century of Gestalt psychology in visual perception" (2012). The ratio was measured on dot
     lattices; applying it to labels is gestalt's extrapolation (ADR 0004).
     """
-    root = layout.scene(spec)
+    root = layout.scene(_without_aria(spec))
     found, marks = layout.labels(root), layout.shapes(root)
-    problems = [
-        Problem("overlap", (), _px(depth), 0, items=(a.name, b.name), width=width)
-        for a, b, depth in layout.overlaps(found)
+    pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
+    pairs += [(label, mark.name, px) for label, mark, px in layout.coverings(found, marks)]
+    problems = [_placed("overlap", label, other, _px(px), 0, width) for label, other, px in pairs]
+    problems += [
+        _placed("label proximity", label, mark.name, round(ratio, 2), MIN_PROXIMITY, width)
+        for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
-    for label in found:
-        own = [m for m in marks if m.names(label)]
-        others = [m for m in marks if not m.names(label)]
-        if not own:
-            continue  # a label that names no mark, such as a note, is held only to overlap
-        for mark in others:
-            if (covered := mark.covers(label.box)) > 0:
-                items = (label.name, mark.name)
-                problems.append(Problem("overlap", (), _px(covered), 0, items=items, width=width))
-        nearest = min(own, key=lambda m: m.distance(label.box)).distance(label.box)
-        rival = min(others, key=lambda m: m.distance(label.box), default=None)
-        if rival is None or nearest == 0 or (gap := rival.distance(label.box)) == 0:
-            continue  # touching its own mark always passes; touching another is an overlap
-        if gap < MIN_PROXIMITY * nearest:
-            ratio = round(gap / nearest, 2)
-            items = (label.name, rival.name)
-            problems.append(
-                Problem("label proximity", (), ratio, MIN_PROXIMITY, items=items, width=width)
-            )
     return problems
 
 
+def _placed(
+    rule: Rule,
+    label: layout.Label,
+    other: str,
+    measured: float,
+    threshold: float,
+    width: int | None,
+) -> Problem:
+    return Problem(rule, (), measured, threshold, items=(label.name, other), width=width)
+
+
+def _without_aria(spec: Any) -> Any:
+    """The spec with every ``aria`` setting removed. Labels are paired with their marks through
+    the descriptions Vega-Lite writes for screen readers, which ``aria: false`` turns off; the
+    layout does not change."""
+    if isinstance(spec, dict):
+        return {k: _without_aria(v) for k, v in spec.items() if k != "aria"}
+    if isinstance(spec, list):
+        return [_without_aria(v) for v in spec]
+    return spec
+
+
 def _px(value: float) -> float:
+    """A distance in px, to a tenth."""
     return float(round(value, 1))
 
 

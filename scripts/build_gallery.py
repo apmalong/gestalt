@@ -272,20 +272,22 @@ def layout_verdict(make: Callable[[], Any]) -> str:
     at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
-    widths: dict[tuple[str, tuple[str, ...], float], list[str]] = {}
+    widths: dict[tuple[str, tuple[str, ...], float, float], list[str]] = {}
     for p in problems:
-        widths.setdefault((p.rule, p.items, p.measured), []).append(str(p.width))
+        widths.setdefault((p.rule, p.items, p.measured, p.threshold), []).append(str(p.width))
     found = "".join(
-        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured)} "
+        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured, threshold)} "
         f"at {' and '.join(at_widths)}px"
-        for (rule, items, measured), at_widths in widths.items()
+        for (rule, items, measured, threshold), at_widths in widths.items()
     )
     return f'<p class="verdict bad">{at}:{found}</p>'
 
 
+# How each layout rule reads in the gallery: {0} the label, {1} what else is involved, {2} the
+# measured value, {3} the threshold.
 VERDICTS = {
-    "overlap": "{0} and {1} cover each other by {2:g}px",
-    "label proximity": "{0} is only {2:g}× as far from {1} as from its own line (needs 1.5×)",
+    "overlap": "{0} and {1} overlap by {2:g}px",
+    "label proximity": "{0} is only {2:g}× as far from {1} as from its own mark (needs {3:g}×)",
 }
 
 

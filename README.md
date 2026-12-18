@@ -113,7 +113,7 @@ for problem in check(mine):
 - **Overlap:** no text label covers another label, or a data mark other than the one it names (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
 - **Label proximity:** a label sits at least 1.5 times nearer the mark it names than any other mark, or the reader groups it with the wrong one (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012; ADR 0004).
 
-A label names the mark that draws the same datum: `check()` matches the field values Vega-Lite writes into every item's description for screen readers, so a line's end label names that line. A label that names no mark, such as a note, is held only to overlap. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
+`check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
 
 ```python
 import altair as alt
