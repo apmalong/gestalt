@@ -5,6 +5,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
+from gestalt.label import LAST
 from gestalt.palettes import highlight
 from gestalt.theme import INK, SPACING, active_background
 
@@ -22,56 +23,63 @@ LINE_WIDTH = 1
 DOT_SIZE = 12
 """Area of the dots, in px²: small, as on the sparklines in Tufte, *Beautiful Evidence* (2006)."""
 
-_DOT_COLOR = "gestalt_dot"
+_DOT_FILL = "gestalt_dot_fill"
+"""The data column holding each dot's color."""
 
 
 def rows(
-    points: pd.DataFrame,
+    frame: pd.DataFrame,
     x: alt.X,
     y: alt.Y,
+    y_field: str,
     series: str | None,
-    names: list[Any],
-    lines: dict[Any, str],
-    last: str,
+    line_colors: dict[Any, str],
 ) -> alt.VConcatChart:
-    """One row per value of ``series`` in ``names``' order, each line in its color in ``lines``.
+    """One row per series, in the order of ``line_colors``, each line in its color there.
 
     Tufte, *Envisioning Information* (1990): small multiples on shared scales, so the rows compare
-    by position. Each row is named at its left; its last value is dotted in the Highlight and its
-    lowest and highest in ink, as on Tufte's sparklines (*Beautiful Evidence*, 2006). Every row
-    keeps its y axis so the plots line up, but only the first shows its numbers, and only the
-    last draws the x axis. ``last`` is the column that marks each line's last point.
+    by position; one axis serves them all, so only the first row shows its numbers and only the
+    last its x axis. Each row is named at its left, and its numbers stand at the right, as in the
+    sparkline tables of Tufte's *Beautiful Evidence* (2006), so a name never reads as a number.
+    Its last value is dotted in the Highlight and its lowest and highest in ink, as on Tufte's
+    sparklines. Each row draws its name as the title of a left y axis and its numbers on a right
+    one, hidden but on the first row, so every row takes the same room and the plots line up
+    (gestalt's own); two numbers, the axis' ends, are gestalt's own choice too.
+    ``frame`` marks each line's last point in the ``LAST`` column.
     """
-    encoded: Any = y.to_dict()
-    y_field = str(encoded["field"])
+    names = list(line_colors)
     charts = []
     for i, name in enumerate(names):
-        data = points if series is None else points[points[series] == name]
+        data = frame if series is None else frame[frame[series] == name]
         first, bottom = i == 0, i == len(names) - 1
-        row_y = y.axis(
+        # The line's y axis, at the left, carries the name; the dots', at the right, the numbers.
+        name_axis = y.axis(
             title=str(name),
             titleAngle=0,
             titleAlign="right",
             titleBaseline="middle",
             titleY=ROW_HEIGHT / 2,
             titleColor=INK[active_background()],
-            tickCount=2,
-            labelOpacity=1 if first else 0,
+            titleFontWeight="normal",
+            labels=False,
+            ticks=False,
             domain=False,
+        )
+        number_axis = y.axis(
+            title=None, orient="right", tickCount=2, labelOpacity=1 if first else 0, domain=False
         )
         row_x = x.axis(title=None) if bottom else x.axis(None)
         line = (
             alt.Chart(data)
-            .mark_line(color=lines[name], strokeWidth=LINE_WIDTH)
-            .encode(x=row_x, y=row_y)
+            .mark_line(color=line_colors[name], strokeWidth=LINE_WIDTH)
+            .encode(x=row_x, y=name_axis)
         )
-        marked = alt.Chart(_dots(data, y_field, last)).mark_point(
-            filled=True, size=DOT_SIZE, opacity=1
-        )
+        marked = alt.Chart(_dots(data, y_field)).mark_point(filled=True, size=DOT_SIZE, opacity=1)
         dots = marked.encode(
-            x=row_x, y=row_y, color=alt.Color(_DOT_COLOR, type="nominal", scale=None)
+            x=row_x, y=number_axis, color=alt.Color(_DOT_FILL, type="nominal", scale=None)
         )
-        charts.append(alt.layer(line, dots).properties(width="container", height=ROW_HEIGHT))
+        row = alt.layer(line, dots).resolve_axis(y="independent")
+        charts.append(row.properties(width="container", height=ROW_HEIGHT))
     # The rows, names and axes included, fit the container's width: by default Vega would give
     # each plot the whole width and hang the names outside it.
     stacked: alt.VConcatChart = (
@@ -82,7 +90,7 @@ def rows(
     return stacked
 
 
-def _dots(data: pd.DataFrame, y: str, last: str) -> pd.DataFrame:
+def _dots(data: pd.DataFrame, y: str) -> pd.DataFrame:
     """The lowest and highest points in ink, then the last in the Highlight, drawn on top."""
     background = active_background()
     drawn = data.dropna(subset=[y])
@@ -90,8 +98,8 @@ def _dots(data: pd.DataFrame, y: str, last: str) -> pd.DataFrame:
     ink = INK[background]
     return pd.concat(
         [
-            lowest.assign(**{_DOT_COLOR: ink}),
-            highest.assign(**{_DOT_COLOR: ink}),
-            drawn[drawn[last]].assign(**{_DOT_COLOR: highlight(background == "dark")}),
+            lowest.assign(**{_DOT_FILL: ink}),
+            highest.assign(**{_DOT_FILL: ink}),
+            drawn[drawn[LAST]].assign(**{_DOT_FILL: highlight(background == "dark")}),
         ]
     )

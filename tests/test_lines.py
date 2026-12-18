@@ -273,3 +273,24 @@ def test_small_multiples_without_a_series_draw_a_single_row() -> None:
 
     assert len(rows(chart)) == 1
     assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_a_series_with_no_values_is_refused() -> None:
+    empty = sales().assign(sales=lambda d: d["sales"].where(d["region"] != "East"))
+
+    with pytest.raises(ValueError, match="East has no values"):
+        gestalt.lines(empty, x="month", y="sales", series="region", small_multiples=True)
+
+
+def test_small_multiples_refuse_more_highlights_than_colors() -> None:
+    many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
+
+    with pytest.raises(ValueError, match="highlight fewer"):
+        gestalt.lines(
+            many,
+            x="month",
+            y="sales",
+            series="region",
+            highlight=[f"Region {i}" for i in range(6)],
+            small_multiples=True,
+        )

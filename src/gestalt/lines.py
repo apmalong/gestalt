@@ -81,76 +81,72 @@ def lines(
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)
     require_numbers("lines", data, [y])
-    last = _last_points(data, x, y, keys[1:])
+    frame = data.assign(**{LAST: _last_points(data, x, y, keys[1:])})
+    x_axis, y_axis = _position(alt.X, data[x]), _position(alt.Y, data[y])
+    if series is None:
+        order: list[Any] = [y]
+    else:
+        ends = frame[frame[LAST]].sort_values(y, ascending=False, kind="stable")
+        order = list(ends[series])
+        empty = [name for name in categories(data[series]) if name not in order]
+        if empty:
+            raise ValueError(
+                f"lines() draws a line per series: {', '.join(map(str, empty))} has no values; "
+                "drop it from the data."
+            )
+    focus = order if highlight is None else _highlighted(highlight, order, str(series))
+    if small_multiples:
+        focus = [] if highlight is None else focus
+    colors = _colors(focus, highlighted=highlight is not None)
+    line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
+    if small_multiples:
+        stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
+        return verified(
+            finished(stacked, title), "lines() draws only small multiples that pass check()"
+        )
     points: alt.Chart = (
-        alt.Chart(data.assign(**{LAST: last}))
+        alt.Chart(frame)
         .mark_line()
-        .encode(x=_position(alt.X, data[x]), y=_position(alt.Y, data[y]))
+        .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
-    chart = points
-    if series is None and not small_multiples:
-        return verified(
-            finished(chart, title), "lines() draws only lines that pass check(): this one fails."
-        )
-    ends = data[last].sort_values(y, ascending=False, kind="stable")
-    order = [y] if series is None else list(ends[series])
-    if small_multiples:
-        focus = [] if highlight is None else _highlighted(highlight, order, str(series))
-        palette = categorical(active_background() == "dark").colors
-        if len(focus) > len(palette):
-            raise ValueError(
-                f"lines() tells series apart by color: {len(focus)} series in Focus is more "
-                f"than the {len(palette)} colors of the palette; highlight fewer."
-            )
-        colors = dict(zip(focus, palette, strict=False))
-        stacked = rows(
-            data.assign(**{LAST: last}),
-            _position(alt.X, data[x]),
-            _position(alt.Y, data[y]),
-            series,
-            order,
-            {name: colors.get(name, CONTEXT_GRAY) for name in order},
-            LAST,
-        )
-        return verified(
-            finished(stacked, title),
-            "lines() draws only small multiples that pass check(): this one fails.",
-        )
-    assert series is not None
-    if highlight is None:
-        colored, context = order, []
-    else:
-        colored = _highlighted(highlight, order, series)
-        in_focus = f"indexof({json.dumps(colored)}, datum[{json.dumps(series)}]) >= 0"
-        gray = chart.mark_line(strokeWidth=CONTEXT_STROKE).encode(
+    if series is None:
+        return verified(finished(points, title), "lines() draws only lines that pass check()")
+    chart, context = points, []
+    if highlight is not None:
+        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+        gray = points.mark_line(strokeWidth=CONTEXT_STROKE).encode(
             color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal")
         )
         context = [gray.transform_filter(f"!({in_focus})")]
-        chart = chart.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) > len(palette):
-        fix = "highlight fewer" if highlight is not None else "pass highlight= to focus on a few"
-        raise ValueError(
-            f"lines() tells series apart by color: {len(colored)} series is more than the "
-            f"{len(palette)} colors of the {background} palette; {fix}."
-        )
-    colors = dict(zip(colored, palette, strict=False))
+        chart = points.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
     color = alt.Color(
-        series, type="nominal", scale=alt.Scale(domain=colored, range=list(colors.values()))
+        series, type="nominal", scale=alt.Scale(domain=focus, range=list(colors.values()))
     )
-    name_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     named = with_end_labels(
-        [*context, chart.encode(color=color.legend(None))], points, series, name_colors
+        [*context, chart.encode(color=color.legend(None))], points, series, line_colors
     )
     with_legend = chart.encode(color=color)
     return verified(
         finished(named, title),
-        "lines() names each line at its end: these names cannot all be placed legibly.",
+        "lines() names each line at its end, but these names cannot all be placed legibly",
         fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
+
+
+def _colors(colored: list[Any], highlighted: bool) -> dict[Any, str]:
+    """The categorical color of each series ``colored``, in order; more than the palette has are
+    refused, since the reader could not tell them apart."""
+    background = active_background()
+    palette = categorical(background == "dark").colors
+    if len(colored) > len(palette):
+        fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
+        raise ValueError(
+            f"lines() tells series apart by color: {len(colored)} series is more than the "
+            f"{len(palette)} colors of the {background} palette; {fix}."
+        )
+    return dict(zip(colored, palette, strict=False))
 
 
 def _highlighted(

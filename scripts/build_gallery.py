@@ -392,7 +392,7 @@ def bullets() -> alt.FacetChart:
     )
 
 
-def sparklines() -> Any:
+def region_rows() -> Any:
     return gestalt.lines(
         region_sales(), x="month", y="Sales index", series="region", small_multiples=True
     )
@@ -469,7 +469,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-two": focus_two,
     "labelled": labelled,
     "bullet": bullets,
-    "spark": sparklines,
+    "multiples": region_rows,
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
@@ -599,7 +599,7 @@ footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 <h1>Same data, less ink, and colors every reader can tell apart</h1>
 <p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
 palettes, a public <code>check()</code>, and light and dark themes; milestone 2 adds focus, bullet
-graphs and sparklines; milestone 5 builds charts from data with Forms. Hover any chart for values.</p>
+graphs; milestone 5 builds charts from data with Forms, and milestone 6 adds small multiples. Hover any chart for values.</p>
 <div class="figs">
 <div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
 <div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
@@ -676,7 +676,7 @@ on its own scale (Few). The worst range takes the gray farthest from the backgro
 <p><code>gestalt.lines(..., small_multiples=True)</code>: one compact row per region on shared
 scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's
 sparklines, drawn to be compared (ADR 0007).</p>
-<div class="two">{shown("spark-light")}{shown("spark-dark", dark=True)}</div>
+<div class="two">{shown("multiples-light")}{shown("multiples-dark", dark=True)}</div>
 </section>
 
 <section>
