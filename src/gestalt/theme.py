@@ -70,6 +70,13 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
                 "labelColor": CONTEXT_GRAY,
                 "titleColor": CONTEXT_GRAY,
                 "titleFontWeight": "normal",
+                # A legend's title and entries sit one step apart, in one Group; the legend
+                # stands a Group step clear of the plot (ADR 0004).
+                "titlePadding": SPACING[0],
+                "labelOffset": SPACING[0],
+                "rowPadding": SPACING[0],
+                "columnPadding": SPACING[1],
+                "offset": SPACING[2],
             },
             "title": {"color": ink, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": ink},

@@ -11,7 +11,10 @@ import gestalt
 from gestalt.theme import SPACING, theme_config
 
 # Vega-Lite properties that set a distance between two things the chart draws.
-SPACING_KEYS = {"labelPadding", "titlePadding", "offset", "spacing", "dx", "dy"}
+SPACING_KEYS = {
+    "labelPadding", "titlePadding", "offset", "spacing", "dx", "dy",
+    "labelOffset", "rowPadding", "columnPadding", "symbolOffset",
+}  # fmt: skip
 
 
 def spacings(spec: Any) -> Iterator[tuple[str, float]]:
@@ -51,11 +54,11 @@ def test_every_spacing_gestalt_sets_is_on_the_spacing_scale(dark: bool) -> None:
     assert [(k, v) for k, v in found if abs(v) not in SPACING] == []
 
 
-GALLERY = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
+GALLERY_SCRIPT = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
 
 
 def gallery() -> Any:
-    spec = importlib.util.spec_from_file_location("build_gallery", GALLERY)
+    spec = importlib.util.spec_from_file_location("build_gallery", GALLERY_SCRIPT)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -68,7 +71,8 @@ def test_every_gallery_chart_passes_the_layout_check(dark: bool) -> None:
     gestalt.use_theme(dark=dark)
 
     problems = {
-        name: gestalt.check(make(), widths=[390, 1280]) for name, make in page.GALLERY.items()
+        name: gestalt.check(make(), widths=page.LAYOUT_WIDTHS)
+        for name, make in page.GALLERY.items()
     }
 
     assert {name: found for name, found in problems.items() if found} == {}

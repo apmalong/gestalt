@@ -155,10 +155,13 @@ class Furniture:
 
 
 def furniture(root: dict[str, Any]) -> list[Furniture]:
-    """Every piece of Furniture the chart draws."""
+    """Every piece of Furniture the chart draws. The name of a facet's row or column takes the
+    role ``header-label``: Vega draws it as a title, like the chart's own title."""
     found = []
-    for mark, x, y in _marks(root):
+    for mark, x, y, within in _walk(root, 0, 0, ()):
         role = mark.get("role", "")
+        if any(r.endswith("-header") for r in within) and role == "title-text":
+            role = "header-label"
         if mark.get("marktype") == "text" and role != "mark":
             found += [Furniture(role, _place(i, x, y)) for i in mark.get("items", []) if _text(i)]
         elif mark.get("marktype") == "rule" and role in ("axis-tick", "axis-domain"):
@@ -216,12 +219,16 @@ def gutter(first: Panel, second: Panel, across: bool, pieces: Sequence[Furniture
     return max(widest, hi - edge)
 
 
+# The labels that belong to one Panel: its axis labels and its name in a facet.
+_PANEL_LABELS = ("axis-label", "header-label")
+
+
 def inner_spacing(cells: Sequence[Panel], pieces: Sequence[Furniture]) -> float:
-    """The widest spacing inside any Panel: between its plot area and its nearest axis labels on
-    one side. Each axis label belongs to the Panel it sits nearest."""
+    """The widest spacing inside any Panel: between its plot area and its nearest axis labels or
+    facet name on one side. Each label belongs to the Panel it sits nearest."""
     nearest: dict[tuple[str, str], float] = {}
     for piece in pieces:
-        if piece.role != "axis-label" or not cells:
+        if piece.role not in _PANEL_LABELS or not cells:
             continue
         box = piece.box
         panel = min(cells, key=lambda p: p.box.distance(box))
@@ -348,14 +355,24 @@ def strays(
 def _marks(
     mark: dict[str, Any], x: float = 0, y: float = 0
 ) -> Iterator[tuple[dict[str, Any], float, float]]:
-    # Each mark, with the offset of the group items it sits in: a group mark's items are groups
-    # that hold further marks, offset by the group's own x and y. The root is a group mark.
-    yield mark, x, y
+    """Each mark, with the offset of the group items it sits in."""
+    for found, mx, my, _ in _walk(mark, x, y, ()):
+        yield found, mx, my
+
+
+def _walk(
+    mark: dict[str, Any], x: float, y: float, within: tuple[str, ...]
+) -> Iterator[tuple[dict[str, Any], float, float, tuple[str, ...]]]:
+    # Each mark, with the offset of the group items it sits in and the roles of the group marks
+    # around it: a group mark's items are groups that hold further marks, offset by the group's
+    # own x and y. The root is a group mark.
+    yield mark, x, y, within
     if mark.get("marktype") == "group":
+        inside = (*within, mark.get("role", ""))
         for group in mark.get("items", []):
             gx, gy = x + group.get("x", 0), y + group.get("y", 0)
             for child in group.get("items", []):
-                yield from _marks(child, gx, gy)
+                yield from _walk(child, gx, gy, inside)
 
 
 _KINDS: dict[str, Kind] = {"line": "line", "rect": "bar", "symbol": "point", "rule": "rule"}

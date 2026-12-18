@@ -20,11 +20,13 @@ perpendicular to the bar, taller than the measure but shorter than the bands."""
 TARGET_THICKNESS = 2
 """Thickness of the target tick, in px: Few (2006) draws it as a line, about as thin as text."""
 LABEL_GAP = SPACING[1]
-"""Space between a bullet's name and its bands, in px: one step of the Spacing scale, inside the
-bullet's Group (ADR 0004)."""
+"""Space between a bullet's name and its bands, in px: one step of the Spacing scale, so the name
+groups with its own bullet (proximity: Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al.,
+2012; ADR 0004)."""
 ROW_GAP = SPACING[2]
 """Space between two bullets, in px, beyond the axis each one draws: the step above LABEL_GAP, so
-each bullet reads as one Group with its own name and axis (Gestalt proximity, ADR 0004)."""
+each bullet reads as one Group with its own name and axis (proximity: Kubovy, Holcombe &
+Wagemans, 1998, via Wagemans et al., 2012; ADR 0004)."""
 
 _ORDER = "gestalt_bullet_order"
 MIN_RANGES = 2
