@@ -6,7 +6,6 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 
 from gestalt.bullet import bullet
 from gestalt.check import Problem, check
-from gestalt.focus import focus
 from gestalt.form import FallbackWarning
 from gestalt.lines import lines
 from gestalt.sparkline import sparkline
@@ -19,7 +18,6 @@ __all__ = [
     "Problem",
     "bullet",
     "check",
-    "focus",
     "lines",
     "sparkline",
     "theme_config",

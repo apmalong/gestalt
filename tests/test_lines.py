@@ -1,9 +1,11 @@
 from collections.abc import Iterator, Mapping
+from typing import Any
 
 import pandas as pd
 import pytest
 
 import gestalt
+from gestalt.palettes import CONTEXT_GRAY, highlight
 
 WIDTHS = [390, 1280]
 
@@ -127,3 +129,51 @@ def test_lines_refuse_data_they_cannot_draw(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         gestalt.lines(data, **({"x": "month", "y": "sales", "series": "region"} | fields))
+
+
+def name_colors(chart: Any) -> dict[str, str]:
+    """Each series' name color, from the scale of the chart's text layer."""
+    names = next(layer for layer in chart.to_dict()["layer"] if layer["mark"]["type"] == "text")
+    scale = names["encoding"]["color"]["scale"]
+    return dict(zip(scale["domain"], scale["range"], strict=True))
+
+
+def test_a_highlight_draws_its_series_on_top_in_color_and_the_rest_in_gray(dark: bool) -> None:
+    chart = gestalt.lines(sales(), x="month", y="sales", series="region", highlight="East")
+
+    context, focused, _ = chart.to_dict()["layer"]
+    assert context["encoding"]["color"] == {"value": CONTEXT_GRAY}
+    assert focused["encoding"]["color"]["scale"]["range"] == [highlight(dark)]
+    colors = name_colors(chart)
+    assert len({colors[name] for name in ENDS if name != "East"} | {colors["East"]}) == 2
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_several_highlights_take_one_color_each() -> None:
+    chart = gestalt.lines(
+        sales(), x="month", y="sales", series="region", highlight=["West", "East"]
+    )
+
+    focused = chart.to_dict()["layer"][1]
+    assert len(set(focused["encoding"]["color"]["scale"]["range"])) == 2
+
+
+def test_a_highlight_lets_more_series_than_colors_be_drawn_as_context() -> None:
+    many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
+
+    chart = gestalt.lines(many, x="month", y="sales", series="region", highlight="Region 3")
+
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"series": "region", "highlight": "Atlantis"}, "'Atlantis' is not one of"),
+        ({"highlight": "East"}, "pass series="),
+    ],
+    ids=["not a series", "no series"],
+)
+def test_a_highlight_that_names_no_series_is_refused(fields: dict[str, str], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        gestalt.lines(sales(), x="month", y="sales", **fields)

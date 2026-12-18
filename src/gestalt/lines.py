@@ -1,6 +1,8 @@
 """The lines Form: change over time, each line named where it ends (Tufte, Few, Wilke)."""
 
-from typing import Any
+import json
+from collections.abc import Sequence
+from typing import Any, cast
 
 import altair as alt
 import pandas as pd
@@ -8,16 +10,28 @@ from pandas.api import types
 
 from gestalt.form import verified
 from gestalt.label import LAST, with_end_labels
-from gestalt.palettes import categorical
+from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.theme import active_background, themed
 
 HEIGHT = 300
 """The plot's height in px; its width fills the container. gestalt's own choice: tall enough for
 five End labels to clear each other with room to spare, short enough to sit beside text."""
+CONTEXT_STROKE = 1.5
+"""Line width of the context, in px: thinner than Altair's 2px default so it recedes."""
+FOCUS_STROKE = 2.5
+"""Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
+well as a stronger color, so the Focus still stands out where color alone is not seen."""
+
+Value = str | int | float | bool
 
 
 def lines(
-    data: pd.DataFrame, x: str, y: str, series: str | None = None, title: str | None = None
+    data: pd.DataFrame,
+    x: str,
+    y: str,
+    series: str | None = None,
+    highlight: Value | Sequence[Value] | None = None,
+    title: str | None = None,
 ) -> alt.Chart | alt.LayerChart:
     """A line chart of ``y`` over ``x``, one line per value of ``series``, each named at its end.
 
@@ -37,9 +51,17 @@ def lines(
 
     Each series takes the next categorical color in the order the lines end, top to bottom, so a
     fallback legend lists the colors in palette order: gestalt's own choice. More series than the
-    palette has colors are refused, since the reader could not tell them apart. The chart carries
-    the gestalt theme for the background ``use_theme()`` chose.
+    palette has colors are refused, since the reader could not tell them apart.
+
+    ``highlight`` names the series in Focus, one or several. Few, *Now You See It* (2009): draw
+    the data that matters in a strong color and the rest in Context gray. Only the Focus takes
+    colors (the Highlight first), so any number of series may be drawn as context; the Focus is
+    also drawn heavier (``FOCUS_STROKE``) and on top of the context, in its own layer (ADR 0003).
+    Every line keeps its name, the context's in a readable gray. The chart carries the gestalt
+    theme for the background ``use_theme()`` chose.
     """
+    if series is None and highlight is not None:
+        raise ValueError("lines() highlights one of the series: pass series= as well.")
     _require_columns(data, [x, y] if series is None else [x, y, series])
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
@@ -56,30 +78,66 @@ def lines(
         .encode(x=_position(alt.X, data[x]), y=_position(alt.Y, data[y]))
         .properties(width="container", height=HEIGHT)
     )
-    if title is not None:
-        chart = chart.properties(title=title)
     if series is None:
         return verified(
-            themed(chart), "lines() draws only lines that pass check(): this one fails."
+            _titled(themed(chart), title),
+            "lines() draws only lines that pass check(): this one fails.",
         )
     ends = data[last].sort_values(y, ascending=False, kind="stable")
     order = list(ends[series])
+    focus = order if highlight is None else _highlighted(highlight, order, series)
     background = active_background()
     palette = categorical(background == "dark").colors
-    if len(order) > len(palette):
+    if len(focus) > len(palette):
         raise ValueError(
-            f"lines() tells series apart by color: {len(order)} series is more than the "
-            f"{len(palette)} colors of the {background} palette."
+            f"lines() tells series apart by color: {len(focus)} series is more than the "
+            f"{len(palette)} colors of the {background} palette; pass highlight= to focus on a few."
         )
-    colors = dict(zip(order, palette, strict=False))
-    scale = alt.Scale(domain=order, range=list(colors.values()))
-    with_legend = chart.encode(color=alt.Color(series, type="nominal", scale=scale))
+    colors = dict(zip(focus, palette, strict=False))
+    scale = alt.Scale(domain=focus, range=list(colors.values()))
+    color = alt.Color(series, type="nominal", scale=scale)
+    if highlight is None:
+        context, focused = [], chart
+    else:
+        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+        gray = chart.mark_line(strokeWidth=CONTEXT_STROKE).encode(
+            color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal")
+        )
+        context = [gray.transform_filter(f"!({in_focus})")]
+        focused = chart.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
+    without_legend = focused.encode(color=color.legend(None))
+    names = {name: colors.get(name, CONTEXT_GRAY) for name in order}
+    with_legend = focused.encode(color=color)
+    legend: alt.Chart | alt.LayerChart = (
+        alt.layer(*context, with_legend) if context else with_legend
+    )
     return verified(
-        themed(with_end_labels(with_legend, series, colors)),
+        _titled(themed(with_end_labels([*context, without_legend], chart, series, names)), title),
         "lines() names each line at its end: these names cannot all be placed legibly.",
-        fallback=themed(with_legend),
+        fallback=_titled(themed(legend), title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
+
+
+def _titled[C: alt.Chart | alt.LayerChart](chart: C, title: str | None) -> C:
+    return chart if title is None else cast(C, chart.properties(title=title))
+
+
+def _highlighted(highlight: Value | Sequence[Value], order: list[Any], series: str) -> list[Any]:
+    """The series in Focus, in the order their lines end."""
+    given: list[Any] = (
+        list(highlight)
+        if isinstance(highlight, Sequence) and not isinstance(highlight, str)
+        else [highlight]
+    )
+    wanted = [v.item() if hasattr(v, "item") else v for v in given]  # numpy scalars, as Python
+    for value in wanted:
+        if value not in order:
+            raise ValueError(
+                f"lines() highlights series of {series!r}: {value!r} is not one of "
+                f"{', '.join(map(str, order))}."
+            )
+    return [name for name in order if name in wanted]
 
 
 def _require_columns(data: pd.DataFrame, fields: list[str]) -> None:

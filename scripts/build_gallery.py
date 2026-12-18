@@ -366,22 +366,24 @@ VERDICTS: dict[str, Verdict] = {
 }
 
 
-def focus_one() -> alt.LayerChart:
-    return gestalt.focus(line_chart(), "region", "East")
+def region_sales() -> pd.DataFrame:
+    sales = pd.DataFrame(regions_by_month()).rename(columns={"index": "Sales index"})
+    sales["month"] = pd.to_datetime(sales["month"])
+    return sales
+
+
+def focus_one() -> alt.Chart | alt.LayerChart:
+    return gestalt.lines(region_sales(), "month", "Sales index", "region", highlight="East")
 
 
 def labelled() -> alt.Chart | alt.LayerChart:
-    sales = pd.DataFrame(regions_by_month()).rename(columns={"index": "Sales index"})
-    sales["month"] = pd.to_datetime(sales["month"])
-    return gestalt.lines(sales, x="month", y="Sales index", series="region")
+    return gestalt.lines(region_sales(), x="month", y="Sales index", series="region")
 
 
-def focus_two() -> alt.LayerChart:
-    return gestalt.focus(line_chart(), "region", ["West", "East"])  # in the order they end
-
-
-def focus_hover() -> alt.LayerChart:
-    return gestalt.focus(line_chart(), "region", "East", on="hover")
+def focus_two() -> alt.Chart | alt.LayerChart:
+    return gestalt.lines(
+        region_sales(), "month", "Sales index", "region", highlight=["West", "East"]
+    )
 
 
 def bullets() -> alt.FacetChart:
@@ -470,7 +472,6 @@ GALLERY: dict[str, Callable[[], Any]] = {
     **{key: make for key, (_, _, make) in KINDS.items()},
     "focus-one": focus_one,
     "focus-two": focus_two,
-    "focus-hover": focus_hover,
     "labelled": labelled,
     "bullet": bullets,
     "spark": sparklines,
@@ -603,7 +604,7 @@ footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 <h1>Same data, less ink, and colors every reader can tell apart</h1>
 <p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
 palettes, a public <code>check()</code>, and light and dark themes; milestone 2 adds focus, bullet
-graphs and sparklines. Hover any chart for values.</p>
+graphs and sparklines; milestone 5 builds charts from data with Forms. Hover any chart for values.</p>
 <div class="figs">
 <div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
 <div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
@@ -650,23 +651,6 @@ default for comparison.</p>
 </section>
 
 <section>
-<h2>Focus: the series that matter, in color</h2>
-<p><code>gestalt.focus(chart, "region", "East")</code> draws the chosen series in the highlight and
-the rest in context gray, thinner, underneath (Few). Several values take the categorical colors in
-order.</p>
-<div class="two">{shown("focus-one-light")}{shown("focus-one-dark", dark=True)}</div>
-<div class="two" style="margin-top:16px">{shown("focus-two-light")}{shown("focus-two-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Focus on hover</h2>
-<p>With <code>on="hover"</code> the reader picks the series: point at a line, or tap it, and it
-comes to the front in the highlight. Move away and the chart returns to its starting view, here
-East in focus.</p>
-<div class="two">{shown("focus-hover-light")}{shown("focus-hover-dark", dark=True)}</div>
-</section>
-
-<section>
 <h2>Lines</h2>
 <p><code>gestalt.lines(sales, x="month", y="Sales index", series="region")</code> builds the chart
 from the data and checks it before returning it. Each line is named at its end, in place of a
@@ -674,6 +658,15 @@ legend (Wilke), in its line's hue, darkened or lightened just enough to read as 
 names cannot all be placed legibly, it draws a legend in the order the lines end instead and warns
 with a <code>FallbackWarning</code>.</p>
 <div class="two">{shown("labelled-light")}{shown("labelled-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Highlight: the series that matter, in color</h2>
+<p><code>gestalt.lines(..., highlight="East")</code> draws the chosen series in the highlight and
+the rest in context gray, thinner, underneath (Few). Several series take the categorical colors in
+the order their lines end. Every line keeps its name.</p>
+<div class="two">{shown("focus-one-light")}{shown("focus-one-dark", dark=True)}</div>
+<div class="two" style="margin-top:16px">{shown("focus-two-light")}{shown("focus-two-dark", dark=True)}</div>
 </section>
 
 <section>

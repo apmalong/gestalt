@@ -20,9 +20,11 @@ LAST = "gestalt_last"
 """The data column that marks each line's last point, which ``with_end_labels`` names."""
 
 
-def with_end_labels(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerChart:
-    """``lines`` with each line named at its right end, in place of its color legend. Its data
-    marks each line's last point in a ``LAST`` column.
+def with_end_labels(
+    drawn: list[alt.Chart], lines: alt.Chart, series: str, colors: dict[Any, str]
+) -> alt.LayerChart:
+    """The ``drawn`` layers with each series of ``lines`` named at the right end of its line.
+    ``lines`` holds every series, its data marking each line's last point in a ``LAST`` column.
 
     Wilke, *Fundamentals of Data Visualization* (2019), ch. 20: a legend makes the reader look
     away and back; a name beside its line does not. Each name sits ``LABEL_GAP`` px right of its
@@ -33,8 +35,6 @@ def with_end_labels(lines: alt.Chart, series: str, colors: dict[Any, str]) -> al
     (ADR 0005).
     """
     background = BACKGROUND_COLORS[active_background()]
-    color = lines.encoding.color.to_dict()
-    drawn = lines.encode(color=alt.Color.from_dict({**color, "legend": None}))
     names = lines.transform_filter(f"datum.{LAST}")
     names.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
     names.encoding = alt.FacetedEncoding.from_dict(
@@ -61,9 +61,9 @@ def with_end_labels(lines: alt.Chart, series: str, colors: dict[Any, str]) -> al
     return _layered(drawn, names)
 
 
-def _layered(drawn: alt.Chart, names: alt.Chart) -> alt.LayerChart:
+def _layered(drawn: list[alt.Chart], names: alt.Chart) -> alt.LayerChart:
     """The lines and their names as one chart; each layer keeps its own color scale."""
-    layered: alt.LayerChart = alt.layer(drawn, names).resolve_scale(color="independent")
+    layered: alt.LayerChart = alt.layer(*drawn, names).resolve_scale(color="independent")
     return layered
 
 
