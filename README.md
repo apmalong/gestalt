@@ -178,7 +178,7 @@ gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a te
 
 ## Gallery
 
-**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, line charts with a highlight, small multiples and bullet graphs. It is rebuilt from `main` on every merge.
+**[Open the live gallery](https://apmalong.github.io/gestalt/)**: every Form, grouped in a sidebar (Start, Forms, Color, Layout check), each chart shown once on the background a light/dark toggle picks, with its `check()` result; the palettes, side by side on light and dark. It is rebuilt from `main` on every merge.
 
 The same chart before and after `gestalt.use_theme()`:
 
