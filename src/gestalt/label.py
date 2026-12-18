@@ -16,11 +16,13 @@ LABEL_GAP = SPACING[0]
 so the name groups with its own line (proximity: Kubovy, Holcombe & Wagemans, 1998, via
 Wagemans et al., 2012; ADR 0004). No source measures a best distance (docs/research/layout.md)."""
 
-_END, _LAST = "gestalt_end", "gestalt_last"
+LAST = "gestalt_last"
+"""The data column that marks each line's last point, which ``with_end_labels`` names."""
 
 
-def named(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerChart:
-    """``lines`` with each line named at its right end in place of its color legend, themed.
+def with_end_labels(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerChart:
+    """``lines`` with each line named at its right end, in place of its color legend. Its data
+    marks each line's last point in a ``LAST`` column.
 
     Wilke, *Fundamentals of Data Visualization* (2019), ch. 20: a legend makes the reader look
     away and back; a name beside its line does not. Each name sits ``LABEL_GAP`` px right of its
@@ -33,13 +35,12 @@ def named(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerCha
     background = BACKGROUND_COLORS[active_background()]
     color = lines.encoding.color.to_dict()
     drawn = lines.encode(color=alt.Color.from_dict({**color, "legend": None}))
-    x, y = lines.encoding.x.to_dict(), lines.encoding.y.to_dict()
-    names = _last_points(lines, x, y["field"], series)
+    names = lines.transform_filter(f"datum.{LAST}")
     names.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
     names.encoding = alt.FacetedEncoding.from_dict(
         {
-            "x": x,
-            "y": y,
+            "x": lines.encoding.x.to_dict(),
+            "y": lines.encoding.y.to_dict(),
             "text": {"field": series, "type": "nominal"},
             "color": {
                 "field": series,
@@ -52,7 +53,8 @@ def named(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerCha
             },
         }
     )
-    moves = _moves(_layered(drawn, names).to_dict(), series)
+    # Measured in the theme the chart will carry: its font sets the names' heights.
+    moves = _moves(themed(_layered(drawn, names)).to_dict(), series)
     if any(moves.values()):
         # A Vega expression, evaluated for each name: its move in px, by its series.
         names.mark.dy = alt.ExprRef(f"({json.dumps(moves)})[datum[{json.dumps(series)}]] || 0")
@@ -60,27 +62,9 @@ def named(lines: alt.Chart, series: str, colors: dict[Any, str]) -> alt.LayerCha
 
 
 def _layered(drawn: alt.Chart, names: alt.Chart) -> alt.LayerChart:
-    """The lines and their names as one themed chart; each layer keeps its own color scale."""
+    """The lines and their names as one chart; each layer keeps its own color scale."""
     layered: alt.LayerChart = alt.layer(drawn, names).resolve_scale(color="independent")
-    return themed(layered)
-
-
-def _last_points(chart: alt.Chart, x: dict[str, Any], y: str, series: str) -> alt.Chart:
-    """``chart`` cut down to each series' last point: the rows at the x drawn farthest right
-    that have a y. An ordinal x runs in its sort list's order."""
-    value = f"datum[{json.dumps(x['field'])}]"
-    sort = x.get("sort")
-    if isinstance(sort, list):
-        value = f"indexof({json.dumps(sort)}, {value})"
-    farthest = alt.JoinAggregateFieldDef(op="max", field=_END, **{"as": _LAST})
-    ends = (
-        chart.transform_filter(f"isValid(datum[{json.dumps(y)}])")
-        .transform_calculate(**{_END: value})
-        .transform_joinaggregate([farthest], groupby=[series])
-    )
-    if x["type"] == "temporal":
-        return ends.transform_filter(f"time(datum.{_END}) === time(datum.{_LAST})")
-    return ends.transform_filter(f"datum.{_END} === datum.{_LAST}")
+    return layered
 
 
 def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:

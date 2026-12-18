@@ -53,9 +53,9 @@ Change over time, each line named where it ends instead of in a legend, so the r
 gestalt.lines(df, x="month", y="sales", series="region", title="Sales by region")
 ```
 
-- **Colors:** each series takes the next categorical color in the order the lines end, top to bottom. More series than the palette has colors (five on light, six on dark) raise `ValueError`: the reader could not tell them apart.
+- **Colors:** each series takes the next categorical color in the order the lines end, top to bottom (gestalt's own choice, so a fallback legend runs in palette order). More series than the palette has colors (five on light, six on dark) raise `ValueError`: the reader could not tell them apart.
 - **Names:** each sits 4px right of its line's last point, in its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). Names of lines that end close together move apart: vertically only, in the order of their lines, by the least total distance.
-- **Fallback:** when the names still cannot be told apart (lines that end almost together), the chart gets a legend in the order the lines end (Huestegge & Philipp, 2011) and a `FallbackWarning`.
+- **Fallback:** when the names still cannot be told apart (lines that end almost together), the chart gets a legend in the order the lines end (Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph comprehension", 2011) and a `FallbackWarning`.
 - **Axes:** a category column on x runs in the order the data gives (or a categorical's own order). The y axis spans the data rather than zero, since a line's message is its slope (Few).
 
 ## Bullet graphs
