@@ -61,12 +61,17 @@ def test_a_highlight_without_a_series_names_rows() -> None:
         (
             pd.DataFrame({"month": pd.date_range("2027-01-01", periods=2), "v": [1.0, 2.0]}),
             {"x": "v", "y": "month"},
-            "dots\(\) compares named things: 'month' holds dates; use lines\(\)",
+            r"dots\(\) compares named things: 'month' holds dates; use lines\(\)",
         ),
         (CITIES, {"x": "city", "y": "rating"}, "names down the y axis: 'city' holds names; swap"),
         (pd.concat([CITIES, CITIES]), {"x": "rating", "y": "city"}, "aggregate first"),
+        (
+            pd.DataFrame({"year": [2026, 2027], "rating": [1.0, 2.0]}),
+            {"x": "rating", "y": "year"},
+            "both hold numbers; convert 'year' to text",
+        ),
     ],
-    ids=["dates", "names on x", "repeated names"],
+    ids=["dates", "names on x", "repeated names", "numbers on both"],
 )
 def test_dots_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, Any], message: str
@@ -143,3 +148,14 @@ def test_small_multiples_of_dots_stack_one_titled_panel_per_series(dark: bool) -
         ("Lima", "Pune", "Oslo")
     }
     assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_an_ordered_category_on_y_keeps_its_own_order() -> None:
+    gestalt.use_theme()
+    scale = ["disagree", "neutral", "agree"]
+    answers = pd.Categorical(["agree", "neutral", "disagree"], scale, ordered=True)
+    survey = pd.DataFrame({"answer": answers, "share": [0.5, 0.2, 0.3]})
+
+    chart = gestalt.dots(survey, x="share", y="answer")
+
+    assert dot_layer(chart)["encoding"]["y"]["sort"] == ["disagree", "neutral", "agree"]

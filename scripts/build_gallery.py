@@ -401,6 +401,14 @@ def region_bars() -> Any:
     return gestalt.bars(last, x="Sales index", y="region", highlight="East")
 
 
+def region_bars_by_month() -> Any:
+    """Each region's sales in the last three months: small multiples of horizontal bars."""
+    sales = region_sales()
+    last = sales[sales["month"] >= sorted(sales["month"].unique())[-3]]
+    named = last.assign(month=last["month"].dt.strftime("%B %Y"))
+    return gestalt.bars(named, x="Sales index", y="region", series="month", small_multiples=True)
+
+
 def store_bars() -> Any:
     """Two stores' monthly sales as small multiples of vertical bars."""
     sales = store_sales()
@@ -536,6 +544,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-two": focus_two,
     "labelled": labelled,
     "bars": region_bars,
+    "bars-multiples": region_bars_by_month,
     "bars-over-time": store_bars,
     "dots": city_dots,
     "bullet": bullets,
@@ -742,7 +751,10 @@ along x draw vertical bars in date order (ADR 0008). Every bar starts at zero (C
 McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
 <div class="two">{shown("bars-light")}{shown("bars-dark", dark=True)}</div>
 <p>With <code>series=</code> and <code>small_multiples=True</code>: one panel per series, stacked,
-on shared scales.</p>
+on shared scales, with the names in one order in every panel, by their median across the
+series. Horizontal bars, one panel per month:</p>
+<div class="two">{shown("bars-multiples-light")}{shown("bars-multiples-dark", dark=True)}</div>
+<p>And bars over time, one panel per store, the time axis labelled under the last:</p>
 <div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
 </section>
 

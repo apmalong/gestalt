@@ -19,8 +19,8 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
-from gestalt.small_multiples import stacked as small_multiples_stacked
-from gestalt.theme import INK, SPACING, active_background
+from gestalt.small_multiples import stacked
+from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
 
 BAR_WIDTH = SPACING[2]
 """Thickness of a bar, in px. Few, *Show Me the Numbers* (2nd ed., 2012): bars are wider than
@@ -35,9 +35,6 @@ PANEL_HEIGHT = 3 * SPACING[3]
 """The plot's height in px of each panel of vertical bars drawn as small multiples: short enough
 to stack several on a screen, tall enough to compare bars well past the 24px of
 ``check()``'s panel height rule: gestalt's own."""
-GRID_OPACITY = 0.3
-"""Opacity of the value axis' gridlines over Context gray: light enough to recede behind the bars,
-as Few asks of any gridline (*Show Me the Numbers*, 2nd ed., 2012); the value is gestalt's own."""
 
 
 Role = Literal["names", "time", "quantity"]
@@ -143,7 +140,7 @@ def bars(
         for i, group in enumerate(groups)
     ]
     return verified(
-        finished(small_multiples_stacked(panels), title),
+        finished(stacked(panels), title),
         "bars() draws only small multiples that pass check()",
     )
 

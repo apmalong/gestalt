@@ -6,7 +6,6 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
-from gestalt.bars import BAR_GAP, BAR_WIDTH, GRID_OPACITY
 from gestalt.fields import (
     Value,
     by_median,
@@ -27,14 +26,15 @@ from gestalt.form import (
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.palettes import highlight as highlight_color
 from gestalt.small_multiples import stacked
-from gestalt.theme import INK, SPACING, active_background
+from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
 
 DOT_SIZE = SPACING[1] ** 2
 """Area of a dot, in px²: 8px across, so a dot reads as a mark rather than a speck. Cleveland,
 *The Elements of Graphing Data* (1985), draws filled dots large enough to stand out from the
 guide lines behind them; the size is gestalt's own."""
-ROW_STEP = BAR_WIDTH + BAR_GAP
-"""Height of each name's row, in px: a bar's band, so dots and bars of the same names line up."""
+ROW_STEP = SPACING[2] + SPACING[1]
+"""Height of each name's row, in px: as tall as a bar's band (``bars``), so dots and bars of the
+same names line up."""
 
 _FOCUS = "gestalt_focus"
 """The data column that marks each dot in Focus."""
@@ -129,17 +129,21 @@ def dots(
             "dots() draws only dot plots that pass check()",
         )
     groups = categories(data[series])
-    multiples = stacked(
-        [
-            panel(data[data[series] == group], i == len(groups) - 1, one_color).properties(
-                title=alt.TitleParams(str(group), anchor="start", color=ink)
-            )
-            for i, group in enumerate(groups)
-        ]
-    )
+
+    def multiples() -> alt.VConcatChart:
+        """One titled panel per series, stacked."""
+        return stacked(
+            [
+                panel(data[data[series] == group], i == len(groups) - 1, one_color).properties(
+                    title=alt.TitleParams(str(group), anchor="start", color=ink)
+                )
+                for i, group in enumerate(groups)
+            ]
+        )
+
     if small_multiples:
         return verified(
-            finished(multiples, title), "dots() draws only small multiples that pass check()"
+            finished(multiples(), title), "dots() draws only small multiples that pass check()"
         )
     order = _legend_order(data, x, y, series, rows[0])
     colored_series = order if focus is None else [s for s in order if s in focus]
@@ -147,7 +151,7 @@ def dots(
     if refusal is not None and focus is not None:
         raise ValueError(refusal)
     if refusal is not None:
-        return fallen_back(finished(multiples, title), refusal, SMALL_MULTIPLES_INSTEAD)
+        return fallen_back(finished(multiples(), title), refusal, SMALL_MULTIPLES_INSTEAD)
     palette = dict(zip(colored_series, categorical(background == "dark").colors, strict=False))
     legend = alt.Legend(
         orient="top", direction="horizontal", title=None, values=colored_series, labelColor=ink
@@ -165,11 +169,17 @@ def dots(
 
 
 def _require_names_on_y(data: pd.DataFrame, x: str, y: str) -> None:
-    """Refuse dates, and names on x (ADR 0008)."""
+    """Refuse dates, numbers on y, and names on x (ADR 0008)."""
     if field_type(data[y]) == "temporal":
         raise ValueError(f"dots() compares named things: {y!r} holds dates; use lines().")
-    if field_type(data[x]) != "quantitative" and field_type(data[y]) == "quantitative":
-        raise ValueError(f"dots() draws names down the y axis: {x!r} holds names; swap x and y.")
+    if field_type(data[y]) != "quantitative":
+        return
+    if field_type(data[x]) == "quantitative":
+        raise ValueError(
+            f"dots() draws a quantity against names: {x!r} and {y!r} both hold numbers; "
+            f"convert {y!r} to text."
+        )
+    raise ValueError(f"dots() draws names down the y axis: {x!r} holds names; swap x and y.")
 
 
 def _rows(data: pd.DataFrame, x: str, y: str) -> list[Any]:

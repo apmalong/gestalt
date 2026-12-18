@@ -80,23 +80,17 @@ def rows(
         )
         row = alt.layer(line, dots).resolve_axis(y="independent")
         charts.append(row.properties(width="container", height=ROW_HEIGHT))
-    # The rows, names and axes included, fit the container's width: by default Vega would give
-    # each plot the whole width and hang the names outside it.
-    stacked: alt.VConcatChart = (
-        alt.vconcat(*charts, spacing=ROW_GAP)
-        .resolve_scale(x="shared", y="shared")
-        .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
-    )
-    return stacked
+    return stacked(charts, spacing=ROW_GAP)
 
 
-def stacked(panels: list[alt.LayerChart]) -> alt.VConcatChart:
-    """``panels``, each already titled with its series, one above another on shared scales.
-    Each fills the container's width, names and axes included: Vega-Lite would give side-by-side
-    panels the whole width each (ADR 0008). A Group step apart, so each title groups with its own
-    panel (proximity: ADR 0004)."""
+def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VConcatChart:
+    """``panels`` one above another on shared scales, ``spacing`` px apart: by default a Group
+    step, so a panel's title groups with its own panel (proximity: ADR 0004). Each fills the
+    container's width, names and axes included: Vega-Lite would otherwise give each plot the
+    whole width and hang the names outside it, and gives side-by-side panels the whole width
+    each (ADR 0008)."""
     chart: alt.VConcatChart = (
-        alt.vconcat(*panels, spacing=SPACING[2])
+        alt.vconcat(*panels, spacing=spacing)
         .resolve_scale(x="shared", y="shared")
         .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
     )
