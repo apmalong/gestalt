@@ -141,26 +141,38 @@ def panels(chart: Any) -> list[dict[str, Any]]:
     return found
 
 
-def test_small_multiples_of_bars_stack_one_titled_panel_per_series(dark: bool) -> None:
+def test_small_multiples_of_bars_name_each_panel_at_its_left(dark: bool) -> None:
     chart = gestalt.bars(YEARS, x="sales", y="region", series="year", small_multiples=True)
 
     stacked = panels(chart)
-    assert [p["title"]["text"] for p in stacked] == ["2025", "2026", "2027"]
+    names = [bar_layer(p)["encoding"]["y"] for p in stacked]
+    assert [n["axis"]["title"] for n in names] == ["2025", "2026", "2027"]
+    assert all("title" not in p for p in stacked)  # no title above a panel
+    assert {tuple(n["sort"]) for n in names} == {("East", "North", "West")}  # by median
     assert chart.to_dict()["resolve"]["scale"] == {"x": "shared", "y": "shared"}
-    names = {tuple(bar_layer(p)["encoding"]["y"]["sort"]) for p in stacked}
-    assert names == {("East", "North", "West")}  # one order, by median across the years
+    shown = [bar_layer(p)["encoding"]["x"]["axis"]["labels"] for p in stacked]
+    assert shown == [False, False, True]  # numbers under the last panel only
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
-def test_small_multiples_of_bars_over_time_stack_panels_sharing_the_time_axis(dark: bool) -> None:
+def test_small_multiples_of_bars_over_time_are_compact_rows_like_sparklines(dark: bool) -> None:
     twice = pd.concat([MONTHS.assign(shop="A"), MONTHS.assign(shop="B")])
 
     chart = gestalt.bars(twice, x="month", y="sales", series="shop", small_multiples=True)
 
     stacked = panels(chart)
-    shown = [bar_layer(p)["encoding"]["x"]["axis"].get("labels", True) for p in stacked]
-    assert shown == [False, True]  # the time axis is labelled under the last panel only
+    assert [p["height"] for p in stacked] == [24, 24]
+    assert [bar_layer(p)["encoding"]["y"]["axis"]["title"] for p in stacked] == ["A", "B"]
+    assert [bar_layer(p)["encoding"]["x"]["axis"] is None for p in stacked] == [True, False]
+    numbers = [p["layer"][1]["encoding"]["y"]["axis"]["labelOpacity"] for p in stacked]
+    assert numbers == [1, 0]  # the numbers show at the right of the first row only
     assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_small_multiples_of_bars_are_context_gray_without_a_highlight(dark: bool) -> None:
+    chart = gestalt.bars(YEARS, x="sales", y="region", series="year", small_multiples=True)
+
+    assert bar_fills(chart) == [CONTEXT_GRAY] * 9
 
 
 def test_a_highlight_in_small_multiples_names_a_series() -> None:

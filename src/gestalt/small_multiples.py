@@ -54,20 +54,12 @@ def rows(
         first, bottom = i == 0, i == len(names) - 1
         # The line's y axis, at the left, carries the name; the dots', at the right, the numbers.
         name_axis = y.axis(
-            title=str(name),
-            titleAngle=0,
-            titleAlign="right",
-            titleBaseline="middle",
-            titleY=ROW_HEIGHT / 2,
-            titleColor=INK[active_background()],
-            titleFontWeight="normal",
+            **named_at_left(name, INK[active_background()], ROW_HEIGHT / 2),
             labels=False,
             ticks=False,
             domain=False,
         )
-        number_axis = y.axis(
-            title=None, orient="right", tickCount=2, labelOpacity=1 if first else 0, domain=False
-        )
+        number_axis = y.axis(**ends_at_right(first))
         row_x = x.axis(title=None) if bottom else x.axis(None)
         line = (
             alt.Chart(data)
@@ -83,9 +75,38 @@ def rows(
     return stacked(charts, spacing=ROW_GAP)
 
 
+def named_at_left(name: Any, ink: str, middle: float) -> dict[str, Any]:
+    """Axis settings that write ``name`` as the title of a panel's left axis: level, in ink,
+    right-aligned against the panel and centred ``middle`` px from its top, as the sparkline
+    tables of Tufte's *Beautiful Evidence* (2006) name their rows."""
+    return {
+        "title": str(name),
+        "titleAngle": 0,
+        "titleAlign": "right",
+        "titleBaseline": "middle",
+        "titleY": middle,
+        "titleColor": ink,
+        "titleFontWeight": "normal",
+    }
+
+
+def ends_at_right(first: bool) -> dict[str, Any]:
+    """Axis settings for a row's numbers at its right: two, the axis' ends (gestalt's own
+    choice), shown on the ``first`` row only, since one axis serves rows on a shared scale
+    (Tufte, *Envisioning Information*, 1990). The others keep the room, so the plots line up."""
+    return {
+        "title": None,
+        "orient": "right",
+        "tickCount": 2,
+        "labelOpacity": 1 if first else 0,
+        "domain": False,
+    }
+
+
 def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VConcatChart:
     """``panels`` one above another on shared scales, ``spacing`` px apart: by default a Group
-    step, so a panel's title groups with its own panel (proximity: ADR 0004). Each fills the
+    step, wider than the spacing inside a panel, so each reads as its own Group (proximity: ADR
+    0004). Each fills the
     container's width, names and axes included: Vega-Lite would otherwise give each plot the
     whole width and hang the names outside it, and gives side-by-side panels the whole width
     each (ADR 0008)."""

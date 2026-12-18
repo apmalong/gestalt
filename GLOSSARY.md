@@ -76,7 +76,8 @@ _Avoid_: Lollipop chart, strip plot
 
 **Small multiples**:
 The same chart drawn once per series, in compact Panels on shared scales, so the series compare
-by position; lines drawn small this way are what Tufte calls sparklines.
+by position; lines drawn small this way are what Tufte calls sparklines, and bars over time
+sparkbars.
 _Avoid_: Sparkline, facets, trellis, mini charts
 
 ## Checks
