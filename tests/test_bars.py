@@ -164,12 +164,12 @@ def test_small_multiples_of_bars_over_time_are_compact_rows_like_sparklines(dark
     assert [p["height"] for p in stacked] == [24, 24]
     assert [bar_layer(p)["encoding"]["y"]["axis"]["title"] for p in stacked] == ["A", "B"]
     assert [bar_layer(p)["encoding"]["x"]["axis"] is None for p in stacked] == [True, False]
+    numbers = [p["layer"][1]["encoding"]["y"]["axis"]["labelOpacity"] for p in stacked]
+    assert numbers == [1, 0]  # the numbers show at the right of the first row only
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
-def test_small_multiples_of_bars_are_context_gray_without_a_highlight() -> None:
-    gestalt.use_theme()
-
+def test_small_multiples_of_bars_are_context_gray_without_a_highlight(dark: bool) -> None:
     chart = gestalt.bars(YEARS, x="sales", y="region", series="year", small_multiples=True)
 
     assert bar_fills(chart) == [CONTEXT_GRAY] * 9
