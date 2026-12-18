@@ -104,6 +104,14 @@ class Shape:
         return {k: v for k, v in first.items() if all(f.get(k) == v for f in self.fields)}
 
     @property
+    def end(self) -> tuple[float, float]:
+        """Where a line ends on the right: its rightmost point, the highest if several share it.
+        On a reversed x scale that is where the data starts, as it is for ``label()``."""
+        points = [p for s in self.segments for p in ((s[0], s[1]), (s[2], s[3]))]
+        x, y = max(points, key=lambda p: (p[0], -p[1]))
+        return x, y
+
+    @property
     def name(self) -> str:
         values = ", ".join(self.identity.values())
         return f"{self.kind} '{values}'" if values else self.kind
@@ -127,6 +135,15 @@ class Shape:
         intersects it."""
         inside = sum(_clipped_length(box, s) for s in self.segments)
         return max([inside, *(box.overlap(b) for b in self.boxes)])
+
+
+@dataclass(frozen=True)
+class LegendEntry:
+    """One entry of a legend: its label and where the label is drawn."""
+
+    text: str
+    x: float
+    y: float
 
 
 @dataclass(frozen=True)
@@ -300,6 +317,46 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
 DEFAULT_WIDTH = 600
 """The width, in px, a container-width chart is drawn at when no other is given: gestalt's own
 choice, a common width for a chart in a page of text."""
+
+
+def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
+    """Each legend's entries, in the legend's own order. Vega fills a legend down each column in
+    turn, so its order is column by column: top to bottom in one column, left to right in one
+    row."""
+    found = []
+    for mark, x, y in _marks(root):
+        if mark.get("role") != "legend" or mark.get("marktype") != "group":
+            continue
+        for legend in mark.get("items", []):
+            lx, ly = x + legend.get("x", 0), y + legend.get("y", 0)
+            entries = [
+                LegendEntry(str(item["text"]), mx + item.get("x", 0), my + item.get("y", 0))
+                for child in legend.get("items", [])
+                for inner, mx, my in _marks(child, lx, ly)
+                if inner.get("role") == "legend-label"
+                for item in inner.get("items", [])
+                if item.get("text") is not None
+            ]
+            found.append(sorted(entries, key=lambda e: (round(e.x), e.y)))
+    return found
+
+
+def end_heights(lines: Sequence[Shape], names: Sequence[str]) -> dict[str, float] | None:
+    """How high each named line ends, as its y (smaller is higher), when ``names`` name the
+    lines one to one: each is the value, on one field, of exactly one series. ``None`` when no
+    field does, as for a legend of groups that each hold several lines."""
+    for field in sorted({key for line in lines for key in line.identity}):
+        named: dict[str, list[Shape]] = {}
+        for line in lines:
+            if line.identity.get(field) in names:
+                named.setdefault(line.identity[field], []).append(line)
+        one_each = all(
+            len({tuple(sorted(line.identity.items())) for line in group}) == 1
+            for group in named.values()
+        )
+        if set(named) == set(names) and one_each:
+            return {name: min(line.end[1] for line in group) for name, group in named.items()}
+    return None
 
 
 def plot_area(root: dict[str, Any]) -> Box:

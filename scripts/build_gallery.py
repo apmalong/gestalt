@@ -127,14 +127,24 @@ def survey_answers() -> list[dict[str, Any]]:
 LEVELS = ["Very poor", "Poor", "Fair", "Good", "Very good"]
 
 
+def ends_top_to_bottom(rows: list[dict[str, Any]], field: str, value: str) -> list[str]:
+    """The series in the order their lines end, top to bottom: the legend order that matches
+    them (Huestegge & Philipp, 2011)."""
+    last = {row[field]: row[value] for row in rows}  # rows run in time order
+    return sorted(last, key=lambda name: -last[name])
+
+
 def line_chart() -> alt.Chart:
+    rows = regions_by_month()
     chart: alt.Chart = (
-        alt.Chart(pd.DataFrame(regions_by_month()))
+        alt.Chart(pd.DataFrame(rows))
         .mark_line(strokeWidth=2)
         .encode(
             x=alt.X("month:T", title=None),
             y=alt.Y("index:Q", title="Sales index", scale=alt.Scale(zero=False)),
-            color=alt.Color("region:N", title="Region"),
+            color=alt.Color(
+                "region:N", title="Region", sort=ends_top_to_bottom(rows, "region", "index")
+            ),
             tooltip=["region:N", alt.Tooltip("month:T", format="%b %Y"), "index:Q"],
         )
         .properties(width="container", height=240)
@@ -275,6 +285,11 @@ def names_by_hand() -> alt.LayerChart:
     return result
 
 
+def alphabetical_legend() -> alt.Chart:
+    """The gallery's line chart with Altair's default legend order: alphabetical."""
+    return line_chart().encode(color=alt.Color("region:N", title="Region"))
+
+
 def names_by_label() -> alt.LayerChart:
     """The same lines named by ``gestalt.label()``, which moves colliding names apart."""
     return gestalt.label(quarterly_lines())
@@ -310,23 +325,40 @@ def layout_verdict(make: Callable[[], Any], theme: str = gestalt.THEME_NAME) -> 
         return f'<p class="verdict ok">{at}: no problems</p>'
     widths: dict[tuple[str, tuple[str, ...], float, float], list[str]] = {}
     for p in problems:
-        widths.setdefault((p.rule, p.items, p.measured, p.threshold), []).append(str(p.width))
+        at_width = [] if p.width is None else [str(p.width)]
+        widths.setdefault((p.rule, p.items, p.measured, p.threshold), []).extend(at_width)
     found = "".join(
-        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured, threshold)}"
-        + (f" at {' and '.join(at_widths)}px" if sized else "")
+        f"<br>{rule}: {VERDICTS[rule](tuple(map(html.escape, items)), measured, threshold)}"
+        + (f" at {' and '.join(at_widths)}px" if at_widths else "")
         for (rule, items, measured, threshold), at_widths in widths.items()
     )
     return f'<p class="verdict bad">{at}:{found}</p>'
 
 
-# How each layout rule reads in the gallery: {0} the label, {1} what else is involved, {2} the
-# measured value, {3} the threshold.
-VERDICTS = {
-    "overlap": "{0} and {1} overlap by {2:g}px",
-    "label proximity": "{0} is only {2:g}× as far from {1} as from its own mark (needs {3:g}×)",
-    "panel alignment": "the edges of {0} and {1} differ by {2:g}px (at most {3:g}px)",
-    "gutter": "the gutter between {0} and {1} is {2:g}× the widest spacing inside a panel "
-    "(needs {3:g}×)",
+Verdict = Callable[[tuple[str, ...], float, float], str]
+
+# How each layout rule reads in the gallery, from the problem's items, measured value and
+# threshold.
+VERDICTS: dict[str, Verdict] = {
+    "overlap": lambda items, measured, _: f"{items[0]} and {items[1]} overlap by {measured:g}px",
+    "label proximity": lambda items, measured, needed: (
+        f"{items[0]} is only {measured:g}× as far from {items[1]} as from its own mark "
+        f"(needs {needed:g}×)"
+    ),
+    "panel alignment": lambda items, measured, needed: (
+        f"the edges of {items[0]} and {items[1]} differ by {measured:g}px (at most {needed:g}px)"
+    ),
+    "gutter": lambda items, measured, needed: (
+        f"the gutter between {items[0]} and {items[1]} is {measured:g}× the widest spacing "
+        f"inside a panel (needs {needed:g}×)"
+    ),
+    "label contrast": lambda items, measured, needed: (
+        f"{items[0]} stands only {measured:g}:1 against the background (needs {needed:g}:1)"
+    ),
+    "legend order": lambda items, measured, _: (
+        f"{measured:g} entries are out of the order the lines end: sort the legend "
+        f"{', '.join(items)}"
+    ),
 }
 
 
@@ -343,7 +375,7 @@ def labelled_focus() -> alt.LayerChart:
 
 
 def focus_two() -> alt.LayerChart:
-    return gestalt.focus(line_chart(), "region", ["East", "West"])
+    return gestalt.focus(line_chart(), "region", ["West", "East"])  # in the order they end
 
 
 def focus_hover() -> alt.LayerChart:
@@ -462,6 +494,8 @@ def build() -> str:
 
     specs["labels-collide-light"] = spec(names_by_hand, gestalt.THEME_NAME)
     specs["labels-apart-light"] = spec(names_by_label, gestalt.THEME_NAME)
+    specs["legend-alphabetical-light"] = spec(alphabetical_legend, gestalt.THEME_NAME)
+    specs["legend-ordered-light"] = spec(line_chart, gestalt.THEME_NAME)
     specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
     specs["panels-apart-light"] = spec(lambda: small_multiples(spacing=None), gestalt.THEME_NAME)
 
@@ -664,6 +698,16 @@ line as its own, so a reader can't tell which is which. <code>gestalt.label()</c
 two names apart, each the least it can and in the order of their lines, and passes.</p>
 <div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
 <div>{chart_div("labels-apart-light")}{layout_verdict(names_by_label)}</div></div>
+</section>
+
+<section>
+<h2>Layout check: a legend in the order of the lines</h2>
+<p>Where a chart keeps its legend, readers match entries to lines faster when the legend lists
+them in the order the lines end, top to bottom (Huestegge &amp; Philipp, 2011). Altair lists them
+alphabetically; <code>check()</code> reports that, with the order to pass as the color's
+<code>sort</code>.</p>
+<div class="two"><div>{chart_div("legend-alphabetical-light")}{layout_verdict(alphabetical_legend)}</div>
+<div>{chart_div("legend-ordered-light")}{layout_verdict(line_chart)}</div></div>
 </section>
 
 <section>
