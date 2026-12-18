@@ -68,7 +68,7 @@ def named_lines(
     ]
     base = alt.Chart(pd.DataFrame(rows)).encode(x=alt.X("x:Q", scale=alt.Scale(domain=[0, 10])))
     y = alt.Y("y:Q", scale=alt.Scale(domain=[0, 100]))
-    lines = base.mark_line().encode(y=y, color="name:N")
+    lines = base.mark_line().encode(y=y, color=alt.Color("name:N", legend=None))
     names = (
         base.transform_filter(
             f"datum.x == 10 && (datum.name == 'East' || {str(name_north).lower()})"
@@ -130,7 +130,7 @@ def test_a_label_on_the_lines_own_y_field_is_paired_by_its_series() -> None:
         alt.Chart(data)
         .transform_filter("!datum.label")
         .mark_line()
-        .encode(x=x, y=y, color="name:N")
+        .encode(x=x, y=y, color=alt.Color("name:N", legend=None))
     )
     name = (
         alt.Chart(data)

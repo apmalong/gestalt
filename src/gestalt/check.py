@@ -22,6 +22,7 @@ Rule = Literal[
     "panel alignment",
     "gutter",
     "label contrast",
+    "legend order",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -68,12 +69,22 @@ def check(
         return _RULES[subject.kind](subject)
     spec = subject.to_dict()
     if spec.get("width") != "container":
-        return _layout(spec, None)
-    sizes = [widths] if isinstance(widths, int) else list(widths)
-    return [problem for width in sizes for problem in _layout({**spec, "width": width}, width)]
+        sizes: list[int | None] = [None]
+    else:
+        sizes = [widths] if isinstance(widths, int) else list(widths)
+    problems: list[Problem] = []
+    legend: list[Problem] = []
+    for width in sizes:
+        drawn = spec if width is None else {**spec, "width": width}
+        root = layout.scene(drawn)
+        problems += _layout(drawn, root, width)
+        if width == sizes[0]:
+            # Line ends sit at the same heights at every width: legend order is measured once.
+            legend = _legend_order(root)
+    return problems + legend
 
 
-def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
+def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> list[Problem]:
     """The layout rules one drawing of the chart breaks.
 
     Overlap: no text label may cover another label, or a data mark other than the one it names, a
@@ -100,7 +111,6 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     Label contrast: a text label must stand at least 4.5:1 against the background, the WCAG 2.1
     minimum for text (success criterion 1.4.3; ADR 0005).
     """
-    root = layout.scene(spec)
     found, marks = layout.labels(root), layout.shapes(root)
     pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
     pairs += [(label, mark.name, px) for label, mark, px in layout.coverings(found, marks)]
@@ -119,6 +129,28 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
                 _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
             )
     return problems + _panel_problems(root, width)
+
+
+def _legend_order(root: dict[str, Any]) -> list[Problem]:
+    """Legend order: a legend that names the chart's lines lists them in the order their lines
+    end, top to bottom; read in reading order, so a horizontal legend runs left to right.
+    Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph
+    comprehension" (2011), measured that a legend in the order of the data cuts the time to
+    understand a graph and the glances between data and legend. Lines ending at the same height
+    may be listed in either order.
+    """
+    lines = [shape for shape in layout.shapes(root) if shape.kind == "line" and shape.segments]
+    problems = []
+    for entries in layout.legends(root):
+        names = [entry.text for entry in entries]
+        heights = layout.end_heights(lines, names)
+        if heights is None:
+            continue  # the legend names something other than the lines
+        in_order = sorted(names, key=lambda n: (heights[n], names.index(n)))
+        out_of_place = sum(a != b for a, b in zip(names, in_order, strict=True))
+        if out_of_place:
+            problems.append(Problem("legend order", (), out_of_place, 0, items=tuple(in_order)))
+    return problems
 
 
 def _painted(label: layout.Label, background: Color) -> Color:

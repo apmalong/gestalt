@@ -130,6 +130,15 @@ class Shape:
 
 
 @dataclass(frozen=True)
+class LegendEntry:
+    """One entry of a legend: its label and where the label is drawn."""
+
+    text: str
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
 class Panel:
     """One plot area of a faceted or concatenated chart, numbered in reading order."""
 
@@ -300,6 +309,43 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
 DEFAULT_WIDTH = 600
 """The width, in px, a container-width chart is drawn at when no other is given: gestalt's own
 choice, a common width for a chart in a page of text."""
+
+
+def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
+    """Each legend's entries, in reading order: top to bottom, then left to right."""
+    found = []
+    for mark, x, y in _marks(root):
+        if mark.get("role") != "legend" or mark.get("marktype") != "group":
+            continue
+        for legend in mark.get("items", []):
+            lx, ly = x + legend.get("x", 0), y + legend.get("y", 0)
+            entries = [
+                LegendEntry(str(item["text"]), mx + item.get("x", 0), my + item.get("y", 0))
+                for child in legend.get("items", [])
+                for inner, mx, my in _marks(child, lx, ly)
+                if inner.get("role") == "legend-label"
+                for item in inner.get("items", [])
+                if item.get("text") is not None
+            ]
+            found.append(sorted(entries, key=lambda e: (round(e.y), e.x)))
+    return found
+
+
+def end_heights(lines: Sequence[Shape], names: Sequence[str]) -> dict[str, float] | None:
+    """How high each named line ends (its rightmost point's y, so smaller is higher), when
+    ``names`` are the values of one field of the lines' series; ``None`` when they are not."""
+    for field in {key for line in lines for key in line.identity}:
+        ends: dict[str, tuple[float, float]] = {}
+        for line in lines:
+            name = line.identity.get(field)
+            if name is not None and name in names:
+                points = [p for s in line.segments for p in ((s[0], s[1]), (s[2], s[3]))]
+                x, y = max(points, key=lambda p: (p[0], -p[1]))
+                if name not in ends or (x, -y) > (ends[name][0], -ends[name][1]):
+                    ends[name] = (x, y)
+        if names and set(ends) == set(names):
+            return {name: y for name, (_, y) in ends.items()}
+    return None
 
 
 def plot_area(root: dict[str, Any]) -> Box:
