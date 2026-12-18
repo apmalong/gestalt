@@ -167,3 +167,41 @@ def test_a_chart_without_screen_reader_descriptions_is_still_checked() -> None:
     chart = named_lines(east_label_at=48).configure(aria=False)
 
     assert [p.rule for p in check(chart)] == ["label proximity"]
+
+
+def points(height: int = 60) -> alt.Chart:
+    data = pd.DataFrame({"x": [1, 2, 3, 4], "y": [1, 4, 2, 3], "p": ["a", "a", "b", "b"]})
+    chart = alt.Chart(data).mark_point().encode(x="x:Q", y="y:Q")
+    sized: alt.Chart = chart.properties(width=100, height=height)
+    return sized
+
+
+def test_facet_panels_with_room_between_them_pass() -> None:
+    assert check(points().facet(column="p:N")) == []
+
+
+def test_facet_panels_with_no_gutter_are_a_gutter_problem() -> None:
+    problems = check(points().facet(column="p:N", spacing=0))
+
+    assert [(p.rule, p.items, p.threshold) for p in problems] == [
+        ("gutter", ("panel 1", "panel 2"), 1.5)
+    ]
+    assert problems[0].measured < 1.5
+
+
+def test_side_by_side_panels_of_different_heights_are_misaligned() -> None:
+    # Vega-Lite lines up the tops; the bottoms, and the x axes on them, end 20px apart.
+    problems = check(alt.hconcat(points(height=60), points(height=80)))
+
+    assert [(p.rule, p.items, p.measured, p.threshold) for p in problems] == [
+        ("panel alignment", ("panel 1", "panel 2"), 20, 1)
+    ]
+
+
+def test_a_wrapped_facet_with_an_empty_slot_passes() -> None:
+    # Five panels in three columns: the third column's x axis hangs under an empty slot,
+    # off the corner of panel 5, and is no gap inside it.
+    data = pd.DataFrame({"x": range(10), "y": range(10), "p": [f"p{i % 5}" for i in range(10)]})
+    panel = alt.Chart(data).mark_point().encode(x="x:Q", y="y:Q").properties(width=100, height=70)
+
+    assert check(panel.facet(facet="p:N", columns=3)) == []

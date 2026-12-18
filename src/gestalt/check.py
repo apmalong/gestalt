@@ -19,11 +19,14 @@ Rule = Literal[
     "arm balance",
     "overlap",
     "label proximity",
+    "panel alignment",
+    "gutter",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
-MIN_PROXIMITY = 1.5  # times nearer its own mark than any other: Gestalt proximity (ADR 0004)
+MIN_PROXIMITY = 1.5  # Gestalt proximity, for labels and for gutters (ADR 0004)
+MAX_MISALIGNMENT = 1.0  # px between edges that Panels should share: gestalt's own (ADR 0004)
 MAX_ARM_IMBALANCE = 5.0  # CIELAB L* between mirrored stops of a diverging ramp (ADR 0001)
 
 # Machado, Oliveira & Fernandes (2009) for red-green deficiencies; Brettel, Viénot & Mollon (1997)
@@ -79,6 +82,16 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     Wagemans, "On the lawfulness of grouping by proximity" (1998), via Wagemans et al., "A
     century of Gestalt psychology in visual perception" (2012). The ratio was measured on dot
     lattices; applying it to labels is gestalt's extrapolation (ADR 0004).
+
+    Panel alignment: Panels side by side share their top and bottom edges, and Panels one above
+    the other their left and right edges, within 1px, so their axes line up: Wilke,
+    *Fundamentals of Data Visualization* (2019), section 21.2. The 1px is gestalt's own choice.
+
+    Gutter: the empty band between two neighbouring Panels must be at least 1.5 times the widest
+    gap inside a Panel (between its plot area and its axis labels), so each Panel reads as one
+    group and the set as separate Panels: the same proximity ratio (ADR 0004). Alignment alone
+    does not group (Bae & Watson, "Reinforcing visual grouping cues to communicate complex
+    informational structure", 2014).
     """
     root = layout.scene(_without_aria(spec))
     found, marks = layout.labels(root), layout.shapes(root)
@@ -89,6 +102,23 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
         _placed("label proximity", label, mark.name, round(ratio, 2), MIN_PROXIMITY, width)
         for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
+    return problems + _panel_problems(root, width)
+
+
+def _panel_problems(root: dict[str, Any], width: int | None) -> list[Problem]:
+    cells, parts = layout.panels(root), layout.furniture(root)
+    inside = layout.inner_gap(cells, parts)
+    problems = []
+    for first, second, across in layout.neighbours(cells):
+        items = (first.name, second.name)
+        if (off := layout.misalignment(first, second, across)) > MAX_MISALIGNMENT:
+            problems.append(
+                Problem("panel alignment", (), _px(off), MAX_MISALIGNMENT, items=items, width=width)
+            )
+        between = layout.gutter(first, second, across, parts)
+        if inside > 0 and between < MIN_PROXIMITY * inside:
+            ratio = round(between / inside, 2)
+            problems.append(Problem("gutter", (), ratio, MIN_PROXIMITY, items=items, width=width))
     return problems
 
 

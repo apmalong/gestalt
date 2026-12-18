@@ -265,19 +265,38 @@ def end_labels(nudged: bool) -> alt.LayerChart:
     return result
 
 
+def small_multiples(spacing: int | None) -> alt.FacetChart:
+    """One small line chart per region on shared scales (Tufte, *Envisioning Information*), with
+    Vega-Lite's spacing between Panels or the ``spacing`` given."""
+    panel = (
+        alt.Chart(pd.DataFrame(regions_by_month()))
+        .mark_line(strokeWidth=1.5)
+        .encode(
+            x=alt.X("month:T", title=None, axis=alt.Axis(format="%Y", tickCount="year")),
+            y=alt.Y("index:Q", title=None),
+        )
+    )
+    settings = {} if spacing is None else {"spacing": spacing}
+    result: alt.FacetChart = panel.properties(width=100, height=70).facet(
+        facet=alt.Facet("region:N", title=None), columns=3, **settings
+    )
+    return result
+
+
 def layout_verdict(make: Callable[[], Any]) -> str:
     """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
     with themed(gestalt.THEME_NAME):
         problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
-    at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
+    sized = make().to_dict().get("width") == "container"
+    at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px" if sized else "check()"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
     widths: dict[tuple[str, tuple[str, ...], float, float], list[str]] = {}
     for p in problems:
         widths.setdefault((p.rule, p.items, p.measured, p.threshold), []).append(str(p.width))
     found = "".join(
-        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured, threshold)} "
-        f"at {' and '.join(at_widths)}px"
+        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured, threshold)}"
+        + (f" at {' and '.join(at_widths)}px" if sized else "")
         for (rule, items, measured, threshold), at_widths in widths.items()
     )
     return f'<p class="verdict bad">{at}:{found}</p>'
@@ -288,6 +307,9 @@ def layout_verdict(make: Callable[[], Any]) -> str:
 VERDICTS = {
     "overlap": "{0} and {1} overlap by {2:g}px",
     "label proximity": "{0} is only {2:g}× as far from {1} as from its own mark (needs {3:g}×)",
+    "panel alignment": "the edges of {0} and {1} differ by {2:g}px (at most {3:g}px)",
+    "gutter": "the gutter between {0} and {1} is {2:g}× the widest gap inside a panel "
+    "(needs {3:g}×)",
 }
 
 
@@ -403,6 +425,8 @@ def build() -> str:
         specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
     specs["labels-collide-light"] = spec(lambda: end_labels(nudged=False), gestalt.THEME_NAME)
     specs["labels-apart-light"] = spec(lambda: end_labels(nudged=True), gestalt.THEME_NAME)
+    specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
+    specs["panels-apart-light"] = spec(lambda: small_multiples(spacing=None), gestalt.THEME_NAME)
 
     # What color-blind readers see.
     cvd_rows = []
@@ -591,6 +615,17 @@ their names cover each other, and each sits as near the other line as its own, s
 tell which is which. Moving the two names apart, each to its own side, passes both rules.</p>
 <div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(lambda: end_labels(nudged=False))}</div>
 <div>{chart_div("labels-apart-light")}{layout_verdict(lambda: end_labels(nudged=True))}</div></div>
+</section>
+
+<section>
+<h2>Layout check: panels that run together</h2>
+<p>Small multiples read as a set of separate charts only when the gutter between panels is
+clearly wider than the gaps inside one: <code>check()</code> wants at least 1.5 times the widest
+gap between a plot area and its axis labels, and panels that line up within 1px. With
+<code>spacing=0</code> each panel's axis labels butt against its neighbour; Vega-Lite's default
+spacing passes.</p>
+<div class="two"><div>{chart_div("panels-touching-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=0))}</div>
+<div>{chart_div("panels-apart-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=None))}</div></div>
 </section>
 
 <footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>
