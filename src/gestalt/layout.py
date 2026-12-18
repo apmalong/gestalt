@@ -420,6 +420,19 @@ def fills_container(spec: Any) -> bool:
     return False
 
 
+def facets(spec: Any) -> list[dict[str, Any]]:
+    """Every faceted chart in a spec: one with a ``facet``, or a ``row``, ``column`` or ``facet``
+    encoding, wherever it is composed."""
+    if isinstance(spec, list):
+        return [f for item in spec for f in facets(item)]
+    if not isinstance(spec, dict):
+        return []
+    encoding = spec.get("encoding", {})
+    faceted = "facet" in spec or any(c in encoding for c in ("row", "column", "facet"))
+    parts = [spec[k] for k in ("spec", "layer", "concat", "hconcat", "vconcat") if k in spec]
+    return ([spec] if faceted else []) + facets(parts)
+
+
 def at_width(spec: Any, width: int) -> Any:
     """``spec`` with every width taken from the container set to ``width`` px."""
     if isinstance(spec, dict):

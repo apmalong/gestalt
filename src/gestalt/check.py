@@ -23,6 +23,8 @@ Rule = Literal[
     "gutter",
     "label contrast",
     "legend order",
+    "shared scales",
+    "panel height",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -30,6 +32,7 @@ MIN_TEXT_CONTRAST = 4.5  # WCAG 2.1, success criterion 1.4.3 (contrast of text),
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
 MIN_PROXIMITY = 1.5  # Gestalt proximity, for labels and for gutters (ADR 0004)
 MAX_MISALIGNMENT = 1.0  # px between edges that Panels should share: gestalt's own (ADR 0004)
+MIN_PANEL_HEIGHT = 24  # px; Heer, Kong & Agrawala, "Sizing the horizon" (2009)
 MAX_ARM_IMBALANCE = 5.0  # CIELAB L* between mirrored stops of a diverging ramp (ADR 0001)
 
 # Machado, Oliveira & Fernandes (2009) for red-green deficiencies; Brettel, Viénot & Mollon (1997)
@@ -43,7 +46,8 @@ class Problem:
 
     A palette problem names its ``colors``; ``vision`` names the simulated color-vision deficiency
     for a color-blind separation problem. A layout problem names its ``items`` (such as
-    ``"label 'East'"``; for legend order, the legend's labels in the order they should come) and
+    ``"label 'East'"``; for legend order, the legend's labels in the order they should come; for
+    shared scales, the channel, measured as 1 against a threshold of 0) and
     the container ``width`` it was measured at, or ``None`` for a chart of fixed size or a rule
     that does not depend on the width; its ``colors`` are empty.
     """
@@ -66,7 +70,8 @@ def check(
     ``"container"``, at its top or in its views, is drawn at each of ``widths`` px
     (``layout.DEFAULT_WIDTH`` by default); any other chart at its own size. Legend order does not
     depend on the width, so it is measured on the first drawing only and reported with ``width``
-    ``None``.
+    ``None``; so is panel height, since a Panel's height does not change with the width, and shared
+    scales, which is read from the spec.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)
@@ -79,7 +84,8 @@ def check(
     scenes = [(w, drawn, layout.scene(drawn)) for w, drawn in drawings]
     problems = [p for w, drawn, root in scenes for p in _layout(drawn, root, w)]
     # Line ends sit at the same heights at every width: legend order is measured once.
-    return problems + _legend_order(scenes[0][2])
+    first = scenes[0][2]
+    return problems + _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
 
 
 def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> list[Problem]:
@@ -149,6 +155,32 @@ def _legend_order(root: dict[str, Any]) -> list[Problem]:
         if out_of_place:
             problems.append(Problem("legend order", (), out_of_place, 0, items=tuple(in_order)))
     return problems
+
+
+def _shared_scales(spec: Any) -> list[Problem]:
+    """Shared scales: the Panels of a facet share their x and y scales, so they compare by
+    position. Tufte, *Envisioning Information* (1990), ch. 4: "Constancy of design puts the
+    emphasis on changes in data, not changes in data frames." A facet that resolves a scale as
+    independent breaks it; a concatenation of different charts is not held to it.
+    """
+    found: list[str] = []
+    for facet in layout.facets(spec):
+        scales = facet.get("resolve", {}).get("scale", {})
+        found += [c for c in ("x", "y") if scales.get(c) == "independent" and c not in found]
+    return [_problem("shared scales", (channel,), 1, 0, None) for channel in found]
+
+
+def _panel_heights(root: dict[str, Any]) -> list[Problem]:
+    """Panel height: every Panel's plot is at least 24px tall, the smallest at which a reader
+    still estimates a line's values well: Heer, Kong & Agrawala, "Sizing the horizon" (2009).
+    They measured line charts; holding every Panel to it is gestalt's extrapolation.
+    """
+    heights = [(cell.name, _px(cell.box.height)) for cell in layout.panels(root)]
+    return [
+        _problem("panel height", (name,), height, MIN_PANEL_HEIGHT, None)
+        for name, height in heights
+        if height < MIN_PANEL_HEIGHT
+    ]
 
 
 def _painted(label: layout.Label, background: Color) -> Color:

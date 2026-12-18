@@ -1,7 +1,7 @@
 import altair as alt
 import pandas as pd
 
-from gestalt import check
+from gestalt import check, lines
 
 
 def labels(rows: list[dict[str, object]], width: int | str = 200) -> alt.Chart:
@@ -230,3 +230,26 @@ def test_row_names_farther_from_their_panel_than_the_gutter_are_a_gutter_problem
     problems = check(panel.properties(width=100, height=60).facet(row=row, spacing=20))
 
     assert [(p.rule, p.items) for p in problems] == [("gutter", ("panel 1", "panel 2"))]
+
+
+def test_facet_panels_on_independent_scales_are_a_shared_scales_problem() -> None:
+    chart = points().facet(column="p:N").resolve_scale(y="independent")
+
+    assert [(p.rule, p.items, p.width) for p in check(chart)] == [("shared scales", ("y",), None)]
+
+
+def test_facet_panels_shorter_than_a_line_of_text_are_a_panel_height_problem() -> None:
+    problems = check(points(height=20).facet(column="p:N"))
+
+    assert [(p.rule, p.items, p.measured, p.threshold) for p in problems] == [
+        ("panel height", ("panel 1",), 20, 24),
+        ("panel height", ("panel 2",), 20, 24),
+    ]
+
+
+def test_small_multiples_of_lines_pass_the_panel_rules() -> None:
+    data = pd.DataFrame({"t": [1, 2, 3] * 3, "v": [1, 3, 2, 4, 5, 6, 2, 2, 3], "s": [*"aaabbbccc"]})
+    chart = lines(data, "t", "v", series="s", small_multiples=True)
+
+    rules = {p.rule for p in check(chart, widths=(390, 1280))}
+    assert not rules & {"shared scales", "panel height"}

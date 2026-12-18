@@ -20,7 +20,9 @@ against each other, a sign they belong on separate charts.
   row are out of scope.
 - `small_multiples=True` splits by `series`. Splitting by a second field (several lines per
   panel) is out of scope.
-- `check()` holds every faceted chart to shared x and y scales and a 24px minimum panel height,
-  with no exception for sparklines.
+- `check()` holds every faceted chart to shared x and y scales, and every Panel, a facet's or a
+  concatenation's, to a 24px minimum height, with no exception for sparklines. A concatenation
+  is not held to shared scales, since its views may be different charts (a bullet graph's rows
+  each keep their own scale); `lines()` shares its rows' scales itself.
 - `lines()` with more series than the palette has colors falls back to small multiples, with a
   `FallbackWarning` that says "pass small_multiples=True to ask for this" (ADR 0006).
