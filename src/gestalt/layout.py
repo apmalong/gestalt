@@ -9,8 +9,8 @@ readers ("region: East; sales: 55"), and those field values pair the two: a labe
 when it carries the line's series (the fields that stay the same along the whole line), and a
 bar, point or rule when it agrees with that item on every field the two share.
 
-A Panel is one plot area of a faceted or concatenated chart. Its axis labels, ticks and titles
-are its furniture: they are not data, but they take up room between Panels.
+A Panel is one plot area of a faceted or concatenated chart. Axis labels, ticks, titles and
+headers are Furniture: not data, but they take up room between Panels.
 """
 
 import json
@@ -134,7 +134,9 @@ def panels(root: dict[str, Any]) -> list[Panel]:
         for group in mark.get("items", [])
         for gx, gy in [(x + group.get("x", 0), y + group.get("y", 0))]
     ]
-    inner = [b for b in boxes if not any(o != b and _contains(b, o) for o in boxes)]
+    # A concatenation that holds facets or further concatenations is a group with no plot area.
+    plots = [b for b in boxes if b.x2 > b.x1 and b.y2 > b.y1]
+    inner = [b for b in plots if not any(o != b and _contains(b, o) for o in plots)]
     ordered = sorted(inner, key=lambda b: (b.y1, b.x1))
     return [Panel(f"panel {i}", box) for i, box in enumerate(ordered, start=1)]
 
@@ -144,25 +146,35 @@ def panels(root: dict[str, Any]) -> list[Panel]:
 _PANEL = re.compile(r"(^|_)cell$|(^|_)concat_\d+_group$")
 
 
-def furniture(root: dict[str, Any]) -> list[tuple[str, Box]]:
-    """Every axis label, title, header, tick and axis line, with its role and its box."""
+@dataclass(frozen=True)
+class Furniture:
+    """An axis label, title, header, tick or axis line: its Vega role and its box."""
+
+    role: str
+    box: Box
+
+
+def furniture(root: dict[str, Any]) -> list[Furniture]:
+    """Every piece of Furniture the chart draws."""
     found = []
     for mark, x, y in _marks(root):
         role = mark.get("role", "")
         if mark.get("marktype") == "text" and role != "mark":
-            found += [(role, _place(item, x, y)) for item in mark.get("items", []) if _text(item)]
+            found += [Furniture(role, _place(i, x, y)) for i in mark.get("items", []) if _text(i)]
         elif mark.get("marktype") == "rule" and role in ("axis-tick", "axis-domain"):
             for item in mark.get("items", []):
                 x1, y1 = x + item.get("x", 0), y + item.get("y", 0)
                 x2, y2 = x + item.get("x2", item.get("x", 0)), y + item.get("y2", item.get("y", 0))
-                found.append((role, Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))))
+                found.append(
+                    Furniture(role, Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+                )
     return found
 
 
-def neighbours(found: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
+def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
     """Each pair of Panels side by side (``True``) or one above the other (``False``), with no
     Panel between them; the left or upper one first."""
-    for a, b in combinations(found, 2):
+    for a, b in combinations(cells, 2):
         for across in (True, False):
             first, second = sorted((a, b), key=lambda p: _start(p.box, across))
             if not _in_line(first.box, second.box, across):
@@ -170,7 +182,7 @@ def neighbours(found: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
             if _end(first.box, across) > _start(second.box, across):
                 continue
             between = [
-                c for c in found
+                c for c in cells
                 if c not in (first, second)
                 and _in_line(c.box, first.box, across)
                 and _start(c.box, across) >= _end(first.box, across)
@@ -189,12 +201,12 @@ def misalignment(first: Panel, second: Panel, across: bool) -> float:
     return max(abs(a.x1 - b.x1), abs(a.x2 - b.x2))
 
 
-def gutter(first: Panel, second: Panel, across: bool, found: Sequence[tuple[str, Box]]) -> float:
-    """The widest empty band between two neighbouring Panels, once their furniture is drawn."""
+def gutter(first: Panel, second: Panel, across: bool, pieces: Sequence[Furniture]) -> float:
+    """The widest empty band between two neighbouring Panels, once their Furniture is drawn."""
     lo, hi = _end(first.box, across), _start(second.box, across)
     taken = sorted(
         (max(lo, _start(box, across)), min(hi, _end(box, across)))
-        for _, box in found
+        for box in (piece.box for piece in pieces)
         if _start(box, across) < hi and _end(box, across) > lo
         and _in_line(box, first.box, across) and _in_line(box, second.box, across)
     )  # fmt: skip
@@ -204,14 +216,15 @@ def gutter(first: Panel, second: Panel, across: bool, found: Sequence[tuple[str,
     return max(widest, hi - edge)
 
 
-def inner_gap(found: Sequence[Panel], parts: Sequence[tuple[str, Box]]) -> float:
-    """The widest gap inside any Panel: between its plot area and its nearest axis labels on one
-    side. Each axis label belongs to the Panel it sits nearest."""
+def inner_spacing(cells: Sequence[Panel], pieces: Sequence[Furniture]) -> float:
+    """The widest spacing inside any Panel: between its plot area and its nearest axis labels on
+    one side. Each axis label belongs to the Panel it sits nearest."""
     nearest: dict[tuple[str, str], float] = {}
-    for role, box in parts:
-        if role != "axis-label" or not found:
+    for piece in pieces:
+        if piece.role != "axis-label" or not cells:
             continue
-        panel = min(found, key=lambda p: p.box.distance(box))
+        box = piece.box
+        panel = min(cells, key=lambda p: p.box.distance(box))
         for side, gap in _sides(panel.box, box):
             key = (panel.name, side)
             nearest[key] = min(gap, nearest.get(key, math.inf))

@@ -205,3 +205,17 @@ def test_a_wrapped_facet_with_an_empty_slot_passes() -> None:
     panel = alt.Chart(data).mark_point().encode(x="x:Q", y="y:Q").properties(width=100, height=70)
 
     assert check(panel.facet(facet="p:N", columns=3)) == []
+
+
+def test_facets_stacked_in_a_concatenation_pass() -> None:
+    # The concatenation's own groups only hold the facets; their cells are the Panels.
+    assert check(alt.vconcat(points().facet(column="p:N"), points().facet(column="p:N"))) == []
+
+
+def test_panels_nested_in_concatenations_are_all_checked() -> None:
+    # Two 60px panels stacked, beside one 80px panel: the first and the tall one end 20px apart.
+    chart = alt.hconcat(alt.vconcat(points(height=60), points(height=60)), points(height=80))
+
+    assert [(p.rule, p.items, p.measured) for p in check(chart)] == [
+        ("panel alignment", ("panel 1", "panel 2"), 20)
+    ]

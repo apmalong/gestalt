@@ -95,12 +95,18 @@ at least 1.5 times smaller, after the Gestalt law of proximity.
 _Avoid_: Closeness, nearness
 
 **Panel**:
-One cell of a faceted chart: the same chart drawn for one value of a field.
+One plot area of a chart drawn in several: a cell of a faceted chart (the same chart for one
+value of a field), or one view of a concatenated chart.
 _Avoid_: Subplot, tile
 
 **Gutter**:
 The empty space between two Panels.
 _Avoid_: Margin, padding, gap
+
+**Furniture**:
+What a chart draws that is not data but takes up room around it: axis labels, ticks, axis lines,
+titles and headers.
+_Avoid_: Chrome, decoration
 
 **Spacing scale**:
 The fixed set of distances gestalt spaces things by. Inside a Group takes one step; between Groups

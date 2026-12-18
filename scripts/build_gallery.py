@@ -286,8 +286,9 @@ def small_multiples(spacing: int | None) -> alt.FacetChart:
 def layout_verdict(make: Callable[[], Any]) -> str:
     """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
     with themed(gestalt.THEME_NAME):
-        problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
-    sized = make().to_dict().get("width") == "container"
+        chart = make()
+        problems = gestalt.check(chart, widths=LAYOUT_WIDTHS)
+        sized = chart.to_dict().get("width") == "container"  # else measured as drawn
     at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px" if sized else "check()"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
@@ -308,7 +309,7 @@ VERDICTS = {
     "overlap": "{0} and {1} overlap by {2:g}px",
     "label proximity": "{0} is only {2:g}× as far from {1} as from its own mark (needs {3:g}×)",
     "panel alignment": "the edges of {0} and {1} differ by {2:g}px (at most {3:g}px)",
-    "gutter": "the gutter between {0} and {1} is {2:g}× the widest gap inside a panel "
+    "gutter": "the gutter between {0} and {1} is {2:g}× the widest spacing inside a panel "
     "(needs {3:g}×)",
 }
 

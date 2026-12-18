@@ -88,7 +88,7 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     *Fundamentals of Data Visualization* (2019), section 21.2. The 1px is gestalt's own choice.
 
     Gutter: the empty band between two neighbouring Panels must be at least 1.5 times the widest
-    gap inside a Panel (between its plot area and its axis labels), so each Panel reads as one
+    spacing inside a Panel (between its plot area and its axis labels), so each Panel reads as one
     group and the set as separate Panels: the same proximity ratio (ADR 0004). Alignment alone
     does not group (Bae & Watson, "Reinforcing visual grouping cues to communicate complex
     informational structure", 2014).
@@ -97,40 +97,35 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     found, marks = layout.labels(root), layout.shapes(root)
     pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
     pairs += [(label, mark.name, px) for label, mark, px in layout.coverings(found, marks)]
-    problems = [_placed("overlap", label, other, _px(px), 0, width) for label, other, px in pairs]
+    problems = [
+        _problem("overlap", (label.name, other), _px(px), 0, width) for label, other, px in pairs
+    ]
     problems += [
-        _placed("label proximity", label, mark.name, round(ratio, 2), MIN_PROXIMITY, width)
+        _problem("label proximity", (label.name, mark.name), round(ratio, 2), MIN_PROXIMITY, width)
         for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
     return problems + _panel_problems(root, width)
 
 
 def _panel_problems(root: dict[str, Any], width: int | None) -> list[Problem]:
-    cells, parts = layout.panels(root), layout.furniture(root)
-    inside = layout.inner_gap(cells, parts)
+    cells, pieces = layout.panels(root), layout.furniture(root)
+    inside = layout.inner_spacing(cells, pieces)
     problems = []
     for first, second, across in layout.neighbours(cells):
-        items = (first.name, second.name)
+        pair = (first.name, second.name)
         if (off := layout.misalignment(first, second, across)) > MAX_MISALIGNMENT:
-            problems.append(
-                Problem("panel alignment", (), _px(off), MAX_MISALIGNMENT, items=items, width=width)
-            )
-        between = layout.gutter(first, second, across, parts)
-        if inside > 0 and between < MIN_PROXIMITY * inside:
-            ratio = round(between / inside, 2)
-            problems.append(Problem("gutter", (), ratio, MIN_PROXIMITY, items=items, width=width))
+            problems.append(_problem("panel alignment", pair, _px(off), MAX_MISALIGNMENT, width))
+        band = layout.gutter(first, second, across, pieces)
+        if inside > 0 and band < MIN_PROXIMITY * inside:
+            problems.append(_problem("gutter", pair, round(band / inside, 2), MIN_PROXIMITY, width))
     return problems
 
 
-def _placed(
-    rule: Rule,
-    label: layout.Label,
-    other: str,
-    measured: float,
-    threshold: float,
-    width: int | None,
+def _problem(
+    rule: Rule, items: tuple[str, str], measured: float, threshold: float, width: int | None
 ) -> Problem:
-    return Problem(rule, (), measured, threshold, items=(label.name, other), width=width)
+    """A layout problem: what it involves, measured at one width (or the chart's own size)."""
+    return Problem(rule, (), measured, threshold, items=items, width=width)
 
 
 def _without_aria(spec: Any) -> Any:
