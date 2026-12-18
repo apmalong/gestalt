@@ -19,10 +19,11 @@ import html
 import json
 import math
 import random
+import re
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import partial
+from functools import cache, partial
 from itertools import combinations
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -209,6 +210,8 @@ def survey_bars() -> alt.Chart:
 
 
 def kpis() -> pd.DataFrame:
+    """Four KPIs, each with its actual value, its goal and the tops of its poor, fair and good
+    ranges."""
     return pd.DataFrame(
         [
             {
@@ -376,20 +379,21 @@ VERDICTS: dict[str, Verdict] = {
 
 
 def region_sales() -> pd.DataFrame:
+    """Five regions' monthly sales index over two years."""
     sales = pd.DataFrame(regions_by_month()).rename(columns={"index": "Sales index"})
     sales["month"] = pd.to_datetime(sales["month"])
     return sales
 
 
 def last_month() -> pd.DataFrame:
-    """Each region's sales in the last month."""
+    """``sales`` in its last month only."""
     sales = region_sales()
     last: pd.DataFrame = sales[sales["month"] == sales["month"].max()]
     return last
 
 
 def last_quarter() -> pd.DataFrame:
-    """Each region's sales in the last three months, each month named."""
+    """``sales`` in its last three months, each month as text, such as "December 2026"."""
     sales = region_sales()
     last: pd.DataFrame = sales[sales["month"] >= sorted(sales["month"].unique())[-3]]
     return last.assign(month=last["month"].dt.strftime("%B %Y"))
@@ -407,7 +411,7 @@ STORES = ["Leeds", "York", "Hull", "Bath", "Derby", "Ely", "Wells", "Ripon"]
 
 
 def store_sales() -> pd.DataFrame:
-    """Eight stores' monthly sales index: more series than either palette has colors."""
+    """Eight stores' monthly sales index over a year: more series than the palette has colors."""
     months = pd.date_range("2027-01-01", periods=12, freq="MS")
     return pd.DataFrame(
         {
@@ -421,7 +425,7 @@ def store_sales() -> pd.DataFrame:
 
 
 def two_stores() -> pd.DataFrame:
-    """Two of the stores' monthly sales."""
+    """``stores`` for Leeds and York only."""
     sales = store_sales()
     return sales[sales["store"].isin(["Leeds", "York"])]
 
@@ -466,24 +470,51 @@ EXAMPLES: dict[str, str] = {
 """Each Form example as the one line of code the gallery runs to draw it and prints under it."""
 
 
-def drawn(code: str) -> Any:
-    """What a Form example's line of code returns, run with ``gestalt`` and the ``DATA``."""
-    return eval(code, {"gestalt": gestalt, **{name: make() for name, make in DATA.items()}})
+@cache
+def frames() -> dict[str, pd.DataFrame]:
+    """The ``DATA``, each frame made once: the Forms copy what they change."""
+    return {name: make() for name, make in DATA.items()}
 
 
 def run(code: str) -> Any:
+    """What a Form example's line of code returns, run with ``gestalt`` and the ``DATA``."""
+    return eval(code, {"gestalt": gestalt, **frames()})
+
+
+def run_quietly(code: str) -> Any:
     """The chart a Form example's line of code draws, its FallbackWarning, if any, silenced:
     the page quotes it."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", gestalt.FallbackWarning)
-        return drawn(code)
+        return run(code)
+
+
+def described(make: Callable[[], pd.DataFrame]) -> str:
+    """The first paragraph of a data frame's docstring as HTML, its ``names`` as code."""
+    first = html.escape((make.__doc__ or "").split("\n\n")[0])
+    return re.sub(r"``(.+?)``", r"<code>\1</code>", " ".join(first.split()))
+
+
+def data_table() -> str:
+    """What each name the Form examples' code uses holds, as an HTML table."""
+    rows = "".join(
+        f"<tr><th><code>{html.escape(name)}</code></th>"
+        f"<td>{described(make)}"
+        f"<small>{html.escape(', '.join(map(str, frame.columns)))} · {len(frame)} rows</small>"
+        "</td></tr>"
+        for (name, make), frame in zip(DATA.items(), frames().values(), strict=True)
+    )
+    return (
+        '<div class="scroll"><table class="grid data"><thead><tr><th>Name</th>'
+        f"<th>What it holds</th></tr></thead><tbody>{rows}</tbody></table></div>"
+    )
 
 
 def store_warning(theme: str) -> str:
     """The FallbackWarning the eight stores' example gives under the named theme."""
     with themed(theme), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", gestalt.FallbackWarning)
-        drawn(EXAMPLES["too-many"])
+        run(EXAMPLES["too-many"])
     return str(caught[0].message)
 
 
@@ -610,7 +641,7 @@ KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
 }
 GALLERY: dict[str, Callable[[], Any]] = {
     **{key: make for key, (_, _, make) in KINDS.items()},
-    **{key: partial(run, code) for key, code in EXAMPLES.items()},
+    **{key: partial(run_quietly, code) for key, code in EXAMPLES.items()},
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
@@ -728,7 +759,10 @@ palette has pairs that become nearly the same color.</p>
             "Forms",
             "lines",
             "Lines",
-            f"""<p><code>gestalt.lines()</code> builds the chart from the data and checks it before returning
+            f"""<p>Each example below is the one line of code under its chart, run on these data frames
+(pandas), with <code>import gestalt</code>:</p>
+{data_table()}
+<p><code>gestalt.lines()</code> builds the chart from the data and checks it before returning
 it. Each line is named at its end,
 in place of a legend (Wilke), in its line's hue, darkened or lightened just enough to read as
 text. When the names cannot all be placed legibly, it draws a legend in the order the lines end
@@ -751,7 +785,7 @@ categorical colors in the order their lines end. Every line keeps its name.</p>
             f"""<p><code>small_multiples=True</code> draws one compact row per region on shared
 scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's sparklines, drawn to be compared (ADR 0007).</p>
 {toggled("multiples")}
-<p>Eight stores asked for without it: more series than the palette
+<p>Eight stores asked for without <code>small_multiples=True</code>: more series than the palette
 has colors, so gestalt draws small multiples instead and warns:
 <q class="only-light">{html.escape(store_warning(gestalt.THEME_NAME))}</q><q
 class="only-dark">{html.escape(store_warning(gestalt.DARK_THEME_NAME))}</q></p>

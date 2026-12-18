@@ -12,9 +12,6 @@ import gestalt
 
 GALLERY_SCRIPT = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
 
-FORMS = {"lines", "highlight", "small-multiples", "bars", "dots", "bullet"}
-"""The anchors of the Forms sections, whose every example shows the line of code that drew it."""
-
 # The sidebar's parts, and their sections, in order (spec #76, Q4).
 CONTENTS = {
     "Start": ["One line of code changes the whole chart", "What color-blind readers see"],
@@ -148,10 +145,11 @@ def test_each_form_example_shows_the_line_of_code_that_draws_it(
 ) -> None:
     page, specs = built
     data = {name: make() for name, make in gallery.DATA.items()}
+    forms = {href[1:] for part, links in page.groups if part == "Forms" for _, href in links}
 
-    examples = [chart for chart in page.charts if chart["section"] in FORMS]
+    examples = [chart for chart in page.charts if chart["section"] in forms]
     assert examples and all("code" in chart for chart in examples)
-    assert not [chart for chart in page.charts if chart["section"] not in FORMS and "code" in chart]
+    assert not [chart for chart in page.charts if chart["section"] not in forms and "code" in chart]
     for chart in examples:
         for key, theme in (
             (chart["data-light"], gestalt.THEME_NAME),
@@ -161,6 +159,7 @@ def test_each_form_example_shows_the_line_of_code_that_draws_it(
             def shown(code: str = chart["code"]) -> Any:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", gestalt.FallbackWarning)
-                    return eval(code, {"gestalt": gestalt, **data})  # the line, as printed
+                    # The line as printed, run here rather than by the gallery's own runner.
+                    return eval(code, {"gestalt": gestalt, **data})
 
             assert gallery.spec(shown, theme) == specs[key], chart["code"]
