@@ -9,7 +9,7 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
 2. **Focus** (done, #14): `focus()` draws chosen series in the highlight and the rest in gray,
    statically or on hover (Few); `bullet()` bullet graphs (Few); `sparkline()` word-sized lines
    (Tufte).
-3. **Layout check:** `check()` also measures a chart, at one or more widths: no label overlaps a
+3. **Layout check** (done, #30): `check()` also measures a chart, at one or more widths: no label overlaps a
    label or mark, each label sits at least 1.5x closer to its own mark than to any other, facet
    panels align, and the gutter between panels is at least 1.5x the spacing inside one (Gestalt
    proximity; ADR 0004). A 4 / 8 / 16 / 32px spacing scale in the theme, and every gallery chart
@@ -22,7 +22,8 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    range frame.
 7. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
    importance (Few); aspect ratio compared with arc-length banking, as a warning (Talbot et al.).
-   Starts with its own design session, which decides enclosure.
+   Starts with its own design session, which decides enclosure. Panels of different sizes still
+   fail panel alignment (ADR 0004).
 
 Research behind milestones 3-7: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
 updates the gallery with the `check()` result of what it adds.
