@@ -8,10 +8,14 @@ A label names the data mark it belongs to. Vega-Lite describes every item it dra
 readers ("region: East; sales: 55"), and those field values pair the two: a label names a line
 when it carries the line's series (the fields that stay the same along the whole line), and a
 bar, point or rule when it agrees with that item on every field the two share.
+
+A Panel is one plot area of a faceted or concatenated chart. Axis labels, ticks, titles and
+headers are Furniture: not data, but they take up room between Panels.
 """
 
 import json
 import math
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -111,6 +115,157 @@ class Shape:
         intersects it."""
         inside = sum(_clipped_length(box, s) for s in self.segments)
         return max([inside, *(box.overlap(b) for b in self.boxes)])
+
+
+@dataclass(frozen=True)
+class Panel:
+    """One plot area of a faceted or concatenated chart, numbered in reading order."""
+
+    name: str
+    box: Box
+
+
+def panels(root: dict[str, Any]) -> list[Panel]:
+    """The innermost plot areas: a facet's cells, or a concatenation's views."""
+    boxes = [
+        Box(gx, gy, gx + group.get("width", 0), gy + group.get("height", 0))
+        for mark, x, y in _marks(root)
+        if mark.get("marktype") == "group" and _PANEL.search(mark.get("name", ""))
+        for group in mark.get("items", [])
+        for gx, gy in [(x + group.get("x", 0), y + group.get("y", 0))]
+    ]
+    # A concatenation that holds facets or further concatenations is a group with no plot area.
+    plots = [b for b in boxes if b.x2 > b.x1 and b.y2 > b.y1]
+    inner = [b for b in plots if not any(o != b and _contains(b, o) for o in plots)]
+    ordered = sorted(inner, key=lambda b: (b.y1, b.x1))
+    return [Panel(f"panel {i}", box) for i, box in enumerate(ordered, start=1)]
+
+
+# Vega-Lite's names for a facet's cells and a concatenation's views. Other groups, such as the
+# one that draws each series of a line chart, are not Panels.
+_PANEL = re.compile(r"(^|_)cell$|(^|_)concat_\d+_group$")
+
+
+@dataclass(frozen=True)
+class Furniture:
+    """An axis label, title, header, tick or axis line: its Vega role and its box."""
+
+    role: str
+    box: Box
+
+
+def furniture(root: dict[str, Any]) -> list[Furniture]:
+    """Every piece of Furniture the chart draws."""
+    found = []
+    for mark, x, y in _marks(root):
+        role = mark.get("role", "")
+        if mark.get("marktype") == "text" and role != "mark":
+            found += [Furniture(role, _place(i, x, y)) for i in mark.get("items", []) if _text(i)]
+        elif mark.get("marktype") == "rule" and role in ("axis-tick", "axis-domain"):
+            for item in mark.get("items", []):
+                x1, y1 = x + item.get("x", 0), y + item.get("y", 0)
+                x2, y2 = x + item.get("x2", item.get("x", 0)), y + item.get("y2", item.get("y", 0))
+                found.append(
+                    Furniture(role, Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+                )
+    return found
+
+
+def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
+    """Each pair of Panels side by side (``True``) or one above the other (``False``), with no
+    Panel between them; the left or upper one first."""
+    for a, b in combinations(cells, 2):
+        for across in (True, False):
+            first, second = sorted((a, b), key=lambda p: _start(p.box, across))
+            if not _in_line(first.box, second.box, across):
+                continue
+            if _end(first.box, across) > _start(second.box, across):
+                continue
+            between = [
+                c for c in cells
+                if c not in (first, second)
+                and _in_line(c.box, first.box, across)
+                and _start(c.box, across) >= _end(first.box, across)
+                and _end(c.box, across) <= _start(second.box, across)
+            ]  # fmt: skip
+            if not between:
+                yield first, second, across
+
+
+def misalignment(first: Panel, second: Panel, across: bool) -> float:
+    """How far apart the edges are that neighbours should share: tops and bottoms for Panels
+    side by side, lefts and rights for Panels one above the other."""
+    a, b = first.box, second.box
+    if across:
+        return max(abs(a.y1 - b.y1), abs(a.y2 - b.y2))
+    return max(abs(a.x1 - b.x1), abs(a.x2 - b.x2))
+
+
+def gutter(first: Panel, second: Panel, across: bool, pieces: Sequence[Furniture]) -> float:
+    """The widest empty band between two neighbouring Panels, once their Furniture is drawn."""
+    lo, hi = _end(first.box, across), _start(second.box, across)
+    taken = sorted(
+        (max(lo, _start(box, across)), min(hi, _end(box, across)))
+        for box in (piece.box for piece in pieces)
+        if _start(box, across) < hi and _end(box, across) > lo
+        and _in_line(box, first.box, across) and _in_line(box, second.box, across)
+    )  # fmt: skip
+    widest, edge = 0.0, lo
+    for start, end in taken:
+        widest, edge = max(widest, start - edge), max(edge, end)
+    return max(widest, hi - edge)
+
+
+def inner_spacing(cells: Sequence[Panel], pieces: Sequence[Furniture]) -> float:
+    """The widest spacing inside any Panel: between its plot area and its nearest axis labels on
+    one side. Each axis label belongs to the Panel it sits nearest."""
+    nearest: dict[tuple[str, str], float] = {}
+    for piece in pieces:
+        if piece.role != "axis-label" or not cells:
+            continue
+        box = piece.box
+        panel = min(cells, key=lambda p: p.box.distance(box))
+        for side, gap in _sides(panel.box, box):
+            key = (panel.name, side)
+            nearest[key] = min(gap, nearest.get(key, math.inf))
+    return max(nearest.values(), default=0.0)
+
+
+def _sides(plot: Box, box: Box) -> Iterator[tuple[str, float]]:
+    # The side of the plot area the box lies alongside, and how far from it; a box off a corner
+    # lies alongside no side.
+    if _in_line(box, plot, across=False):
+        if box.y1 >= plot.y2:
+            yield "bottom", box.y1 - plot.y2
+        if box.y2 <= plot.y1:
+            yield "top", plot.y1 - box.y2
+    if _in_line(box, plot, across=True):
+        if box.x2 <= plot.x1:
+            yield "left", plot.x1 - box.x2
+        if box.x1 >= plot.x2:
+            yield "right", box.x1 - plot.x2
+
+
+def _start(box: Box, across: bool) -> float:
+    return box.x1 if across else box.y1
+
+
+def _end(box: Box, across: bool) -> float:
+    return box.x2 if across else box.y2
+
+
+def _in_line(a: Box, b: Box, across: bool) -> bool:
+    # Side by side means overlapping vertically; one above the other, horizontally.
+    if across:
+        return a.y1 < b.y2 and b.y1 < a.y2
+    return a.x1 < b.x2 and b.x1 < a.x2
+
+
+def _contains(outer: Box, inner: Box) -> bool:
+    return (
+        outer.x1 <= inner.x1 and outer.y1 <= inner.y1
+        and outer.x2 >= inner.x2 and outer.y2 >= inner.y2
+    )  # fmt: skip
 
 
 def scene(spec: dict[str, Any]) -> dict[str, Any]:

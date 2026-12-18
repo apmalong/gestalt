@@ -112,6 +112,8 @@ for problem in check(mine):
 `check()` also takes any Altair chart. It has Vega lay the chart out (through `vl-convert-python`, with no browser), measures where each text label the chart draws lands, and returns the layout rules the chart breaks (ADR 0004):
 - **Overlap:** no text label covers another label, or a data mark other than the one it names (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
 - **Label proximity:** a label sits at least 1.5 times nearer the mark it names than any other mark, or the reader groups it with the wrong one (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012; ADR 0004).
+- **Panel alignment:** in a faceted or concatenated chart, panels side by side share their top and bottom edges, and panels one above the other their left and right edges, within 1px, so their axes line up (Wilke, 2019, §21.2; the 1px is gestalt's own choice).
+- **Gutter:** the empty band between neighbouring panels, once axis labels and ticks are drawn, is at least 1.5 times the widest spacing inside a panel, between its plot area and its axis labels, so the panels read as separate charts (the same proximity ratio; Bae & Watson, 2014, found alignment alone does not group).
 
 `check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
 
@@ -131,7 +133,7 @@ for problem in gestalt.check(chart, widths=[390, 1280]):
 # overlap ("label 'East'", "label 'North'") 4.3 1280
 ```
 
-A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity it is the ratio of the two distances. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
+A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity and gutter it is a ratio; for panel alignment, the px between edges that should match. Panels are named `panel 1`, `panel 2`… in reading order. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
 
 ## Gallery
 
