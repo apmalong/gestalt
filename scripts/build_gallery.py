@@ -40,7 +40,7 @@ from gestalt.palettes import (
     diverging,
     sequential,
 )
-from gestalt.theme import INK
+from gestalt.theme import INK, active_background
 
 OUT = Path(__file__).parents[1] / "build" / "gallery" / "index.html"
 
@@ -281,7 +281,7 @@ def names_by_hand() -> alt.LayerChart:
         quarterly_lines()
         .transform_filter("datum.last")
         .mark_text(align="left", dx=4)
-        .encode(text="region:N", color=alt.value(INK["light"]))
+        .encode(text="region:N", color=alt.value(INK[active_background()]))
     )
     result: alt.LayerChart = lines + names
     return result
@@ -459,9 +459,9 @@ def store_sales() -> pd.DataFrame:
     )
 
 
-def store_warning() -> str:
-    """The FallbackWarning ``lines()`` gives for the eight stores, on light."""
-    with themed(gestalt.THEME_NAME), warnings.catch_warnings(record=True) as caught:
+def store_warning(theme: str) -> str:
+    """The FallbackWarning ``lines()`` gives for the eight stores under the named theme."""
+    with themed(theme), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", gestalt.FallbackWarning)
         gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
     return str(caught[0].message)
@@ -541,20 +541,25 @@ def chart_div(key: str, dark: bool = False, fixed: bool = False) -> str:
     return f'<div class="{cls}"><div class="vis" data-spec="{html.escape(key)}"></div></div>'
 
 
+def variant(key: str, dark: bool) -> str:
+    """The key of a chart's spec on one background."""
+    return f"{key}-dark" if dark else f"{key}-light"
+
+
 def toggled_div(key: str, fixed: bool = False) -> str:
     """A chart drawn on the background the page shows: its light and its dark spec, swapped by
     the theme toggle."""
     cls = "chart fixed" if fixed else "chart"
-    light, dark = html.escape(f"{key}-light"), html.escape(f"{key}-dark")
+    light, dark = html.escape(variant(key, False)), html.escape(variant(key, True))
     return (
         f'<div class="{cls}"><div class="vis" data-light="{light}" data-dark="{dark}"></div></div>'
     )
 
 
 class Section(NamedTuple):
-    """One section of the page, listed once in the sidebar under its group."""
+    """One section of the page, listed once in the sidebar under its part of the page."""
 
-    group: str
+    part: str
     anchor: str
     name: str
     body: str
@@ -563,27 +568,29 @@ class Section(NamedTuple):
 
 
 def sidebar(sections: list[Section]) -> str:
-    """The sidebar's links, under each group's heading, in the order of the page."""
-    groups: dict[str, list[Section]] = {}
+    """The sidebar's links, under each part's heading, in the order of the page."""
+    parts: dict[str, list[Section]] = {}
     for section in sections:
-        groups.setdefault(section.group, []).append(section)
+        parts.setdefault(section.part, []).append(section)
     return "".join(
-        f"<h4>{html.escape(group)}</h4><ul>"
-        + "".join(f'<li><a href="#{s.anchor}">{html.escape(s.name)}</a></li>' for s in in_group)
+        f"<h4>{html.escape(part)}</h4><ul>"
+        + "".join(f'<li><a href="#{s.anchor}">{html.escape(s.name)}</a></li>' for s in in_part)
         + "</ul>"
-        for group, in_group in groups.items()
+        for part, in_part in parts.items()
     )
 
 
 def page_sections(sections: list[Section]) -> str:
-    """Each section under its anchor, each group's first section after the group's name."""
-    out, group = [], ""
+    """Each section under its anchor, its heading a link to it, each part's first section after
+    the part's name."""
+    out, part = [], ""
     for s in sections:
-        if s.group != group:
-            group = s.group
-            out.append(f'<p class="group">{html.escape(group)}</p>')
+        if s.part != part:
+            part = s.part
+            out.append(f'<p class="part">{html.escape(part)}</p>')
         out.append(
-            f'<section id="{s.anchor}"><h2>{html.escape(s.title or s.name)}</h2>{s.body}</section>'
+            f'<section id="{s.anchor}"><h2><a href="#{s.anchor}">'
+            f"{html.escape(s.title or s.name)}</a></h2>{s.body}</section>"
         )
     return "\n".join(out)
 
@@ -609,18 +616,28 @@ GALLERY: dict[str, Callable[[], Any]] = {
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
+LAYOUT_EXAMPLES: dict[str, Callable[[], Any]] = {
+    "after": line_chart,
+    "labels-collide": names_by_hand,
+    "labels-apart": names_by_lines,
+    "legend-alphabetical": alphabetical_legend,
+    "legend-ordered": line_chart,
+    "panels-touching": lambda: small_multiples(spacing=0),
+    "panels-apart": lambda: small_multiples(spacing=None),
+}
+"""The charts the Start and Layout check sections compare, some failing check() on purpose."""
+GESTALT_THEMES = ((False, gestalt.THEME_NAME), (True, gestalt.DARK_THEME_NAME))
+ALTAIR_THEMES = ((False, "default"), (True, "dark"))
 
 
 def build() -> str:
-    specs: dict[str, dict[str, Any]] = {
-        "before": spec(line_chart, "default"),
-        "after": spec(line_chart, gestalt.THEME_NAME),
-    }
+    # Every chart on both backgrounds, for the toggle: Altair's own themes before gestalt.
+    specs = {variant("before", dark): spec(line_chart, theme) for dark, theme in ALTAIR_THEMES}
     verdicts: dict[str, str] = {}
-    for key, make in GALLERY.items():
-        for tone, theme in (("light", gestalt.THEME_NAME), ("dark", gestalt.DARK_THEME_NAME)):
-            specs[f"{key}-{tone}"] = spec(make, theme)
-            verdicts[f"{key}-{tone}"] = layout_verdict(make, theme)
+    for key, make in (GALLERY | LAYOUT_EXAMPLES).items():
+        for dark, theme in GESTALT_THEMES:
+            specs[variant(key, dark)] = spec(make, theme)
+            verdicts[variant(key, dark)] = layout_verdict(make, theme)
 
     def shown(key: str, dark: bool = False, fixed: bool = False) -> str:
         return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
@@ -629,16 +646,9 @@ def build() -> str:
         """The chart on the page's background, with the check() result for each background."""
         return (
             f"<div>{toggled_div(key, fixed)}"
-            f'<div class="only-light">{verdicts[f"{key}-light"]}</div>'
-            f'<div class="only-dark">{verdicts[f"{key}-dark"]}</div></div>'
+            f'<div class="only-light">{verdicts[variant(key, False)]}</div>'
+            f'<div class="only-dark">{verdicts[variant(key, True)]}</div></div>'
         )
-
-    specs["labels-collide-light"] = spec(names_by_hand, gestalt.THEME_NAME)
-    specs["labels-apart-light"] = spec(names_by_lines, gestalt.THEME_NAME)
-    specs["legend-alphabetical-light"] = spec(alphabetical_legend, gestalt.THEME_NAME)
-    specs["legend-ordered-light"] = spec(line_chart, gestalt.THEME_NAME)
-    specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
-    specs["panels-apart-light"] = spec(lambda: small_multiples(spacing=None), gestalt.THEME_NAME)
 
     # What color-blind readers see.
     cvd_rows = []
@@ -681,7 +691,7 @@ def build() -> str:
 
     kind_sections = "".join(
         f"<div class=pair><h3>{html.escape(title)}<small>{html.escape(note)}</small></h3>"
-        f"<div class=two>{shown(f'{key}-light')}{shown(f'{key}-dark', dark=True)}</div>"
+        f"<div class=two>{shown(variant(key, False))}{shown(variant(key, True), dark=True)}</div>"
         "</div>"
         for key, (title, note, _) in KINDS.items()
     )
@@ -695,8 +705,8 @@ def build() -> str:
 frame, gridlines and tick marks go; axes drop to a quiet gray; the five regions take
 color-blind-safe colors.</p>
 <div class="two">
-<div class="panel"><h3>Altair default</h3>{chart_div("before")}</div>
-<div class="panel"><h3>gestalt</h3>{chart_div("after")}</div>
+<div class="panel"><h3>Altair default</h3>{toggled_div("before")}</div>
+<div class="panel"><h3>gestalt</h3>{toggled_div("after")}</div>
 </div>""",
         ),
         Section(
@@ -742,7 +752,8 @@ marked: Tufte's sparklines, drawn to be compared (ADR 0007).</p>
 {toggled("multiples")}
 <p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
 has colors, so gestalt draws small multiples instead and warns:
-<q>{html.escape(store_warning())}</q></p>
+<q class="only-light">{html.escape(store_warning(gestalt.THEME_NAME))}</q><q
+class="only-dark">{html.escape(store_warning(gestalt.DARK_THEME_NAME))}</q></p>
 {toggled("too-many")}
 <p><code>gestalt.bars(..., series=..., small_multiples=True)</code> follows the same pattern:
 each series named at its left, in context gray unless highlighted, on shared scales.
@@ -809,8 +820,7 @@ three units apart. Written at their line ends by hand, their names cover each ot
 as near the other line as its own, so a reader can't tell which is which.
 <code>gestalt.lines()</code> moves the two names apart, each the least it can and in the order of
 their lines, and passes.</p>
-<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
-<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_lines)}</div></div>""",
+<div class="two">{toggled("labels-collide")}{toggled("labels-apart")}</div>""",
         ),
         Section(
             "Layout check",
@@ -820,8 +830,7 @@ their lines, and passes.</p>
 legend lists them in the order the lines end, top to bottom (Huestegge &amp; Philipp, 2011).
 Altair lists them alphabetically; <code>check()</code> reports that, with the order to pass as
 the color's <code>sort</code>.</p>
-<div class="two"><div>{chart_div("legend-alphabetical-light")}{layout_verdict(alphabetical_legend)}</div>
-<div>{chart_div("legend-ordered-light")}{layout_verdict(line_chart)}</div></div>""",
+<div class="two">{toggled("legend-alphabetical")}{toggled("legend-ordered")}</div>""",
         ),
         Section(
             "Layout check",
@@ -832,8 +841,7 @@ panels is clearly wider than the gaps inside one: <code>check()</code> wants at 
 the widest gap between a plot area and its axis labels, and panels that line up within 1px. With
 <code>spacing=0</code> the panels nearly touch and each line seems to run on into the next;
 Vega-Lite's default spacing passes.</p>
-<div class="two"><div>{chart_div("panels-touching-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=0))}</div>
-<div>{chart_div("panels-apart-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=None))}</div></div>""",
+<div class="two">{toggled("panels-touching", fixed=True)}{toggled("panels-apart", fixed=True)}</div>""",
         ),
     ]
     specs_json = json.dumps(specs).replace("</", "<\\/")
@@ -871,24 +879,25 @@ h1,h2,h3{{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;ma
 h1{{font-size:clamp(30px,4.4vw,48px);max-width:22ch}}h2{{font-size:28px;margin-bottom:6px}}h3{{font-size:20px}}
 small{{display:block;color:var(--muted);font:400 14px/1.4 "Red Hat Text",sans-serif;margin-top:4px}}
 .layout{{display:grid;grid-template-columns:248px minmax(0,1fr)}}
-.side{{position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 16px 32px;border-right:1px solid var(--line)}}
+.side{{position:sticky;top:0;height:100vh;overflow-y:auto;padding:32px 16px;border-right:1px solid var(--line)}}
 .side .bar{{display:flex;align-items:center;gap:8px}}
-.side .brand{{font:700 22px/1 "Red Hat Display",sans-serif;color:var(--ink);text-decoration:none;margin-right:auto;padding:0 10px}}
-.side h4{{font:600 12px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:24px 10px 6px}}
+.side .brand{{font:700 22px/1 "Red Hat Display",sans-serif;color:var(--ink);text-decoration:none;margin-right:auto;padding:0 8px}}
+.side h4{{font:600 12px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:32px 8px 8px}}
 .side ul{{list-style:none;margin:0;padding:0}}
-.side li a{{display:block;padding:5px 10px;border-left:2px solid transparent;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.3}}
+.side li a{{display:block;padding:4px 8px;border-left:2px solid transparent;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.3}}
 .side li a:hover{{background:var(--panel)}}
 .side li a[aria-current]{{border-left-color:var(--hot);font-weight:600}}
-button{{font:600 14px/1 "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}}
+button{{font:600 14px/1 "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px;cursor:pointer}}
 #contents{{display:none}}
-header{{background:var(--band);color:#fff;padding:40px 0 28px}}
-header p{{max-width:66ch;color:#c9d3ea;margin:14px 0 0}}
-.wrap{{max-width:1040px;margin:0 auto;padding:0 28px}}
-.figs{{display:flex;flex-wrap:wrap;gap:28px;margin-top:24px}}
+header{{background:var(--band);color:#fff;padding:32px 0}}
+header p{{max-width:66ch;color:#c9d3ea;margin:16px 0 0}}
+.wrap{{max-width:1040px;margin:0 auto;padding:0 32px}}
+.figs{{display:flex;flex-wrap:wrap;gap:32px;margin-top:32px}}
 .figs b{{display:block;font:700 34px/1 "Red Hat Display",sans-serif;color:#fff}}
 .figs span{{color:#c9d3ea;font-size:14px}}.figs .hot{{color:#ff5c93}}
-.group{{font:600 13px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:56px 0 0;padding-top:20px;border-top:1px solid var(--line)}}
-section{{margin:20px 0 44px;scroll-margin-top:24px}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
+.part{{font:600 13px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:64px 0 0;padding-top:16px;border-top:1px solid var(--line)}}
+section{{margin:16px 0 32px;scroll-margin-top:32px}}
+h2 a{{color:inherit;text-decoration:none}}h2 a:hover{{text-decoration:underline}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
 .two{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}}
 .panel{{background:var(--panel);border-radius:10px;padding:16px}}
 .panel h3{{margin-bottom:10px}}
@@ -910,10 +919,10 @@ code{{font-size:14px;overflow-wrap:anywhere}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 @media(max-width:860px){{
 .layout{{display:block}}
-.side{{position:sticky;z-index:10;height:auto;max-height:100vh;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line);background:var(--bg)}}
+.side{{position:sticky;z-index:10;height:auto;overflow:visible;padding:8px 16px;border-right:0;border-bottom:1px solid var(--line);background:var(--bg)}}
 .side .brand{{padding:0}}
 #contents{{display:inline-block}}
-.side .links{{display:none;padding-bottom:12px}}.side.open .links{{display:block}}
+.side .links{{display:none;position:absolute;left:0;right:0;top:100%;max-height:calc(100vh - 64px);overflow-y:auto;padding:0 16px 16px;background:var(--bg);border-bottom:1px solid var(--line)}}.side.open .links{{display:block}}
 .side h4{{margin-left:0}}.side li a{{padding-left:8px}}
 section{{scroll-margin-top:64px}}
 .wrap{{padding:0 16px}}
@@ -965,16 +974,22 @@ const views = new Map();
 // the others keep their own, and their tooltip takes their background.
 function draw() {{
   const dark = root.dataset.theme === "dark";
+  const drawing = [];
   for (const el of document.querySelectorAll("[data-spec], [data-light]")) {{
     const key = el.dataset.spec || (dark ? el.dataset.dark : el.dataset.light);
     if (el.dataset.drawn === key) continue;
     el.dataset.drawn = key;
     const onDark = el.dataset.spec ? !!el.closest(".dark") : dark;
     views.get(el)?.finalize();
-    vegaEmbed(el, specs[key], {{actions: false, renderer: "svg", tooltip: {{theme: onDark ? "dark" : "light"}}}})
-      .then(result => views.set(el, result))
-      .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }});
+    views.delete(el);
+    drawing.push(vegaEmbed(el, specs[key], {{actions: false, renderer: "svg", tooltip: {{theme: onDark ? "dark" : "light"}}}})
+      .then(result => {{
+        // A toggle while this chart drew asked for the other one: drop this one, keep that.
+        if (el.dataset.drawn === key) views.set(el, result); else result.finalize();
+      }})
+      .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }}));
   }}
+  return Promise.all(drawing);
 }}
 
 const themeButton = document.getElementById("theme");
@@ -989,28 +1004,38 @@ themeButton.addEventListener("click", () => {{
   draw();
 }});
 labelTheme();
-draw();
+// A link to a section lands on it once the charts above it have drawn and taken their height.
+draw().then(() => {{
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target) target.scrollIntoView({{behavior: "instant"}});
+}});
 
 // On a phone the sidebar folds into a bar; Contents opens it, and a link closes it.
 const side = document.querySelector(".side");
 const contents = document.getElementById("contents");
 contents.addEventListener("click", () => {{
-  contents.setAttribute("aria-expanded", side.classList.toggle("open"));
+  contents.setAttribute("aria-expanded", String(side.classList.toggle("open")));
 }});
 for (const a of side.querySelectorAll(".links a")) {{
-  a.addEventListener("click", () => {{ side.classList.remove("open"); contents.setAttribute("aria-expanded", false); }});
+  a.addEventListener("click", () => {{ side.classList.remove("open"); contents.setAttribute("aria-expanded", "false"); }});
 }}
 
-// Mark the section in view in the sidebar.
+// Mark the section in view in the sidebar: the last one whose top has passed the top quarter of
+// the window, or the last section once the page is scrolled to its end; none over the header.
 const links = new Map([...side.querySelectorAll(".links a")].map(a => [a.hash.slice(1), a]));
-const spy = new IntersectionObserver(entries => {{
-  for (const entry of entries) {{
-    if (!entry.isIntersecting) continue;
-    for (const a of links.values()) a.removeAttribute("aria-current");
-    links.get(entry.target.id)?.setAttribute("aria-current", "true");
+const sections = [...document.querySelectorAll("main section[id]")];
+function spy() {{
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const passed = sections.filter(s => s.getBoundingClientRect().top <= innerHeight / 4);
+  const current = atEnd ? sections.at(-1) : passed.at(-1);
+  for (const [id, a] of links) {{
+    if (id === current?.id) a.setAttribute("aria-current", "location");
+    else a.removeAttribute("aria-current");
   }}
-}}, {{rootMargin: "0px 0px -75% 0px"}});
-for (const s of document.querySelectorAll("main section[id]")) spy.observe(s);
+}}
+addEventListener("scroll", spy, {{passive: true}});
+addEventListener("resize", spy);
+spy();
 }}
 </script>
 </body>

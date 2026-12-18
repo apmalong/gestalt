@@ -9,7 +9,7 @@ import pytest
 
 GALLERY_SCRIPT = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
 
-# The grilling's Q4: the groups, and their sections, in order.
+# The sidebar's parts, and their sections, in order (spec #76, Q4).
 CONTENTS = {
     "Start": ["One line of code changes the whole chart", "What color-blind readers see"],
     "Forms": ["Lines", "Highlight", "Small multiples", "Bars", "Dots", "Bullet graphs"],
@@ -33,6 +33,7 @@ class Page(HTMLParser):
         self._in: str | None = None
         self._href = ""
         self._section = ""
+        self._current = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = {k: v or "" for k, v in attrs}
@@ -43,11 +44,11 @@ class Page(HTMLParser):
         elif self._in == "nav" and tag == "a" and self.groups:  # a link under a group
             self._in, self._href = "nav-link", found.get("href", "")
         elif tag == "section" and "id" in found:
-            self._section = found["id"]
+            self._section = self._current = found["id"]
         elif tag == "h2" and self._section:
             self._in = "title"
         elif "data-light" in found or "data-spec" in found:
-            self.charts.append(found)
+            self.charts.append(found | {"section": self._current})
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "nav":
@@ -67,6 +68,14 @@ class Page(HTMLParser):
             self.groups[-1][1].append((text, self._href))
         elif self._in == "title":
             self.sections[self._section] = self.sections.get(self._section, "") + text
+
+
+def background(chart: dict[str, Any]) -> str:
+    """The background a spec draws on: its own, else the Vega theme it embeds with (Altair's
+    "dark"), else Vega's white."""
+    own = chart.get("config", {}).get("background")
+    theme = chart.get("usermeta", {}).get("embedOptions", {}).get("theme")
+    return str(own or theme or "white")
 
 
 @pytest.fixture(scope="module")
@@ -97,19 +106,19 @@ def test_the_sidebar_lists_every_section_once_under_its_group_in_order(
     assert sorted(href[1:] for href in links) == sorted(page.sections)  # each section, once
     titles = {f"#{anchor}": title for anchor, title in page.sections.items()}
     assert all(
-        titles[href] == name or titles[href].startswith(name)
+        titles[href] == name or titles[href].startswith(f"{name}:")
         for _, group_links in page.groups
         for name, href in group_links
     )
 
 
-def test_each_toggled_chart_carries_its_light_and_its_dark_version(
+def test_every_chart_carries_its_light_and_its_dark_version_but_the_side_by_side_kinds(
     built: tuple[Page, dict[str, Any]],
 ) -> None:
     page, specs = built
 
     toggled = [chart for chart in page.charts if "data-light" in chart]
-    assert len(toggled) >= 10
+    assert {chart["section"] for chart in page.charts if chart not in toggled} == {"kinds"}
     for chart in toggled:
         light, dark = specs[chart["data-light"]], specs[chart["data-dark"]]
-        assert light["config"]["background"] != dark["config"]["background"]
+        assert background(light) != background(dark)
