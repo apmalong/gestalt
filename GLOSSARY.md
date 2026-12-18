@@ -12,7 +12,8 @@ _Avoid_: Chart type, builder, template
 
 **Fallback**:
 The Form gestalt draws instead when the data defeats the one asked for, such as small multiples
-in place of too many lines; it always comes with a warning saying why and how to ask for it.
+in place of too many lines; it always comes with a warning saying why, and how to ask for it
+where an option draws it.
 _Avoid_: Downgrade, substitution
 
 ## Color
