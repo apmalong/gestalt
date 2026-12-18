@@ -17,7 +17,9 @@ with vl-convert for the README; the live page is deployed to GitHub Pages by
 import argparse
 import html
 import json
+import math
 import random
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from itertools import combinations
@@ -398,6 +400,38 @@ def bullets() -> alt.VConcatChart:
     )
 
 
+STORES = ["Leeds", "York", "Hull", "Bath", "Derby", "Ely", "Wells", "Ripon"]
+
+
+def store_sales() -> pd.DataFrame:
+    """Eight stores' monthly sales index: more series than either palette has colors."""
+    months = pd.date_range("2027-01-01", periods=12, freq="MS")
+    return pd.DataFrame(
+        {
+            "month": month,
+            "store": store,
+            "Sales index": 100 + 20 * math.sin(m / 1.8 + i * 0.8) + m * (i - 3.5),
+        }
+        for i, store in enumerate(STORES)
+        for m, month in enumerate(months)
+    )
+
+
+def store_warning() -> str:
+    """The FallbackWarning ``lines()`` gives for the eight stores, on light."""
+    with themed(gestalt.THEME_NAME), warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", gestalt.FallbackWarning)
+        gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
+    return str(caught[0].message)
+
+
+def store_rows() -> Any:
+    """Eight stores without ``small_multiples``: the Fallback, its warning silenced here."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", gestalt.FallbackWarning)
+        return gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
+
+
 def region_rows() -> Any:
     return gestalt.lines(
         region_sales(), x="month", y="Sales index", series="region", small_multiples=True
@@ -476,6 +510,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "labelled": labelled,
     "bullet": bullets,
     "multiples": region_rows,
+    "too-many": store_rows,
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
@@ -683,6 +718,9 @@ on its own scale (Few). The worst range takes the gray farthest from the backgro
 scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's
 sparklines, drawn to be compared (ADR 0007).</p>
 <div class="two">{shown("multiples-light")}{shown("multiples-dark", dark=True)}</div>
+<p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
+has colors, so gestalt draws small multiples instead and warns: <q>{html.escape(store_warning())}</q></p>
+<div class="two">{shown("too-many-light")}{shown("too-many-dark", dark=True)}</div>
 </section>
 
 <section>
