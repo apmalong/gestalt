@@ -108,6 +108,10 @@ What a chart draws that is not data but takes up room around it: axis labels, ti
 titles and headers.
 _Avoid_: Chrome, decoration
 
+**End label**:
+The name of a series written just past the last point of its line, in place of a legend entry.
+_Avoid_: Line label, annotation
+
 **Spacing scale**:
 The fixed set of distances gestalt spaces things by. Inside a Group takes one step; between Groups
 at least the next step up.

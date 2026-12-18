@@ -9,6 +9,10 @@ section is the design brief: every default the package sets serves one of those 
 - The public API returns ordinary Altair objects, so a user can keep composing them with
   Altair. A helper adds encodings or config to a chart; it never hides the chart.
 - A design default cites its source (author and work) in the docstring of the code that sets it.
+- Keep the public API simple: every argument, option and rule is cognitive load on the user.
+  Prefer a fixed default to a parameter, and read what the chart already says (such as the field
+  on its color) instead of asking for it again. Refuse unsupported input with one consistent
+  rule, stated in the error message; out of scope stays out of scope, with no "later".
 - Test a chart through its Vega-Lite spec (`chart.to_dict()`); render it with `vl_convert`
   when the test is about the output a reader sees.
 
