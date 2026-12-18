@@ -103,7 +103,7 @@ def use_theme(dark: bool = False) -> None:
     alt.theme.enable(DARK_THEME_NAME if dark else THEME_NAME)
 
 
-def themed[C: alt.Chart | alt.LayerChart](chart: C) -> C:
+def themed[C: alt.Chart | alt.LayerChart | alt.FacetChart](chart: C) -> C:
     """A copy of ``chart`` carrying the config of the gestalt theme for the active background, so
     it looks the same wherever it is shown or saved, with or without ``use_theme()``."""
     copy = cast(C, chart.copy())

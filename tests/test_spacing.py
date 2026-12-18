@@ -33,14 +33,12 @@ def bullets() -> alt.FacetChart:
         {"kpi": "a", "v": 5, "t": 6, "r1": 3, "r2": 8},
         {"kpi": "b", "v": 2, "t": 3, "r1": 2, "r2": 4},
     ]
-    return gestalt.bullet(
-        pd.DataFrame(rows), label="kpi", value="v", target="t", ranges=["r1", "r2"]
-    )
+    return gestalt.bullet(pd.DataFrame(rows), x="v", y="kpi", target="t", ranges=["r1", "r2"])
 
 
 def sparklines() -> alt.LayerChart | alt.FacetChart:
     rows = pd.DataFrame({"d": [1, 2, 1, 2], "v": [3, 4, 5, 1], "s": ["a", "a", "b", "b"]})
-    return gestalt.sparkline(rows, x="d", y="v", by="s", label=True)
+    return gestalt.sparkline(rows, x="d", y="v", by="s")
 
 
 @pytest.mark.parametrize("dark", [False, True])

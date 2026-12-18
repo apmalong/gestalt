@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `sparkline` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -53,21 +53,21 @@ scores = pd.DataFrame(
         {"kpi": "Profit", "actual": 22, "goal": 27, "poor": 20, "fair": 25, "good": 30},
     ]
 )
-gestalt.bullet(scores, label="kpi", value="actual", target="goal", ranges=["poor", "fair", "good"])
+gestalt.bullet(scores, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])
 ```
 
-Each row of the data is one bullet, named at the left and drawn on its own scale. `ranges` names 2 to 5 columns holding the upper bound of each band, from the worst range to the best. The bands are grays from `gestalt.palettes.bands()`: the worst range takes the gray farthest from the background, the others the grays nearest it. The measure is a thin bar and the target a short tick, both in the theme's ink, which stays at least 3:1 against every band. The result is an ordinary Altair facet chart.
+Each row of the data is one bullet: `x` is the measure and `y` its name, at the left. Each bullet is drawn on its own scale. `ranges` names 2 to 5 columns holding the upper bound of each band, from the worst range to the best. The bands are grays from `gestalt.palettes.bands()`: the worst range takes the gray farthest from the background, the others the grays nearest it. The measure is a thin bar and the target a short tick, both in the theme's ink, which stays at least 3:1 against every band. Like every Form it carries its theme and is checked before it is returned; with no Fallback, one that fails is refused.
 
 ## Sparklines
 
 A sparkline is a word-sized line with no axes, gridlines or frame (Tufte, *Beautiful Evidence*, 2006):
 
 ```python
-gestalt.sparkline(prices, x="day", y="close", marks=("last", "min", "max"), label=True)
-gestalt.sparkline(sales, x="month:T", y="revenue", by="region")
+gestalt.sparkline(prices, x="day", y="close")
+gestalt.sparkline(sales, x="month", y="revenue", by="region")
 ```
 
-Each line is 100×20px, 1px wide and in context gray. `marks` dots the last value in the highlight and the lowest and highest in ink; `label=True` writes the last value to the right. With `by`, you get one sparkline per value, named at the left in the order they first appear in the data. The rows share the x scale, and each has its own y scale, since a sparkline shows the shape of its series rather than its size against the others.
+Each line is 100×20px, 1px wide and in context gray, with the last value dotted in the highlight and the lowest and highest in ink. With `by`, you get one sparkline per value, named at the left in the order they first appear in the data. The rows share the x scale, and each has its own y scale, since a sparkline shows the shape of its series rather than its size against the others.
 
 ## Palettes
 
@@ -143,7 +143,7 @@ lines.encode(color=alt.Color("region:N", sort=list(problem.items)))  # passes
 
 A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity, gutter and label contrast it is a ratio; for panel alignment, the px between edges that should match. Panels are named `panel 1`, `panel 2`… in reading order. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
 
-gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a test holds them to it. They are spaced from one scale, `gestalt.theme.SPACING` (4, 8, 16 and 32px): things in one group sit one step apart, such as axis labels 4px from their plot area or a sparkline's value 4px from its line, and separate groups at least the next step up, such as sparkline rows 8px apart, or bullet graphs 16px apart beyond the axis each one draws. A legend sits 16px from the plot, its entries 4px apart. Each step doubles the one before, so a step up always clears the 1.5 times that grouping by proximity needs (ADR 0004).
+gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a test holds them to it. They are spaced from one scale, `gestalt.theme.SPACING` (4, 8, 16 and 32px): things in one group sit one step apart, such as axis labels 4px from their plot area or a sparkline's name 4px from its line, and separate groups at least the next step up, such as sparkline rows 8px apart, or bullet graphs 16px apart beyond the axis each one draws. A legend sits 16px from the plot, its entries 4px apart. Each step doubles the one before, so a step up always clears the 1.5 times that grouping by proximity needs (ADR 0004).
 
 ## Gallery
 

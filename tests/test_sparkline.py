@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterator
 
 import pandas as pd
 import pytest
@@ -28,6 +29,23 @@ def _points(svg: str) -> list[str]:
     return re.findall(r'aria-roledescription="point"[^>]*?fill="(#[0-9a-fA-F]{6})"', svg)
 
 
+def _placed_points(svg: str) -> list[tuple[float, str]]:
+    """Each dot's x position and fill."""
+    found = re.findall(
+        r'aria-roledescription="point"[^>]*?transform="translate\(([-\d.]+),[^"]*"[^>]*?'
+        r'fill="(#[0-9a-fA-F]{6})"',
+        svg,
+    )
+    return [(float(x), fill) for x, fill in found]
+
+
+@pytest.fixture(params=[False, True], ids=["light", "dark"])
+def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
+    gestalt.use_theme(dark=request.param)
+    yield request.param
+    gestalt.use_theme()
+
+
 def test_a_sparkline_is_a_thin_gray_line_with_no_axes() -> None:
     gestalt.use_theme()
 
@@ -46,35 +64,23 @@ def test_a_sparkline_is_word_sized() -> None:
     assert (spec["width"], spec["height"]) == (100, 20)
 
 
-def test_the_last_point_is_in_the_highlight_and_min_and_max_in_ink() -> None:
-    gestalt.use_theme()
-
-    svg = _svg(gestalt.sparkline(PRICES, x="day", y="price", marks=("last", "min", "max")))
-
-    assert sorted(_points(svg)) == sorted([highlight(), INK["light"], INK["light"]])
-
-
-def test_only_the_last_point_by_default() -> None:
-    gestalt.use_theme(dark=True)
-
+def test_the_last_point_is_in_the_highlight_and_min_and_max_in_ink(dark: bool) -> None:
     svg = _svg(gestalt.sparkline(PRICES, x="day", y="price"))
 
-    assert _points(svg) == [highlight(dark=True)]
+    ink = INK["dark" if dark else "light"]
+    assert sorted(_points(svg)) == sorted([highlight(dark), ink, ink])
 
 
-def test_the_label_writes_the_last_value() -> None:
-    gestalt.use_theme()
+def test_a_sparkline_carries_its_theme_and_passes_the_layout_check(dark: bool) -> None:
+    chart = gestalt.sparkline(REGIONS, x="day", y="sales", by="region")
 
-    svg = _svg(gestalt.sparkline(PRICES, x="day", y="price", label=True))
-
-    assert re.findall(r'<text[^>]*aria-roledescription="text mark"[^>]*>([^<]+)</text>', svg) == [
-        "5"
-    ]
+    assert chart.to_dict()["config"] == gestalt.theme_config(dark)["config"]
+    assert gestalt.check(chart) == []
 
 
-def test_an_unknown_mark_is_refused() -> None:
-    with pytest.raises(ValueError, match="median"):
-        gestalt.sparkline(PRICES, x="day", y="price", marks=("last", "median"))  # type: ignore[arg-type]
+def test_the_options_sparklines_no_longer_take_are_refused() -> None:
+    with pytest.raises(TypeError):
+        gestalt.sparkline(PRICES, x="day", y="price", label=True)  # type: ignore[call-arg]
 
 
 def test_by_draws_one_row_per_value_each_on_its_own_y_scale() -> None:
@@ -102,25 +108,25 @@ def test_rows_keep_the_order_of_the_data() -> None:
     assert re.findall(r"aria-label=\"Title text '(\w+)'\"", svg) == ["West", "North", "South"]
 
 
-def test_the_last_point_follows_the_x_order_for_named_x_values() -> None:
+def test_named_x_values_run_in_the_order_the_data_gives() -> None:
     gestalt.use_theme()
-    months = pd.DataFrame({"month": ["c-Mar", "a-Jan", "b-Feb"], "v": [3.0, 1.0, 2.0]})
+    months = pd.DataFrame({"month": ["Mar", "Jan", "Feb"], "v": [3.0, 1.0, 2.0]})
 
-    svg = _svg(gestalt.sparkline(months, x="month:O", y="v", label=True))
+    spec = gestalt.sparkline(months, x="month", y="v").to_dict()
 
-    assert _points(svg) == [highlight()]
-    assert re.findall(r'<text[^>]*aria-roledescription="text mark"[^>]*>([^<]+)</text>', svg) == [
-        "3"
-    ]
+    assert spec["layer"][0]["encoding"]["x"]["sort"] == ["Mar", "Jan", "Feb"]
+    svg = _svg(gestalt.sparkline(months, x="month", y="v"))
+    rightmost = max(_placed_points(svg))
+    assert rightmost[1] == highlight()
 
 
 def test_tied_extremes_get_one_point_each() -> None:
     gestalt.use_theme()
     flat = pd.DataFrame({"day": range(4), "v": [1.0, 1.0, 2.0, 2.0]})
 
-    svg = _svg(gestalt.sparkline(flat, x="day", y="v", marks=("min", "max")))
+    svg = _svg(gestalt.sparkline(flat, x="day", y="v"))
 
-    assert len(_points(svg)) == 2
+    assert len(_points(svg)) == 3  # the lowest, the highest and the last
 
 
 def test_rows_share_the_x_scale() -> None:

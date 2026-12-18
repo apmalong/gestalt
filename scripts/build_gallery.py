@@ -388,19 +388,12 @@ def focus_two() -> alt.Chart | alt.LayerChart:
 
 def bullets() -> alt.FacetChart:
     return gestalt.bullet(
-        kpis(), label="kpi", value="actual", target="goal", ranges=["poor", "fair", "good"]
+        kpis(), x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
     )
 
 
 def sparklines() -> alt.LayerChart | alt.FacetChart:
-    return gestalt.sparkline(
-        pd.DataFrame(regions_by_month()),
-        x="month:T",
-        y="index:Q",
-        by="region",
-        marks=("last", "min", "max"),
-        label=True,
-    )
+    return gestalt.sparkline(region_sales(), x="month", y="Sales index", by="region")
 
 
 @contextmanager
@@ -679,7 +672,7 @@ on its own scale (Few). The worst range takes the gray farthest from the backgro
 <section>
 <h2>Sparklines</h2>
 <p><code>gestalt.sparkline(..., by="region")</code>: a word-sized line per region, with its
-lowest, highest and last values marked and the last one written out (Tufte).</p>
+lowest, highest and last values marked (Tufte).</p>
 <div class="two">{shown("spark-light", fixed=True)}{shown("spark-dark", dark=True, fixed=True)}</div>
 </section>
 
