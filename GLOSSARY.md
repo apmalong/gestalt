@@ -68,9 +68,10 @@ One qualitative range behind a Bullet graph's measure, such as poor, satisfactor
 a shade of gray.
 _Avoid_: Zone, threshold
 
-**Sparkline**:
-A word-sized line with no axes that shows the shape of a series, after Tufte.
-_Avoid_: Mini chart, micro chart
+**Small multiples**:
+The same chart drawn once per series, in compact rows on shared scales, so the series compare by
+position; drawn small, they are what Tufte calls sparklines.
+_Avoid_: Sparkline, facets, trellis, mini charts
 
 ## Checks
 
