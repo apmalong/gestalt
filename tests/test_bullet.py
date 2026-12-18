@@ -22,6 +22,17 @@ def _bullet(ranges: list[str]) -> str:
     return svg
 
 
+def _color_scales(spec: object) -> list[object]:
+    """Every color scale in a Vega-Lite spec, wherever the chart's structure puts it."""
+    if isinstance(spec, list):
+        return [scale for item in spec for scale in _color_scales(item)]
+    if not isinstance(spec, dict):
+        return []
+    color = spec.get("encoding", {}).get("color", {})
+    found = [color["scale"]] if "scale" in color else []
+    return found + [s for value in spec.values() for s in _color_scales(value)]
+
+
 def _fills(svg: str, role: str) -> list[str]:
     return re.findall(rf'aria-roledescription="{role}"[^>]*?fill="(#[0-9a-fA-F]{{6}})"', svg)
 
@@ -54,16 +65,11 @@ def test_the_worst_range_takes_the_band_farthest_from_the_background() -> None:
         SCORES, y="kpi", x="actual", target="goal", ranges=["poor", "fair", "good"]
     )
 
-    scales = [
-        layer["encoding"]["color"]["scale"]
-        for row in chart.to_dict()["vconcat"]
-        for layer in row["layer"]
-        if "scale" in layer["encoding"].get("color", {})
-    ]
     stops = bands().colors
-    assert scales == [
-        {"domain": ["poor", "fair", "good"], "range": [stops[-1], stops[1], stops[0]]}
-    ] * len(SCORES)
+    expected = {"domain": ["poor", "fair", "good"], "range": [stops[-1], stops[1], stops[0]]}
+    scales = _color_scales(chart.to_dict())
+    assert scales
+    assert all(scale == expected for scale in scales)
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])

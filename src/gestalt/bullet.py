@@ -52,8 +52,8 @@ def bullet(
     takes the band farthest from the background; the others take the bands nearest it, so the
     bands stay quiet behind the measure. Each row has its own x scale, as in Few's
     specification, because the rows of a bullet graph usually measure different things; so the
-    rows are separate charts stacked in the order of the data, not the Panels of a facet, which
-    share their scales (``check()``).
+    rows are the Panels of a vertical concatenation, in the order of the data, not of a facet,
+    whose Panels share their scales (ADR 0007).
 
     ``data`` has one row per bullet, so each name in ``y`` must be unique: aggregate first. The
     names are axis labels in ink rather than context gray, because they say what each bullet
@@ -99,13 +99,13 @@ def bullet(
         .mark_tick(size=TARGET_LENGTH, thickness=TARGET_THICKNESS, color=ink, opacity=1)
         .encode(x=_x(target), y=name_axis)
     )
-    rows = [
+    bullets = [
         alt.layer(band_layer, measure, target_tick, data=data.iloc[[i]]).properties(
             height=BAND_HEIGHT
         )
         for i in range(len(data))
     ]
-    stacked: alt.VConcatChart = alt.vconcat(*rows, spacing=ROW_GAP).resolve_scale(
+    stacked: alt.VConcatChart = alt.vconcat(*bullets, spacing=ROW_GAP).resolve_scale(
         x="independent", y="independent"
     )
     return verified(
