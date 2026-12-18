@@ -1,6 +1,7 @@
 """The lines Form: change over time, each line named where it ends (Tufte, Few, Wilke)."""
 
 import json
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -14,7 +15,7 @@ from gestalt.fields import (
     require_numbers,
     require_one_row_per,
 )
-from gestalt.form import finished, verified
+from gestalt.form import FallbackWarning, finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.small_multiples import rows
@@ -59,8 +60,10 @@ def lines(
     legend can only differ from the names, so it is drawn only when the names were the problem.
 
     Each series takes the next categorical color in the order the lines end, top to bottom, so a
-    fallback legend lists the colors in palette order: gestalt's own choice. More series than the
-    palette has colors are refused, since the reader could not tell them apart.
+    fallback legend lists the colors in palette order: gestalt's own choice. The reader could not
+    tell apart more series than the palette has colors, so those are drawn as small multiples
+    instead, with a ``FallbackWarning`` (ADR 0007); a Focus with more series than colors is
+    refused.
 
     ``highlight`` names the series in Focus, one or several. Few, *Now You See It* (2009): draw
     the data that matters in a strong color and the rest in Context gray. Only the Focus takes
@@ -97,13 +100,26 @@ def lines(
     focus = order if highlight is None else _highlighted(highlight, order, str(series))
     if small_multiples:
         focus = [] if highlight is None else focus
-    colors = _colors(focus, highlighted=highlight is not None)
+    too_many = _too_many_colors(focus, highlighted=highlight is not None)
+    if too_many is not None and highlight is not None:
+        raise ValueError(too_many)
+    if too_many is not None:
+        small_multiples, focus = True, []
+    colors = dict(zip(focus, _palette(), strict=False))
     line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     if small_multiples:
         stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
-        return verified(
+        drawn = verified(
             finished(stacked, title), "lines() draws only small multiples that pass check()"
         )
+        if too_many is not None:
+            warnings.warn(
+                f"{too_many} gestalt drew small multiples instead; "
+                "pass small_multiples=True to ask for this.",
+                FallbackWarning,
+                stacklevel=2,
+            )
+        return drawn
     points: alt.Chart = (
         alt.Chart(frame)
         .mark_line()
@@ -135,18 +151,22 @@ def lines(
     )
 
 
-def _colors(colored: list[Any], highlighted: bool) -> dict[Any, str]:
-    """The categorical color of each series ``colored``, in order; more than the palette has are
-    refused, since the reader could not tell them apart."""
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) > len(palette):
-        fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
-        raise ValueError(
-            f"lines() tells series apart by color: {len(colored)} series is more than the "
-            f"{len(palette)} colors of the {background} palette; {fix}."
-        )
-    return dict(zip(colored, palette, strict=False))
+def _palette() -> tuple[str, ...]:
+    """The categorical colors for the active background."""
+    return categorical(active_background() == "dark").colors
+
+
+def _too_many_colors(colored: list[Any], highlighted: bool) -> str | None:
+    """Why the series ``colored`` cannot each take a color of their own, or ``None`` if they can:
+    the reader could not tell apart more than the palette has."""
+    palette = _palette()
+    if len(colored) <= len(palette):
+        return None
+    fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
+    return (
+        f"lines() tells series apart by color: {len(colored)} series is more than the "
+        f"{len(palette)} colors of the {active_background()} palette; {fix}."
+    )
 
 
 def _highlighted(

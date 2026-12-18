@@ -119,13 +119,8 @@ def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_
     [
         (pd.concat([sales(), sales()]), {}, "aggregate first"),
         (sales(), {"y": "revenue"}, "'revenue' is not one; pick from"),
-        (
-            sales({f"Region {i}": 10 + 10 * i for i in range(6)}),
-            {},
-            "6 series",
-        ),
     ],
-    ids=["repeated rows", "unknown field", "too many series"],
+    ids=["repeated rows", "unknown field"],
 )
 def test_lines_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, str], message: str
@@ -282,7 +277,9 @@ def test_a_series_with_no_values_is_refused() -> None:
         gestalt.lines(empty, x="month", y="sales", series="region", small_multiples=True)
 
 
-def test_small_multiples_refuse_more_highlights_than_colors() -> None:
+@pytest.mark.parametrize("small_multiples", [False, True], ids=["lines", "small multiples"])
+def test_more_highlights_than_colors_are_refused(small_multiples: bool) -> None:
+    gestalt.use_theme()
     many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
 
     with pytest.raises(ValueError, match="highlight fewer"):
@@ -292,5 +289,19 @@ def test_small_multiples_refuse_more_highlights_than_colors() -> None:
             y="sales",
             series="region",
             highlight=[f"Region {i}" for i in range(6)],
-            small_multiples=True,
+            small_multiples=small_multiples,
         )
+
+
+def test_more_series_than_colors_fall_back_to_small_multiples() -> None:
+    gestalt.use_theme()
+    many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
+
+    with pytest.warns(gestalt.FallbackWarning) as warned:
+        chart = gestalt.lines(many, x="month", y="sales", series="region")
+
+    message = str(warned[0].message)
+    assert "8 series is more than the" in message
+    assert "pass small_multiples=True to ask for this" in message
+    assert len(rows(chart)) == 8
+    assert gestalt.check(chart, widths=WIDTHS) == []
