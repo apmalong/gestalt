@@ -17,7 +17,7 @@ SCORES = pd.DataFrame(
 
 
 def _bullet(ranges: list[str]) -> str:
-    chart = gestalt.bullet(SCORES, label="kpi", value="actual", target="goal", ranges=ranges)
+    chart = gestalt.bullet(SCORES, y="kpi", x="actual", target="goal", ranges=ranges)
     svg: str = vlc.vegalite_to_svg(chart.to_dict())
     return svg
 
@@ -51,7 +51,7 @@ def test_the_worst_range_takes_the_band_farthest_from_the_background() -> None:
     gestalt.use_theme()
 
     chart = gestalt.bullet(
-        SCORES, label="kpi", value="actual", target="goal", ranges=["poor", "fair", "good"]
+        SCORES, y="kpi", x="actual", target="goal", ranges=["poor", "fair", "good"]
     )
 
     scales = [
@@ -85,7 +85,7 @@ def test_on_dark_the_measure_is_drawn_in_the_dark_ink() -> None:
 @pytest.mark.parametrize("ranges", [["poor"], ["a", "b", "c", "d", "e", "f"]], ids=["one", "six"])
 def test_a_bullet_takes_two_to_five_ranges(ranges: list[str]) -> None:
     with pytest.raises(ValueError, match="2 to 5"):
-        gestalt.bullet(SCORES, label="kpi", value="actual", target="goal", ranges=ranges)
+        gestalt.bullet(SCORES, y="kpi", x="actual", target="goal", ranges=ranges)
 
 
 def test_the_bullets_keep_the_order_of_the_data() -> None:
@@ -96,3 +96,18 @@ def test_the_bullets_keep_the_order_of_the_data() -> None:
     labels = re.findall(r"role-axis-label.*?<text[^>]*>(\w+)</text>", svg)
     labels = [label for label in labels if not label.isdigit()]
     assert labels == list(SCORES["kpi"])
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_a_bullet_carries_its_theme_and_passes_the_layout_check(dark: bool) -> None:
+    gestalt.use_theme(dark=dark)
+
+    chart = gestalt.bullet(SCORES, x="actual", y="kpi", target="goal", ranges=["poor", "good"])
+
+    assert chart.to_dict()["config"] == gestalt.theme_config(dark)["config"]
+    assert gestalt.check(chart) == []
+
+
+def test_the_old_field_names_are_refused() -> None:
+    with pytest.raises(TypeError):
+        gestalt.bullet(SCORES, label="kpi", value="actual", target="goal", ranges=["a", "b"])  # type: ignore[call-arg]

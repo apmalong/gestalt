@@ -4,7 +4,10 @@ from collections.abc import Sequence
 from typing import Any
 
 import altair as alt
+import pandas as pd
 
+from gestalt.fields import require_columns, require_numbers, require_one_row_per
+from gestalt.form import finished, verified
 from gestalt.palettes import band_colors, bands
 from gestalt.theme import INK, SPACING, active_background
 
@@ -34,33 +37,45 @@ MAX_RANGES = len(bands().colors)
 
 
 def bullet(
-    data: Any, *, label: str, value: str, target: str, ranges: Sequence[str]
+    data: pd.DataFrame,
+    x: str,
+    y: str,
+    target: str,
+    ranges: Sequence[str],
+    title: str | None = None,
 ) -> alt.FacetChart:
-    """A horizontal bullet graph with one row per row of ``data``, named by ``label`` at the left.
+    """A horizontal bullet graph with one row per row of ``data``, named by ``y`` at the left.
 
     Few (2006), "Bullet Graph Design Specification": a compact replacement for a gauge. The
-    measure (``value``) is a thin bar in ink, the target a short perpendicular tick in ink, and
+    measure (``x``) is a thin bar in ink, the target a short perpendicular tick in ink, and
     behind them the qualitative bands in grays (``palettes.bands``). ``ranges`` names 2 to 5
     columns holding each band's upper bound, from the worst range to the best. The worst range
     takes the band farthest from the background; the others take the bands nearest it, so the
     bands stay quiet behind the measure. Each row has its own x scale, as in Few's
     specification, because the rows of a bullet graph usually measure different things.
 
-    ``data`` has one row per bullet, so each ``label`` must be unique: rows that share a label are
-    drawn as one bullet. The names are axis labels in ink rather than context gray, because they
-    say what each bullet measures (Few, 2006: the label is part of the graph, read first).
+    ``data`` has one row per bullet, so each name in ``y`` must be unique: aggregate first. The
+    names are axis labels in ink rather than context gray, because they say what each bullet
+    measures (Few, 2006: the label is part of the graph, read first); so the axes carry no
+    titles, as in Few's specification. ``x``, ``target`` and ``ranges`` hold numbers. The chart
+    carries its theme and is checked before it is returned; a bullet graph has no Fallback, so
+    one that fails is refused (ADR 0006).
     """
     if not MIN_RANGES <= len(ranges) <= MAX_RANGES:
         raise ValueError(
-            f"bullet() takes {MIN_RANGES} to {MAX_RANGES} ranges, one per band; got {len(ranges)}."
+            f"bullet() draws one band per range: {len(ranges)} ranges given; pass "
+            f"{MIN_RANGES} to {MAX_RANGES}."
         )
+    require_columns("bullet", data, [x, y, target, *ranges])
+    require_one_row_per("bullet", data, [y])
+    require_numbers("bullet", data, [x, target, *ranges])
     background = active_background()
     colors = band_colors(len(ranges), background == "dark")
     ink = INK[background]
     # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
     # Vega-Lite's left-hand facet labels do not line up.
-    y = alt.Y(
-        f"{label}:N",
+    name_axis = alt.Y(
+        f"{y}:N",
         title=None,
         axis=alt.Axis(domain=False, labelColor=ink, labelPadding=LABEL_GAP),
     )
@@ -72,17 +87,17 @@ def bullet(
         .mark_bar(size=BAND_HEIGHT)
         .encode(
             x=_x("upper", stack=None),
-            y=y,
+            y=name_axis,
             color=alt.Color(
                 "band:N", scale=alt.Scale(domain=list(ranges), range=colors), legend=None
             ),
         )
     )
-    measure = alt.Chart().mark_bar(size=MEASURE_HEIGHT, color=ink).encode(x=_x(value), y=y)
+    measure = alt.Chart().mark_bar(size=MEASURE_HEIGHT, color=ink).encode(x=_x(x), y=name_axis)
     target_tick = (
         alt.Chart()
         .mark_tick(size=TARGET_LENGTH, thickness=TARGET_THICKNESS, color=ink, opacity=1)
-        .encode(x=_x(target), y=y)
+        .encode(x=_x(target), y=name_axis)
     )
     one_bullet = alt.layer(band_layer, measure, target_tick, data=data).properties(
         height=BAND_HEIGHT
@@ -91,11 +106,14 @@ def bullet(
     # Rows keep the order of the data: a facet would otherwise sort them by label.
     order = alt.EncodingSortField(_ORDER, op="min")
     faceted: alt.FacetChart = (
-        one_bullet.facet(row=alt.Row(f"{label}:N", sort=order, header=header), spacing=ROW_GAP)
+        one_bullet.facet(row=alt.Row(f"{y}:N", sort=order, header=header), spacing=ROW_GAP)
         .transform_window(window=[alt.WindowFieldDef.from_dict({"op": "row_number", "as": _ORDER})])
         .resolve_scale(x="independent", y="independent")
     )
-    return faceted
+    return verified(
+        finished(faceted, title),
+        "bullet() draws only bullet graphs that pass check(): this one fails.",
+    )
 
 
 def _x(field: str, **settings: Any) -> alt.X:

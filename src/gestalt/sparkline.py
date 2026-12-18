@@ -1,11 +1,18 @@
 """Sparklines: word-sized lines with no axes (Tufte, *Beautiful Evidence*, 2006)."""
 
-from collections.abc import Sequence
-from typing import Any, Literal
+import json
 
 import altair as alt
-from altair.utils import parse_shorthand
+import pandas as pd
 
+from gestalt.fields import (
+    categories,
+    field_type,
+    require_columns,
+    require_numbers,
+    require_one_row_per,
+)
+from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY, highlight
 from gestalt.theme import INK, SPACING, active_background
 
@@ -22,20 +29,18 @@ POINT_SIZE = 12
 """Area of the marked points, in px²: small dots, as on the sparklines in Tufte, *Beautiful
 Evidence* (2006)."""
 LABEL_GAP = SPACING[0]
-"""Space between a line and its labels, in px: the value after its last point and the name before
-it. The smallest step of the Spacing scale, so each reads as part of the line (Tufte, *Beautiful
-Evidence*, 2006: the value sits right after the line)."""
+"""Space between a line and its name before it, in px: the smallest step of the Spacing scale,
+so the name reads as part of the line (proximity: Kubovy, Holcombe & Wagemans, 1998, via
+Wagemans et al., 2012; ADR 0004)."""
 ROW_GAP = SPACING[1]
 """Space between two sparklines, in px: the step above LABEL_GAP, so each name groups with its
 own line rather than the next (proximity: Kubovy, Holcombe & Wagemans, 1998, via Wagemans et
 al., 2012; ADR 0004), and still tight enough that a column of them reads as one table of small
 multiples (Tufte, *Envisioning Information*, 1990)."""
 
-SparklineMark = Literal["last", "min", "max"]
-
-# Each mark: the row it dots (a Vega expression over the fields added below) and whether it is
+# Each dot: the row it marks (a Vega expression over the fields added below) and whether it is
 # drawn in the highlight. Listed in drawing order, so the last point sits on top.
-_MARKS: dict[SparklineMark, tuple[str, bool]] = {
+_DOTS: dict[str, tuple[str, bool]] = {
     "min": ("datum.gestalt_rank === datum.gestalt_min.gestalt_rank", False),
     "max": ("datum.gestalt_rank === datum.gestalt_max.gestalt_rank", False),
     "last": ("datum.gestalt_rank === datum.gestalt_count", True),
@@ -43,71 +48,64 @@ _MARKS: dict[SparklineMark, tuple[str, bool]] = {
 
 
 def sparkline(
-    data: Any,
-    *,
-    x: str,
-    y: str,
-    by: str | None = None,
-    marks: Sequence[SparklineMark] = ("last",),
-    label: bool = False,
+    data: pd.DataFrame, x: str, y: str, by: str | None = None, title: str | None = None
 ) -> alt.LayerChart | alt.FacetChart:
     """A word-sized line of ``y`` over ``x``, with no axes, gridlines or frame.
 
     Tufte, *Beautiful Evidence* (2006), "Sparklines": data-intense, design-simple, word-sized
-    graphics. The line is 1px in context gray. ``marks`` picks points to dot, one each: the last
-    value in the highlight (Tufte dots it in red), and the lowest and highest in ink.
-    ``label=True`` writes the last value, in ink, to the right of the line.
+    graphics. The line is 1px in context gray, with three dots: the last value in the highlight
+    (Tufte dots it in red), and the lowest and highest in ink, as on Tufte's own sparklines.
 
     With ``by``, draws one sparkline per value of that field, named at the left in ink, in the
     order the values first appear. The rows share the x scale; each has its own y scale, since a
     sparkline shows the shape of its series, not its size against the others. The result is then
     a facet chart; without ``by`` it is a layer chart.
 
-    ``x`` and ``y`` are field names, optionally with an Altair type (``"date:T"``).
+    Field types come from the columns, as for every Form; named x values run in the order the data
+    gives. Each row is one point, so aggregate first. The chart carries its theme and is checked
+    before it is returned; a sparkline has no Fallback, so one that fails is refused (ADR 0006).
     """
-    unknown = [m for m in marks if m not in _MARKS]
-    if unknown:
-        raise ValueError(
-            f"sparkline() marks are {', '.join(_MARKS)}; got {', '.join(map(str, unknown))}."
-        )
+    require_columns("sparkline", data, [x, y] if by is None else [x, y, by])
+    series = [by] if by else []  # each series is ranked and measured on its own
+    require_one_row_per("sparkline", data, [x, *series])
+    require_numbers("sparkline", data, [y])
     background = active_background()
     ink = INK[background]
-    x_field, y_field = parse_shorthand(x)["field"], parse_shorthand(y)["field"]
-    series = [by] if by else []  # each series is ranked and measured on its own
-
+    kind = field_type(data[x])
+    order = categories(data[x]) if kind == "nominal" else alt.Undefined
     base = alt.Chart().encode(
-        x=alt.X(x, axis=None), y=alt.Y(y, axis=None, scale=alt.Scale(zero=False))
+        x=alt.X(x, type=kind, sort=order, axis=None),
+        y=alt.Y(y, type="quantitative", axis=None, scale=alt.Scale(zero=False)),
     )
     line = base.mark_line(color=CONTEXT_GRAY, strokeWidth=LINE_WIDTH)
-    # Rank each series' rows in x order, the order the line is drawn in, so "last" works for
-    # named x values too; argmin and argmax pick one row each when values tie.
+    # Rank each series' rows in the order the line is drawn in: by x, or for named x values by
+    # their place in the x order. argmin and argmax pick one row each when values tie.
+    rank_by = x
+    if kind == "nominal":
+        rank_by = "gestalt_at"
+        place = f"indexof({json.dumps(order)}, datum[{json.dumps(x)}])"
+        base = base.transform_calculate(gestalt_at=place)
     ranked = base.transform_window(
-        gestalt_rank="row_number()", sort=[alt.SortField(x_field)], groupby=series
+        gestalt_rank="row_number()", sort=[alt.SortField(rank_by)], groupby=series
     ).transform_joinaggregate(
         gestalt_count="count()",
-        gestalt_min=f"argmin({y_field})",
-        gestalt_max=f"argmax({y_field})",
+        gestalt_min=f"argmin({y})",
+        gestalt_max=f"argmax({y})",
         groupby=list[str | alt.FieldName](series),
     )
     highlighted = highlight(background == "dark")
     layers: list[alt.Chart] = [line]
-    for name, (where, in_highlight) in _MARKS.items():
-        if name in marks:
-            color = highlighted if in_highlight else ink
-            layers.append(
-                ranked.transform_filter(where).mark_point(
-                    filled=True, size=POINT_SIZE, opacity=1, color=color
-                )
-            )
-    if label:
+    for where, in_highlight in _DOTS.values():
+        color = highlighted if in_highlight else ink
         layers.append(
-            ranked.transform_filter(_MARKS["last"][0])
-            .mark_text(align="left", baseline="middle", dx=LABEL_GAP, color=ink)
-            .encode(text=alt.Text(y))
+            ranked.transform_filter(where).mark_point(
+                filled=True, size=POINT_SIZE, opacity=1, color=color
+            )
         )
     single: alt.LayerChart = alt.layer(*layers, data=data).properties(width=WIDTH, height=HEIGHT)
+    refusal = "sparkline() draws only sparklines that pass check(): this one fails."
     if by is None:
-        return single
+        return verified(finished(single, title), refusal)
     header = alt.Header(
         title=None, labelAngle=0, labelAlign="left", labelColor=ink, labelPadding=LABEL_GAP
     )
@@ -118,4 +116,4 @@ def sparkline(
         .transform_window(gestalt_row="row_number()")
         .resolve_scale(y="independent")
     )
-    return faceted
+    return verified(finished(faceted, title), refusal)

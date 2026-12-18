@@ -2,16 +2,22 @@
 
 import json
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 import altair as alt
 import pandas as pd
-from pandas.api import types
 
-from gestalt.form import verified
+from gestalt.fields import (
+    categories,
+    field_type,
+    require_columns,
+    require_numbers,
+    require_one_row_per,
+)
+from gestalt.form import finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
-from gestalt.theme import active_background, themed
+from gestalt.theme import active_background
 
 HEIGHT = 300
 """The plot's height in px; its width fills the container. gestalt's own choice: tall enough for
@@ -64,15 +70,11 @@ def lines(
     """
     if series is None and highlight is not None:
         raise ValueError("lines() highlights one of the series: there is no series=; pass one.")
-    _require_columns(data, [x, y] if series is None else [x, y, series])
+    require_columns("lines", data, [x, y] if series is None else [x, y, series])
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
-    repeats = int(data.duplicated(keys).sum())
-    if repeats:
-        raise ValueError(
-            f"lines() draws one point per {' and '.join(keys)}: {repeats} rows repeat one; "
-            "aggregate first."
-        )
+    require_one_row_per("lines", data, keys)
+    require_numbers("lines", data, [y])
     last = _last_points(data, x, y, keys[1:])
     points: alt.Chart = (
         alt.Chart(data.assign(**{LAST: last}))
@@ -83,7 +85,7 @@ def lines(
     chart = points
     if series is None:
         return verified(
-            _finished(chart, title), "lines() draws only lines that pass check(): this one fails."
+            finished(chart, title), "lines() draws only lines that pass check(): this one fails."
         )
     ends = data[last].sort_values(y, ascending=False, kind="stable")
     order = list(ends[series])
@@ -115,17 +117,11 @@ def lines(
     )
     with_legend = chart.encode(color=color)
     return verified(
-        _finished(named, title),
+        finished(named, title),
         "lines() names each line at its end: these names cannot all be placed legibly.",
-        fallback=_finished(alt.layer(*context, with_legend) if context else with_legend, title),
+        fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
-
-
-def _finished[C: alt.Chart | alt.LayerChart](chart: C, title: str | None) -> C:
-    """``chart`` carrying its theme and its title."""
-    themed_chart = themed(chart)
-    return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
 
 
 def _highlighted(
@@ -149,37 +145,21 @@ def _highlighted(
     return [name for name in order if name in wanted]
 
 
-def _require_columns(data: pd.DataFrame, fields: list[str]) -> None:
-    for field in fields:
-        if field not in data.columns:
-            columns = ", ".join(map(str, data.columns))
-            raise ValueError(
-                f"lines() draws columns of the data: {field!r} is not one of {columns}."
-            )
-
-
 def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:
     """The encoding of ``column`` on x or y, typed from its dtype."""
-    name = str(column.name)
-    if types.is_datetime64_any_dtype(column):
-        return channel(name, type="temporal")
-    if types.is_numeric_dtype(column) and not types.is_bool_dtype(column):
-        return channel(name, type="quantitative", scale=alt.Scale(zero=False))
-    return channel(name, type="nominal", sort=_categories(column))
-
-
-def _categories(column: pd.Series) -> list[Any]:
-    """A category column's values in order: a categorical's own, else as the data gives them."""
-    if isinstance(column.dtype, pd.CategoricalDtype):
-        return list(column.cat.categories)
-    return list(column.drop_duplicates())
+    name, kind = str(column.name), field_type(column)
+    if kind == "quantitative":
+        return channel(name, type=kind, scale=alt.Scale(zero=False))
+    if kind == "nominal":
+        return channel(name, type=kind, sort=categories(column))
+    return channel(name, type=kind)
 
 
 def _last_points(data: pd.DataFrame, x: str, y: str, series: list[str]) -> Any:
     """Which rows are their line's last point: the one with a y drawn farthest right."""
     at = data[x]
-    if not (types.is_datetime64_any_dtype(at) or types.is_numeric_dtype(at)):
-        at = at.map({value: i for i, value in enumerate(_categories(at))})
+    if field_type(at) == "nominal":
+        at = at.map({value: i for i, value in enumerate(categories(at))})
     drawn = at[data[y].notna()]
     if not series:
         return data.index == drawn.idxmax()

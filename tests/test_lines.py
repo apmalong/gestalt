@@ -117,7 +117,7 @@ def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_
     ("data", "fields", "message"),
     [
         (pd.concat([sales(), sales()]), {}, "aggregate first"),
-        (sales(), {"y": "revenue"}, "'revenue' is not one of"),
+        (sales(), {"y": "revenue"}, "'revenue' is not one; pick from"),
         (
             sales({f"Region {i}": 10 + 10 * i for i in range(6)}),
             {},
