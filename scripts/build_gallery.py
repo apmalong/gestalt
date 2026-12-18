@@ -37,6 +37,7 @@ from gestalt.palettes import (
     diverging,
     sequential,
 )
+from gestalt.theme import INK
 
 OUT = Path(__file__).parents[1] / "build" / "gallery" / "index.html"
 
@@ -65,6 +66,7 @@ TABLEAU10 = Palette(
 )
 VISIONS = {"protan": "machado", "deutan": "machado", "tritan": "brettel"}
 REGIONS = ["North", "South", "East", "West", "Central"]
+LAYOUT_WIDTHS = [390, 1280]  # a phone and a desktop
 
 
 # --- sample data -----------------------------------------------------------------------------
@@ -224,6 +226,57 @@ def kpis() -> pd.DataFrame:
     )
 
 
+def quarterly_sales() -> list[dict[str, Any]]:
+    """Four regions over six quarters; East and North end two units apart, so their end labels
+    collide. ``label_at`` is where a nudged label goes: the two pulled apart, the rest in place."""
+    ends = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 57)}
+    ends |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
+    nudged = {"East": 52.5, "North": 59.5}
+    return [
+        {
+            "region": region,
+            "quarter": f"2026-{3 * q + 1:02d}-01" if q < 4 else f"2027-{3 * (q - 4) + 1:02d}-01",
+            "sales": sales,
+            "label_at": nudged.get(region, sales),
+            "last": q == len(values) - 1,
+        }
+        for region, values in ends.items()
+        for q, sales in enumerate(values)
+    ]
+
+
+def end_labels(nudged: bool) -> alt.LayerChart:
+    """Lines named at their ends instead of in a legend (Tufte; Wilke, ch. 20). With ``nudged``,
+    the two labels that collide move apart."""
+    base = alt.Chart(pd.DataFrame(quarterly_sales())).encode(
+        x=alt.X("quarter:T", title=None), color=alt.Color("region:N", legend=None)
+    )
+    lines = base.mark_line(strokeWidth=2).encode(y=alt.Y("sales:Q", title="Sales ($k)"))
+    last = base.transform_filter("datum.last")
+    # Names in ink, not the series color: text reads against the background, not the line.
+    names = last.mark_text(align="left", dx=6).encode(
+        y="label_at:Q" if nudged else "sales:Q", text="region:N", color=alt.value(INK["light"])
+    )
+    result: alt.LayerChart = (lines + names).properties(width="container", height=200)
+    return result
+
+
+def layout_verdict(make: Callable[[], Any]) -> str:
+    """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
+    alt.theme.enable(gestalt.THEME_NAME)
+    problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
+    alt.theme.enable("default")
+    at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
+    if not problems:
+        return f'<p class="verdict ok">{at}: no problems</p>'
+    found = "".join(
+        f"<br>{p.rule}: {' and '.join(html.escape(i) for i in p.items)} cover each other by "
+        f"{p.measured:g}px at {p.width}px"
+        for p in problems
+    )
+    return f'<p class="verdict bad">{at}:{found}</p>'
+
+
 def focus_one() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", "East")
 
@@ -320,6 +373,8 @@ def build() -> str:
         "focus-hover": focus_hover,
         "bullet": bullets,
         "spark": sparklines,
+        "labels-collide": lambda: end_labels(nudged=False),
+        "labels-apart": lambda: end_labels(nudged=True),
     }
     for key, make in light_and_dark.items():
         specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
@@ -503,6 +558,15 @@ on its own scale (Few). The worst range takes the gray farthest from the backgro
 <p><code>gestalt.sparkline(..., by="region")</code>: a word-sized line per region, with its
 lowest, highest and last values marked and the last one written out (Tufte).</p>
 <div class="two">{chart_div("spark-light", fixed=True)}{chart_div("spark-dark", dark=True, fixed=True)}</div>
+</section>
+
+<section>
+<h2>Layout check: labels that collide</h2>
+<p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
+desktop width and measures where every label lands. Here East and North end two units apart, so
+their names cover each other; moving the two labels apart passes.</p>
+<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(lambda: end_labels(nudged=False))}</div>
+<div>{chart_div("labels-apart-light")}{layout_verdict(lambda: end_labels(nudged=True))}</div></div>
 </section>
 
 <footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>

@@ -1,16 +1,18 @@
-"""Check a palette against the color rules of ADR 0001."""
+"""Check a palette against the color rules (ADR 0001) or a chart against the layout rules (0004)."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import combinations
-from typing import Literal
+from typing import Any, Literal
 
+import altair as alt
 from coloraide import Color
 
+from gestalt import layout
 from gestalt.palettes import BACKGROUND_COLORS, Kind, Palette
 
 Vision = Literal["protan", "deutan", "tritan"]
-Rule = Literal["contrast", "color-blind separation", "lightness order", "arm balance"]
+Rule = Literal["contrast", "color-blind separation", "lightness order", "arm balance", "overlap"]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
@@ -23,9 +25,12 @@ _SIMULATION: dict[Vision, str] = {"protan": "machado", "deutan": "machado", "tri
 
 @dataclass(frozen=True)
 class Problem:
-    """One rule a palette breaks, with the colors involved, the measured value and the threshold.
+    """One rule a palette or chart breaks: what is involved, the measured value and the threshold.
 
-    ``vision`` names the simulated color-vision deficiency for a color-blind separation problem.
+    A palette problem names its ``colors``; ``vision`` names the simulated color-vision deficiency
+    for a color-blind separation problem. A layout problem names its ``items`` (such as
+    ``"label 'East'"``) and the container ``width`` it was measured at, or ``None`` for a chart of
+    fixed size; its ``colors`` are empty.
     """
 
     rule: Rule
@@ -33,11 +38,32 @@ class Problem:
     measured: float
     threshold: float
     vision: Vision | None = None
+    items: tuple[str, ...] = ()
+    width: int | None = None
 
 
-def check(palette: Palette) -> list[Problem]:
-    """Return every rule the palette breaks; an empty list means it passes."""
-    return _RULES[palette.kind](palette)
+def check(subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = 600) -> list[Problem]:
+    """Return every rule the palette or chart breaks; an empty list means it passes.
+
+    A chart is drawn by Vega (through vl-convert) and measured. One whose width is ``"container"``
+    is drawn at each of ``widths`` px; any other chart at its own size.
+    """
+    if isinstance(subject, Palette):
+        return _RULES[subject.kind](subject)
+    spec = subject.to_dict()
+    if spec.get("width") != "container":
+        return _layout(spec, None)
+    sizes = [widths] if isinstance(widths, int) else list(widths)
+    return [problem for width in sizes for problem in _layout({**spec, "width": width}, width)]
+
+
+def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
+    # Labels must not cover each other: Imhof (1975), via Christensen, Marks & Shieber (1995).
+    found = layout.labels(layout.scene(spec))
+    return [
+        Problem("overlap", (), round(depth, 1), 0, items=(a.name, b.name), width=width)
+        for a, b, depth in layout.overlaps(found)
+    ]
 
 
 def _categorical(palette: Palette) -> list[Problem]:
