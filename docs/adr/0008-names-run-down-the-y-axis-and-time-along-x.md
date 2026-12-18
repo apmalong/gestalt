@@ -19,5 +19,9 @@ cannot pick the wrong one.
 - There is no `horizontal=` or `orient=` option.
 - Nominal bars and dot rows sort by value, largest first (Few); dates and ordered categories
   keep their own order. There is no `sort=` option.
-- Small multiples of horizontal bars and of dots sit side by side, sharing the names at the
-  left; small multiples of vertical bars stack in rows, sharing the time axis, as `lines` does.
+- Small multiples of bars and of dots stack their panels one above another, each titled with
+  its series and filling the container's width, as `lines` stacks its rows; the axis along x
+  is labelled under the last panel only. Panels side by side, sharing one set of names, were the first
+  choice, but Vega-Lite gives each panel of a row the container's whole width, so a row of
+  panels overflows any screen; the owner chose stacking over a fixed width that would run off
+  a phone.

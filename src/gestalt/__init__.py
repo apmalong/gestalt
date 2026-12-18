@@ -4,6 +4,7 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 :func:`use_theme` to enable it.
 """
 
+from gestalt.bars import bars
 from gestalt.bullet import bullet
 from gestalt.check import Problem, check
 from gestalt.form import FallbackWarning
@@ -15,6 +16,7 @@ __all__ = [
     "FallbackWarning",
     "THEME_NAME",
     "Problem",
+    "bars",
     "bullet",
     "check",
     "lines",

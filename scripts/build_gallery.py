@@ -394,6 +394,20 @@ def focus_two() -> Any:
     )
 
 
+def region_bars() -> Any:
+    """Each region's sales in the last month, as horizontal bars, East in Focus."""
+    sales = region_sales()
+    last = sales[sales["month"] == sales["month"].max()]
+    return gestalt.bars(last, x="Sales index", y="region", highlight="East")
+
+
+def store_bars() -> Any:
+    """Two stores' monthly sales as small multiples of vertical bars."""
+    sales = store_sales()
+    two = sales[sales["store"].isin(["Leeds", "York"])]
+    return gestalt.bars(two, x="month", y="Sales index", series="store", small_multiples=True)
+
+
 def bullets() -> alt.VConcatChart:
     return gestalt.bullet(
         kpis(), x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
@@ -508,6 +522,8 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-one": focus_one,
     "focus-two": focus_two,
     "labelled": labelled,
+    "bars": region_bars,
+    "bars-over-time": store_bars,
     "bullet": bullets,
     "multiples": region_rows,
     "too-many": store_rows,
@@ -703,6 +719,17 @@ the rest in context gray, thinner, underneath (Few). Several series take the cat
 the order their lines end. Every line keeps its name.</p>
 <div class="two">{shown("focus-one-light")}{shown("focus-one-dark", dark=True)}</div>
 <div class="two" style="margin-top:16px">{shown("focus-two-light")}{shown("focus-two-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Bars</h2>
+<p><code>gestalt.bars()</code>: names down y draw horizontal bars, sorted largest first; dates
+along x draw vertical bars in date order (ADR 0008). Every bar starts at zero (Cleveland &amp;
+McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
+<div class="two">{shown("bars-light")}{shown("bars-dark", dark=True)}</div>
+<p>With <code>series=</code> and <code>small_multiples=True</code>: one panel per series, stacked,
+on shared scales.</p>
+<div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
 </section>
 
 <section>
