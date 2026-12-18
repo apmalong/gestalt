@@ -16,7 +16,7 @@ from gestalt.fields import (
     require_numbers,
     require_one_row_per,
 )
-from gestalt.form import fallen_back, finished, verified
+from gestalt.form import SMALL_MULTIPLES_INSTEAD, fallen_back, finished, too_many_colors, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.small_multiples import rows
@@ -31,11 +31,6 @@ recedes, so it is drawn thinner as well as gray; 1.5px against Altair's 2px is g
 FOCUS_STROKE = 2.5
 """Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
-
-_SMALL_MULTIPLES_INSTEAD = (
-    "gestalt drew small multiples instead; pass small_multiples=True to ask for this."
-)
-"""What a ``FallbackWarning`` says ``lines()`` drew for more series than colors (ADR 0006)."""
 
 
 def lines(
@@ -105,12 +100,12 @@ def lines(
     focus = order if highlight is None else highlighted("lines", highlight, order, str(series))
     if small_multiples:
         focus = [] if highlight is None else focus
-    refusal = _color_refusal(focus, highlighted=highlight is not None)
+    refusal = too_many_colors("lines", focus, highlighted=highlight is not None)
     if refusal is not None and highlight is not None:
         raise ValueError(refusal)
     if refusal is not None:
         gray = rows(frame, x_axis, y_axis, y, series, dict.fromkeys(order, CONTEXT_GRAY))
-        return fallen_back(finished(gray, title), refusal, _SMALL_MULTIPLES_INSTEAD)
+        return fallen_back(finished(gray, title), refusal, SMALL_MULTIPLES_INSTEAD)
     colors = dict(zip(focus, _palette(), strict=False))
     line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     if small_multiples:
@@ -152,20 +147,6 @@ def lines(
 def _palette() -> tuple[str, ...]:
     """The categorical colors for the active background."""
     return categorical(active_background() == "dark").colors
-
-
-def _color_refusal(colored: list[Any], highlighted: bool) -> str | None:
-    """Why the series ``colored`` cannot each take a color of their own, or ``None`` if they can:
-    the reader could not tell apart more than the palette has."""
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) <= len(palette):
-        return None
-    fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
-    return (
-        f"lines() tells series apart by color: {len(colored)} series is more than the "
-        f"{len(palette)} colors of the {background} palette; {fix}."
-    )
 
 
 def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:

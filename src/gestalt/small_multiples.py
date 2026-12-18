@@ -90,6 +90,19 @@ def rows(
     return stacked
 
 
+def stacked(panels: list[alt.LayerChart]) -> alt.VConcatChart:
+    """``panels``, each already titled with its series, one above another on shared scales.
+    Each fills the container's width, names and axes included: Vega-Lite would give side-by-side
+    panels the whole width each (ADR 0008). A Group step apart, so each title groups with its own
+    panel (proximity: ADR 0004)."""
+    chart: alt.VConcatChart = (
+        alt.vconcat(*panels, spacing=SPACING[2])
+        .resolve_scale(x="shared", y="shared")
+        .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+    )
+    return chart
+
+
 def _dots(data: pd.DataFrame, y: str) -> pd.DataFrame:
     """The lowest and highest points in ink, then the last in the Highlight, drawn on top."""
     background = active_background()

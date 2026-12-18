@@ -7,6 +7,7 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 from gestalt.bars import bars
 from gestalt.bullet import bullet
 from gestalt.check import Problem, check
+from gestalt.dots import dots
 from gestalt.form import FallbackWarning
 from gestalt.lines import lines
 from gestalt.theme import DARK_THEME_NAME, THEME_NAME, theme_config, use_theme
@@ -19,6 +20,7 @@ __all__ = [
     "bars",
     "bullet",
     "check",
+    "dots",
     "lines",
     "theme_config",
     "use_theme",

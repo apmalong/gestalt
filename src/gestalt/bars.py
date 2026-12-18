@@ -8,6 +8,7 @@ import pandas as pd
 
 from gestalt.fields import (
     Value,
+    by_median,
     categories,
     field_type,
     highlighted,
@@ -18,6 +19,7 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
+from gestalt.small_multiples import stacked as small_multiples_stacked
 from gestalt.theme import INK, SPACING, active_background
 
 BAR_WIDTH = SPACING[2]
@@ -95,10 +97,7 @@ def bars(
         focus = highlighted("bars", highlight, categories(data[colored]), colored)
         data = data.assign(**{_FOCUS: data[colored].isin(focus)})
     band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
-    # Every panel lists the names in one order: by their median across the series, which is each
-    # bar's own value when there is no series (Cleveland, *Visualizing Data*, 1993).
-    medians = data.groupby(named, sort=False, observed=True)[value].median()
-    order = list(medians.sort_values(ascending=False, kind="stable").index)
+    order = by_median(data, named, value)  # one order in every panel
     # The axis a bar's length is read on, and the one its name or date sits on.
     across, down = ("x", "y") if horizontal else ("y", "x")
     zero = alt.Chart().mark_rule(color=ink).encode(**{across: alt.datum(0)})
@@ -137,20 +136,15 @@ def bars(
         chart = panel(data, last=True, height=step if horizontal else HEIGHT)
         return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
     groups = categories(data[series])
-    stacked = [
+    panels = [
         panel(
             data[data[series] == group], i == len(groups) - 1, step if horizontal else PANEL_HEIGHT
         ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
         for i, group in enumerate(groups)
     ]
-    # The panels, names and axes included, fit the container's width (as in ``lines``).
-    multiples: alt.VConcatChart = (
-        alt.vconcat(*stacked, spacing=SPACING[2])
-        .resolve_scale(x="shared", y="shared")
-        .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
-    )
     return verified(
-        finished(multiples, title), "bars() draws only small multiples that pass check()"
+        finished(small_multiples_stacked(panels), title),
+        "bars() draws only small multiples that pass check()",
     )
 
 

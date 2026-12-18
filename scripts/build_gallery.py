@@ -408,6 +408,19 @@ def store_bars() -> Any:
     return gestalt.bars(two, x="month", y="Sales index", series="store", small_multiples=True)
 
 
+def city_ratings() -> pd.DataFrame:
+    """Six cities' ratings over three years."""
+    cities = ["Oslo", "Lima", "Pune", "Accra", "Hanoi", "Quito"]
+    ratings = [3, 8, 5, 6.5, 4, 7, 3.5, 7.2, 5.6, 6, 4.8, 7.4, 4.1, 6.8, 6.2, 5.5, 5.3, 7.9]
+    years = [year for year in ("2025", "2026", "2027") for _ in cities]
+    return pd.DataFrame({"city": cities * 3, "year": years, "rating": ratings})
+
+
+def city_dots() -> Any:
+    """Each city's rating in each year: Cleveland's multiway dot plot."""
+    return gestalt.dots(city_ratings(), x="rating", y="city", series="year")
+
+
 def bullets() -> alt.VConcatChart:
     return gestalt.bullet(
         kpis(), x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
@@ -524,6 +537,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "labelled": labelled,
     "bars": region_bars,
     "bars-over-time": store_bars,
+    "dots": city_dots,
     "bullet": bullets,
     "multiples": region_rows,
     "too-many": store_rows,
@@ -730,6 +744,13 @@ McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
 <p>With <code>series=</code> and <code>small_multiples=True</code>: one panel per series, stacked,
 on shared scales.</p>
 <div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Dots</h2>
+<p><code>gestalt.dots()</code>: Cleveland's dot plot, one dot per city and year on one scale that
+spans the data, rows by their median, and a legend in the order the first row's dots sit.</p>
+<div class="two">{shown("dots-light")}{shown("dots-dark", dark=True)}</div>
 </section>
 
 <section>

@@ -1,15 +1,22 @@
 """What every Form does with the chart it builds: verify it, and fall back or refuse (ADR 0006)."""
 
 import warnings
-from typing import cast
+from typing import Any, cast
 
 import altair as alt
 
 from gestalt.check import Problem, check
-from gestalt.theme import TopLevel, themed
+from gestalt.palettes import categorical
+from gestalt.theme import TopLevel, active_background, themed
 
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
+
+
+SMALL_MULTIPLES_INSTEAD = (
+    "gestalt drew small multiples instead; pass small_multiples=True to ask for this."
+)
+"""What a ``FallbackWarning`` says a Form drew for more series than colors (ADR 0006, 0007)."""
 
 
 class FallbackWarning(UserWarning):
@@ -40,6 +47,20 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
         raise ValueError(refusal)
     warnings.warn(f"{refusal} {instead}", FallbackWarning, stacklevel=3)
     return fallback
+
+
+def too_many_colors(form: str, colored: list[Any], highlighted: bool) -> str | None:
+    """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
+    if they can: the reader could not tell apart more than the palette has."""
+    background = active_background()
+    palette = categorical(background == "dark").colors
+    if len(colored) <= len(palette):
+        return None
+    fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
+    return (
+        f"{form}() tells series apart by color: {len(colored)} series is more than the "
+        f"{len(palette)} colors of the {background} palette; {fix}."
+    )
 
 
 def _described(problems: list[Problem]) -> str:
