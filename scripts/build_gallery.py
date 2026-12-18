@@ -290,9 +290,13 @@ def alphabetical_legend() -> alt.Chart:
     return line_chart().encode(color=alt.Color("region:N", title="Region"))
 
 
-def names_by_label() -> alt.LayerChart:
-    """The same lines named by ``gestalt.label()``, which moves colliding names apart."""
-    return gestalt.label(quarterly_lines())
+def names_by_lines() -> alt.Chart | alt.LayerChart:
+    """The same lines drawn by ``gestalt.lines()``, which moves colliding names apart."""
+    sales = pd.DataFrame(quarterly_sales()).drop(columns="last")
+    sales["quarter"] = pd.to_datetime(sales["quarter"])
+    return gestalt.lines(
+        sales.rename(columns={"sales": "Sales ($k)"}), "quarter", "Sales ($k)", "region"
+    )
 
 
 def small_multiples(spacing: int | None) -> alt.FacetChart:
@@ -366,12 +370,10 @@ def focus_one() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", "East")
 
 
-def labelled() -> alt.LayerChart:
-    return gestalt.label(line_chart())
-
-
-def labelled_focus() -> alt.LayerChart:
-    return gestalt.label(gestalt.focus(line_chart(), "region", "East"))
+def labelled() -> alt.Chart | alt.LayerChart:
+    sales = pd.DataFrame(regions_by_month()).rename(columns={"index": "Sales index"})
+    sales["month"] = pd.to_datetime(sales["month"])
+    return gestalt.lines(sales, x="month", y="Sales index", series="region")
 
 
 def focus_two() -> alt.LayerChart:
@@ -470,7 +472,6 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-two": focus_two,
     "focus-hover": focus_hover,
     "labelled": labelled,
-    "labelled-focus": labelled_focus,
     "bullet": bullets,
     "spark": sparklines,
 }
@@ -493,7 +494,7 @@ def build() -> str:
         return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
 
     specs["labels-collide-light"] = spec(names_by_hand, gestalt.THEME_NAME)
-    specs["labels-apart-light"] = spec(names_by_label, gestalt.THEME_NAME)
+    specs["labels-apart-light"] = spec(names_by_lines, gestalt.THEME_NAME)
     specs["legend-alphabetical-light"] = spec(alphabetical_legend, gestalt.THEME_NAME)
     specs["legend-ordered-light"] = spec(line_chart, gestalt.THEME_NAME)
     specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
@@ -666,13 +667,13 @@ East in focus.</p>
 </section>
 
 <section>
-<h2>Direct labels</h2>
-<p><code>gestalt.label(chart)</code> names each line at its end, in place of the legend (Wilke).
-Each name takes its line's hue, darkened or lightened just enough to read as text.</p>
+<h2>Lines</h2>
+<p><code>gestalt.lines(sales, x="month", y="Sales index", series="region")</code> builds the chart
+from the data and checks it before returning it. Each line is named at its end, in place of a
+legend (Wilke), in its line's hue, darkened or lightened just enough to read as text. When the
+names cannot all be placed legibly, it draws a legend in the order the lines end instead and warns
+with a <code>FallbackWarning</code>.</p>
 <div class="two">{shown("labelled-light")}{shown("labelled-dark", dark=True)}</div>
-<p style="margin-top:24px">On a <code>focus()</code> chart each name takes its own line's color: East in the highlight,
-the rest in a gray dark enough to read.</p>
-<div class="two">{shown("labelled-focus-light")}{shown("labelled-focus-dark", dark=True)}</div>
 </section>
 
 <section>
@@ -694,10 +695,10 @@ lowest, highest and last values marked and the last one written out (Tufte).</p>
 <p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
 desktop width and measures where every label lands. Here East and North end three units apart.
 Written at their line ends by hand, their names cover each other, and each sits as near the other
-line as its own, so a reader can't tell which is which. <code>gestalt.label()</code> moves the
+line as its own, so a reader can't tell which is which. <code>gestalt.lines()</code> moves the
 two names apart, each the least it can and in the order of their lines, and passes.</p>
 <div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
-<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_label)}</div></div>
+<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_lines)}</div></div>
 </section>
 
 <section>

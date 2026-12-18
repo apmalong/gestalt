@@ -12,14 +12,17 @@ A Python package for building data visualizations with [Altair](https://altair-v
 
 ## Usage
 
+Say what chart you want; gestalt builds it from the data, checks it and returns an ordinary Altair chart:
+
 ```python
-import altair as alt
 import gestalt
 
 gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 
-alt.Chart(df).mark_line().encode(x="date:T", y="value:Q")
+gestalt.lines(df, x="month", y="sales", series="region")
 ```
+
+Each Form (`lines` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Focus
 
@@ -42,24 +45,18 @@ Pass `on="hover"` to let the reader choose: the series under the pointer (the ne
 
 `focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
-## Direct labels
+## Lines
 
-Name each line at its end instead of in a legend, so the reader never looks away from the data (Wilke, *Fundamentals of Data Visualization*, 2019, ch. 20):
-
-```python
-lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region:N")
-gestalt.label(lines)
-```
-
-Each name sits 4px right of its line's last point, vertically centred on it, and the chart makes room for the names. Names of lines that end close together move apart: vertically only, in the order of their lines, by the least total distance, 4px apart and inside the plot. The move is worked out once, when `label()` runs, at the chart's height, so it holds at any width; a chart whose height is `"container"` is not moved. When there isn't room for every name, some still overlap, and `check()` says so. Each takes its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). The color legend goes, since the names replace it; any other legend stays. The series are the field on color, or with no color the field on detail; when that is ambiguous, `label()` asks for it with `field=`. The line ends are where Vega draws them, so aggregates (`y="mean(sales):Q"`) and time units work.
-
-It also names the lines of a `focus()` chart, each in its own line's color, so the focus stands out in its names too:
+Change over time, each line named where it ends instead of in a legend, so the reader never looks away from the data (Wilke, *Fundamentals of Data Visualization*, 2019, ch. 20):
 
 ```python
-gestalt.label(gestalt.focus(lines, "region", "East"))
+gestalt.lines(df, x="month", y="sales", series="region", title="Sales by region")
 ```
 
-`label()` takes a line chart, or layers of line charts such as `focus()` returns, and gives back an ordinary Altair layered chart. Label the lines first, then layer, facet or concatenate the result; a composed chart, another mark or lines with an `order` encoding raise `ValueError`. So does a chart whose colors change with a selection, such as `focus(on="hover")`, since each name's color is fixed when `label()` runs.
+- **Colors:** each series takes the next categorical color in the order the lines end, top to bottom. More series than the palette has colors (five on light, six on dark) raise `ValueError`: the reader could not tell them apart.
+- **Names:** each sits 4px right of its line's last point, in its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). Names of lines that end close together move apart: vertically only, in the order of their lines, by the least total distance.
+- **Fallback:** when the names still cannot be told apart (lines that end almost together), the chart gets a legend in the order the lines end (Huestegge & Philipp, 2011) and a `FallbackWarning`.
+- **Axes:** a category column on x runs in the order the data gives (or a categorical's own order). The y axis spans the data rather than zero, since a line's message is its slope (Few).
 
 ## Bullet graphs
 

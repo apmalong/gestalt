@@ -100,3 +100,12 @@ def use_theme(dark: bool = False) -> None:
     Vega charts cannot follow the page's dark-mode setting, so the choice is explicit.
     """
     alt.theme.enable(DARK_THEME_NAME if dark else THEME_NAME)
+
+
+def themed[C: (alt.Chart, alt.LayerChart)](chart: C) -> C:
+    """A copy of ``chart`` carrying the config of the gestalt theme for the active background, so
+    it looks the same wherever it is shown or saved, with or without ``use_theme()``."""
+    copy: C = chart.copy()
+    config = theme_config(active_background() == "dark")["config"]
+    copy.config = alt.Config.from_dict(dict(config))
+    return copy
