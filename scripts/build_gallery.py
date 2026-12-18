@@ -363,6 +363,12 @@ VERDICTS: dict[str, Verdict] = {
         f"{measured:g} entries are out of the order the lines end: sort the legend "
         f"{', '.join(items)}"
     ),
+    "shared scales": lambda items, _, __: (
+        f"the panels have independent {items[0]} scales, so they cannot be compared by position"
+    ),
+    "panel height": lambda items, measured, needed: (
+        f"{items[0]} is only {measured:g}px tall (needs {needed:g}px)"
+    ),
 }
 
 
