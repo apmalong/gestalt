@@ -6,7 +6,7 @@ from typing import Any
 import altair as alt
 
 from gestalt.palettes import band_colors, bands
-from gestalt.theme import INK, active_background
+from gestalt.theme import INK, SPACING, active_background
 
 BAND_HEIGHT = 24
 """Height of the bands, in px: the full height of one bullet. Few (2006), "Bullet Graph Design
@@ -19,9 +19,12 @@ TARGET_LENGTH = 16
 perpendicular to the bar, taller than the measure but shorter than the bands."""
 TARGET_THICKNESS = 2
 """Thickness of the target tick, in px: Few (2006) draws it as a line, about as thin as text."""
-ROW_GAP = 12
-"""Space between two bullets, in px, beyond the axis each one draws: enough that each bullet
-reads as one group with its own axis (Ware, *Information Visualization*, 2004: proximity)."""
+LABEL_GAP = SPACING[1]
+"""Space between a bullet's name and its bands, in px: one step of the Spacing scale, inside the
+bullet's Group (ADR 0004)."""
+ROW_GAP = SPACING[2]
+"""Space between two bullets, in px, beyond the axis each one draws: the step above LABEL_GAP, so
+each bullet reads as one Group with its own name and axis (Gestalt proximity, ADR 0004)."""
 
 _ORDER = "gestalt_bullet_order"
 MIN_RANGES = 2
@@ -54,7 +57,11 @@ def bullet(
     ink = INK[background]
     # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
     # Vega-Lite's left-hand facet labels do not line up.
-    y = alt.Y(f"{label}:N", title=None, axis=alt.Axis(domain=False, labelColor=ink, labelPadding=8))
+    y = alt.Y(
+        f"{label}:N",
+        title=None,
+        axis=alt.Axis(domain=False, labelColor=ink, labelPadding=LABEL_GAP),
+    )
 
     # Folded widest first, so each narrower band is drawn over the wider ones behind it.
     band_layer = (

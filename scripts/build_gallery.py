@@ -283,9 +283,10 @@ def small_multiples(spacing: int | None) -> alt.FacetChart:
     return result
 
 
-def layout_verdict(make: Callable[[], Any]) -> str:
-    """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
-    with themed(gestalt.THEME_NAME):
+def layout_verdict(make: Callable[[], Any], theme: str = gestalt.THEME_NAME) -> str:
+    """The chart's check() result under the theme, at the gallery's phone and desktop widths if it
+    fills its container, as HTML."""
+    with themed(theme):
         chart = make()
         problems = gestalt.check(chart, widths=LAYOUT_WIDTHS)
         sized = chart.to_dict().get("width") == "container"  # else measured as drawn
@@ -402,28 +403,38 @@ def chart_div(key: str, dark: bool = False, fixed: bool = False) -> str:
     return f'<div class="{cls}"><div class="vis" data-spec="{html.escape(key)}"></div></div>'
 
 
+KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
+    "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
+    "heat": ("Sequential", "Visits by hour: viridis, low values near the background", heatmap),
+    "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
+    "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
+}
+GALLERY: dict[str, Callable[[], Any]] = {
+    **{key: make for key, (_, _, make) in KINDS.items()},
+    "focus-one": focus_one,
+    "focus-two": focus_two,
+    "focus-hover": focus_hover,
+    "bullet": bullets,
+    "spark": sparklines,
+}
+"""gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
+(tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
+
+
 def build() -> str:
     specs: dict[str, dict[str, Any]] = {
         "before": spec(line_chart, "default"),
         "after": spec(line_chart, gestalt.THEME_NAME),
     }
-    kinds = {
-        "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
-        "heat": ("Sequential", "Visits by hour: viridis, low values near the background", heatmap),
-        "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
-        "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
-    }
-    light_and_dark: dict[str, Callable[[], Any]] = {
-        **{key: make for key, (_, _, make) in kinds.items()},
-        "focus-one": focus_one,
-        "focus-two": focus_two,
-        "focus-hover": focus_hover,
-        "bullet": bullets,
-        "spark": sparklines,
-    }
-    for key, make in light_and_dark.items():
-        specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
-        specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
+    verdicts: dict[str, str] = {}
+    for key, make in GALLERY.items():
+        for tone, theme in (("light", gestalt.THEME_NAME), ("dark", gestalt.DARK_THEME_NAME)):
+            specs[f"{key}-{tone}"] = spec(make, theme)
+            verdicts[f"{key}-{tone}"] = layout_verdict(make, theme)
+
+    def shown(key: str, dark: bool = False, fixed: bool = False) -> str:
+        return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
+
     specs["labels-collide-light"] = spec(lambda: end_labels(nudged=False), gestalt.THEME_NAME)
     specs["labels-apart-light"] = spec(lambda: end_labels(nudged=True), gestalt.THEME_NAME)
     specs["panels-touching-light"] = spec(lambda: small_multiples(spacing=0), gestalt.THEME_NAME)
@@ -470,9 +481,9 @@ def build() -> str:
 
     kind_sections = "".join(
         f"<section class=pair><h3>{html.escape(title)}<small>{html.escape(note)}</small></h3>"
-        f"<div class=two>{chart_div(f'{key}-light')}{chart_div(f'{key}-dark', dark=True)}</div>"
+        f"<div class=two>{shown(f'{key}-light')}{shown(f'{key}-dark', dark=True)}</div>"
         "</section>"
-        for key, (title, note, _) in kinds.items()
+        for key, (title, note, _) in KINDS.items()
     )
     specs_json = json.dumps(specs).replace("</", "<\\/")
 
@@ -520,6 +531,7 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .sw i{{flex:1;height:26px;border-radius:3px;min-width:8px}}
 .grid td span{{display:block;font-size:14px;margin-top:6px}}
 .bad{{color:var(--hot);font-weight:600}}.ok{{font-weight:600}}
+.verdict{{font-size:14px;margin:8px 0 0}}
 .scroll{{overflow-x:auto}}
 code{{font-size:14px;overflow-wrap:anywhere}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
@@ -582,8 +594,8 @@ default for comparison.</p>
 <p><code>gestalt.focus(chart, "region", "East")</code> draws the chosen series in the highlight and
 the rest in context gray, thinner, underneath (Few). Several values take the categorical colors in
 order.</p>
-<div class="two">{chart_div("focus-one-light")}{chart_div("focus-one-dark", dark=True)}</div>
-<div class="two" style="margin-top:16px">{chart_div("focus-two-light")}{chart_div("focus-two-dark", dark=True)}</div>
+<div class="two">{shown("focus-one-light")}{shown("focus-one-dark", dark=True)}</div>
+<div class="two" style="margin-top:16px">{shown("focus-two-light")}{shown("focus-two-dark", dark=True)}</div>
 </section>
 
 <section>
@@ -591,21 +603,21 @@ order.</p>
 <p>With <code>on="hover"</code> the reader picks the series: point at a line, or tap it, and it
 comes to the front in the highlight. Move away and the chart returns to its starting view, here
 East in focus.</p>
-<div class="two">{chart_div("focus-hover-light")}{chart_div("focus-hover-dark", dark=True)}</div>
+<div class="two">{shown("focus-hover-light")}{shown("focus-hover-dark", dark=True)}</div>
 </section>
 
 <section>
 <h2>Bullet graphs</h2>
 <p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative bands, each row
 on its own scale (Few). The worst range takes the gray farthest from the background.</p>
-<div class="two">{chart_div("bullet-light", fixed=True)}{chart_div("bullet-dark", dark=True, fixed=True)}</div>
+<div class="two">{shown("bullet-light", fixed=True)}{shown("bullet-dark", dark=True, fixed=True)}</div>
 </section>
 
 <section>
 <h2>Sparklines</h2>
 <p><code>gestalt.sparkline(..., by="region")</code>: a word-sized line per region, with its
 lowest, highest and last values marked and the last one written out (Tufte).</p>
-<div class="two">{chart_div("spark-light", fixed=True)}{chart_div("spark-dark", dark=True, fixed=True)}</div>
+<div class="two">{shown("spark-light", fixed=True)}{shown("spark-dark", dark=True, fixed=True)}</div>
 </section>
 
 <section>

@@ -29,6 +29,13 @@ dark. Each is softer than pure black or white, because maximum luminance contras
 and vibrate against its background (Ware, *Information Visualization: Perception for Design*)."""
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
+SPACING = (4, 8, 16, 32)
+"""The Spacing scale, in px. Things in one Group sit one step apart; separate Groups at least the
+next step up. Each step doubles the one before, so a step up always clears the 1.5 times that
+makes people group by proximity: Kubovy, Holcombe & Wagemans, "On the lawfulness of grouping by
+proximity" (1998), via Wagemans et al., "A century of Gestalt psychology in visual perception"
+(2012). The values themselves are gestalt's own choice (ADR 0004)."""
+
 
 def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
     """Return the theme's Vega-Lite config for the light or dark background."""
@@ -57,7 +64,7 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
                 "labelColor": CONTEXT_GRAY,
                 "titleColor": CONTEXT_GRAY,
                 "titleFontWeight": "normal",
-                "labelPadding": 4,
+                "labelPadding": SPACING[0],  # axis labels sit one step from their plot area
             },
             "legend": {
                 "labelColor": CONTEXT_GRAY,
