@@ -109,25 +109,26 @@ for problem in check(mine):
 
 ## Layout check
 
-`check()` also takes any Altair chart. It has Vega lay the chart out (through `vl-convert-python`, with no browser), measures where every label lands, and returns the layout rules the chart breaks (ADR 0004):
+`check()` also takes any Altair chart. It has Vega lay the chart out (through `vl-convert-python`, with no browser), measures where each text label the chart draws lands, and returns the layout rules the chart breaks (ADR 0004):
 - **Overlap:** no text label covers another (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
+
+Axis labels, titles and legends are Vega's own and are not measured yet.
 
 ```python
 import altair as alt
+import pandas as pd
+
 import gestalt
 
 gestalt.use_theme()
-base = alt.Chart(df).encode(x="quarter:T", y="sales:Q")
-lines = base.mark_line().encode(color="region:N")
-names = base.transform_filter("datum.last").mark_text(align="left", dx=6).encode(text="region:N")
-chart = (lines + names).properties(width="container")
+ends = pd.DataFrame({"region": ["East", "North"], "quarter": ["2027-04-01"] * 2, "sales": [55, 57]})
+names = alt.Chart(ends).mark_text(align="left").encode(x="quarter:T", y="sales:Q", text="region:N")
+chart = names.properties(width="container", height=200)
 for problem in gestalt.check(chart, widths=[390, 1280]):
     print(problem.rule, problem.items, problem.measured, problem.width)
-# overlap ("label 'East'", "label 'North'") 6 390
-# overlap ("label 'East'", "label 'North'") 6 1280
+# overlap ("label 'East'", "label 'North'") 4.3 390
+# overlap ("label 'East'", "label 'North'") 4.3 1280
 ```
-
-The output is from the gallery's example, where East and North end two units apart.
 
 A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. `measured` is how far the two labels cover each other, in px. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
 

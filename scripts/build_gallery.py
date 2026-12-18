@@ -18,7 +18,8 @@ import argparse
 import html
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -229,31 +230,33 @@ def kpis() -> pd.DataFrame:
 def quarterly_sales() -> list[dict[str, Any]]:
     """Four regions over six quarters; East and North end two units apart, so their end labels
     collide. ``label_at`` is where a nudged label goes: the two pulled apart, the rest in place."""
-    ends = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 57)}
-    ends |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
+    quarters = ["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01", "2027-01-01", "2027-04-01"]
+    series = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 57)}
+    series |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
     nudged = {"East": 52.5, "North": 59.5}
     return [
         {
             "region": region,
-            "quarter": f"2026-{3 * q + 1:02d}-01" if q < 4 else f"2027-{3 * (q - 4) + 1:02d}-01",
+            "quarter": quarter,
             "sales": sales,
             "label_at": nudged.get(region, sales),
-            "last": q == len(values) - 1,
+            "last": quarter == quarters[-1],
         }
-        for region, values in ends.items()
-        for q, sales in enumerate(values)
+        for region, values in series.items()
+        for quarter, sales in zip(quarters, values, strict=True)
     ]
 
 
 def end_labels(nudged: bool) -> alt.LayerChart:
-    """Lines named at their ends instead of in a legend (Tufte; Wilke, ch. 20). With ``nudged``,
-    the two labels that collide move apart."""
+    """Lines named at their ends instead of in a legend (Tufte, *The Visual Display of
+    Quantitative Information*; Wilke, *Fundamentals of Data Visualization*, ch. 20). With
+    ``nudged``, the two labels that collide move apart. The names are in ink, as in
+    ``sparkline()`` and ``bullet()``: text is read against the background, not against its line."""
     base = alt.Chart(pd.DataFrame(quarterly_sales())).encode(
         x=alt.X("quarter:T", title=None), color=alt.Color("region:N", legend=None)
     )
     lines = base.mark_line(strokeWidth=2).encode(y=alt.Y("sales:Q", title="Sales ($k)"))
     last = base.transform_filter("datum.last")
-    # Names in ink, not the series color: text reads against the background, not the line.
     names = last.mark_text(align="left", dx=6).encode(
         y="label_at:Q" if nudged else "sales:Q", text="region:N", color=alt.value(INK["light"])
     )
@@ -263,9 +266,8 @@ def end_labels(nudged: bool) -> alt.LayerChart:
 
 def layout_verdict(make: Callable[[], Any]) -> str:
     """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
-    alt.theme.enable(gestalt.THEME_NAME)
-    problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
-    alt.theme.enable("default")
+    with themed(gestalt.THEME_NAME):
+        problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
     at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
@@ -306,11 +308,21 @@ def sparklines() -> alt.LayerChart | alt.FacetChart:
     )
 
 
+@contextmanager
+def themed(theme: str) -> Iterator[None]:
+    """Enable the named Altair theme for the block, then return to Altair's default."""
+    alt.theme.enable(theme)
+    try:
+        yield
+    finally:
+        alt.theme.enable("default")
+
+
 def spec(make: Callable[[], Any], theme: str) -> dict[str, Any]:
     """The Vega-Lite spec of the chart ``make`` builds under the named Altair theme. The theme is
     on while the chart is built, because gestalt's helpers read its background as they build."""
-    alt.theme.enable(theme)
-    result: dict[str, Any] = make().to_dict()
+    with themed(theme):
+        result: dict[str, Any] = make().to_dict()
     if result.get("width") == "container":
         # Fit the whole chart, legend and axis labels included, inside its panel. By default Vega
         # sizes only the plot to the container and adds the legend outside it, so the chart's
@@ -373,13 +385,12 @@ def build() -> str:
         "focus-hover": focus_hover,
         "bullet": bullets,
         "spark": sparklines,
-        "labels-collide": lambda: end_labels(nudged=False),
-        "labels-apart": lambda: end_labels(nudged=True),
     }
     for key, make in light_and_dark.items():
         specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
         specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
-    alt.theme.enable("default")
+    specs["labels-collide-light"] = spec(lambda: end_labels(nudged=False), gestalt.THEME_NAME)
+    specs["labels-apart-light"] = spec(lambda: end_labels(nudged=True), gestalt.THEME_NAME)
 
     # What color-blind readers see.
     cvd_rows = []
@@ -624,7 +635,6 @@ def write_images(folder: Path) -> list[Path]:
         "after.png": spec(lambda: line_chart().properties(width=560), gestalt.THEME_NAME),
         "color-blind.png": spec(color_blind_swatches, gestalt.THEME_NAME),
     }
-    alt.theme.enable("default")
     written = []
     for name, chart_spec in images.items():
         path = folder / name

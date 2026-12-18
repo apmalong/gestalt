@@ -45,8 +45,9 @@ class Problem:
 def check(subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = 600) -> list[Problem]:
     """Return every rule the palette or chart breaks; an empty list means it passes.
 
-    A chart is drawn by Vega (through vl-convert) and measured. One whose width is ``"container"``
-    is drawn at each of ``widths`` px; any other chart at its own size.
+    A chart is drawn by Vega (through vl-convert) and measured. One whose top-level width is
+    ``"container"`` is drawn at each of ``widths`` px; any other chart at its own size. The 600px
+    default is gestalt's own choice, a common width for a chart in a page of text.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)
@@ -58,10 +59,15 @@ def check(subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = 60
 
 
 def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
-    # Labels must not cover each other: Imhof (1975), via Christensen, Marks & Shieber (1995).
+    """The layout rules one drawing of the chart breaks.
+
+    Overlap: no text label may cover another, a principle of name placement from Imhof,
+    "Positioning names on maps" (1975), via Christensen, Marks & Shieber, "An empirical study of
+    algorithms for point-feature label placement" (1995).
+    """
     found = layout.labels(layout.scene(spec))
     return [
-        Problem("overlap", (), round(depth, 1), 0, items=(a.name, b.name), width=width)
+        Problem("overlap", (), float(round(depth, 1)), 0, items=(a.name, b.name), width=width)
         for a, b, depth in layout.overlaps(found)
     ]
 
