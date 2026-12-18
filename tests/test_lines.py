@@ -1,8 +1,10 @@
+import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
 import pandas as pd
 import pytest
+import vl_convert as vlc
 
 import gestalt
 from gestalt.palettes import CONTEXT_GRAY, highlight
@@ -145,7 +147,8 @@ def test_a_highlight_draws_its_series_on_top_in_color_and_the_rest_in_gray(dark:
     assert context["encoding"]["color"] == {"value": CONTEXT_GRAY}
     assert focused["encoding"]["color"]["scale"]["range"] == [highlight(dark)]
     colors = name_colors(chart)
-    assert len({colors[name] for name in ENDS if name != "East"} | {colors["East"]}) == 2
+    context_names = {colors[name] for name in ENDS if name != "East"}
+    assert len(context_names) == 1 and colors["East"] not in context_names
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
@@ -170,10 +173,38 @@ def test_a_highlight_lets_more_series_than_colors_be_drawn_as_context() -> None:
     ("fields", "message"),
     [
         ({"series": "region", "highlight": "Atlantis"}, "'Atlantis' is not one of"),
-        ({"highlight": "East"}, "pass series="),
+        ({"highlight": "East"}, "there is no series="),
+        ({"series": "region", "highlight": []}, "the list is empty"),
     ],
-    ids=["not a series", "no series"],
+    ids=["not a series", "no series", "empty"],
 )
-def test_a_highlight_that_names_no_series_is_refused(fields: dict[str, str], message: str) -> None:
+def test_a_highlight_that_names_no_series_is_refused(fields: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         gestalt.lines(sales(), x="month", y="sales", **fields)
+
+
+def test_a_highlighted_line_is_drawn_over_the_gray_ones() -> None:
+    gestalt.use_theme()
+    chart = gestalt.lines(sales(), x="month", y="sales", series="region", highlight="East")
+
+    svg = vlc.vegalite_to_svg(chart.to_dict())
+
+    strokes = re.findall(r'aria-roledescription="line mark"[^>]*stroke="(#[0-9a-fA-F]{6})"', svg)
+    assert strokes[-1].lower() == highlight().lower()
+    assert {s.lower() for s in strokes[:-1]} == {CONTEXT_GRAY.lower()}
+
+
+def test_a_highlighted_chart_falls_back_to_a_legend_for_its_focus() -> None:
+    # Three lines that start apart and end together: their names cannot be told apart.
+    close = pd.DataFrame(
+        [
+            {"month": month, "region": region, "sales": value}
+            for region, start in {"A": 90, "B": 50, "C": 10}.items()
+            for month, value in zip(MONTHS[:2], (start, 50), strict=True)
+        ]
+    )
+
+    with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
+        chart = gestalt.lines(close, x="month", y="sales", series="region", highlight="A")
+
+    assert gestalt.check(chart, widths=WIDTHS) == []

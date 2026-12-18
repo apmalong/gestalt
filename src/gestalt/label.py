@@ -21,10 +21,10 @@ LAST = "gestalt_last"
 
 
 def with_end_labels(
-    drawn: list[alt.Chart], lines: alt.Chart, series: str, colors: dict[Any, str]
+    drawn: list[alt.Chart], points: alt.Chart, series: str, colors: dict[Any, str]
 ) -> alt.LayerChart:
-    """The ``drawn`` layers with each series of ``lines`` named at the right end of its line.
-    ``lines`` holds every series, its data marking each line's last point in a ``LAST`` column.
+    """The ``drawn`` layers with each series of ``points`` named at the right end of its line.
+    ``points`` holds every series, its data marking each line's last point in a ``LAST`` column.
 
     Wilke, *Fundamentals of Data Visualization* (2019), ch. 20: a legend makes the reader look
     away and back; a name beside its line does not. Each name sits ``LABEL_GAP`` px right of its
@@ -35,12 +35,12 @@ def with_end_labels(
     (ADR 0005).
     """
     background = BACKGROUND_COLORS[active_background()]
-    names = lines.transform_filter(f"datum.{LAST}")
+    names = points.transform_filter(f"datum.{LAST}")
     names.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
     names.encoding = alt.FacetedEncoding.from_dict(
         {
-            "x": lines.encoding.x.to_dict(),
-            "y": lines.encoding.y.to_dict(),
+            "x": points.encoding.x.to_dict(),
+            "y": points.encoding.y.to_dict(),
             "text": {"field": series, "type": "nominal"},
             "color": {
                 "field": series,

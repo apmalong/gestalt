@@ -17,12 +17,13 @@ HEIGHT = 300
 """The plot's height in px; its width fills the container. gestalt's own choice: tall enough for
 five End labels to clear each other with room to spare, short enough to sit beside text."""
 CONTEXT_STROKE = 1.5
-"""Line width of the context, in px: thinner than Altair's 2px default so it recedes."""
+"""Line width of the context, in px. Few, *Now You See It* (2009): data that is not the Focus
+recedes, so it is drawn thinner as well as gray; 1.5px against Altair's 2px is gestalt's own."""
 FOCUS_STROKE = 2.5
 """Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
 
-Value = str | int | float | bool
+SeriesValue = str | int | float | bool
 
 
 def lines(
@@ -30,7 +31,7 @@ def lines(
     x: str,
     y: str,
     series: str | None = None,
-    highlight: Value | Sequence[Value] | None = None,
+    highlight: SeriesValue | Sequence[SeriesValue] | None = None,
     title: str | None = None,
 ) -> alt.Chart | alt.LayerChart:
     """A line chart of ``y`` over ``x``, one line per value of ``series``, each named at its end.
@@ -57,11 +58,12 @@ def lines(
     the data that matters in a strong color and the rest in Context gray. Only the Focus takes
     colors (the Highlight first), so any number of series may be drawn as context; the Focus is
     also drawn heavier (``FOCUS_STROKE``) and on top of the context, in its own layer (ADR 0003).
-    Every line keeps its name, the context's in a readable gray. The chart carries the gestalt
+    Every line keeps its name, the context's in a readable gray; in a fallback the legend names
+    the Focus only, since gray lines cannot be told apart by a legend. The chart carries the gestalt
     theme for the background ``use_theme()`` chose.
     """
     if series is None and highlight is not None:
-        raise ValueError("lines() highlights one of the series: pass series= as well.")
+        raise ValueError("lines() highlights one of the series: there is no series=; pass one.")
     _require_columns(data, [x, y] if series is None else [x, y, series])
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
@@ -72,58 +74,63 @@ def lines(
             "aggregate first."
         )
     last = _last_points(data, x, y, keys[1:])
-    chart: alt.Chart = (
+    points: alt.Chart = (
         alt.Chart(data.assign(**{LAST: last}))
         .mark_line()
         .encode(x=_position(alt.X, data[x]), y=_position(alt.Y, data[y]))
         .properties(width="container", height=HEIGHT)
     )
+    chart = points
     if series is None:
         return verified(
-            _titled(themed(chart), title),
-            "lines() draws only lines that pass check(): this one fails.",
+            _finished(chart, title), "lines() draws only lines that pass check(): this one fails."
         )
     ends = data[last].sort_values(y, ascending=False, kind="stable")
     order = list(ends[series])
-    focus = order if highlight is None else _highlighted(highlight, order, series)
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(focus) > len(palette):
-        raise ValueError(
-            f"lines() tells series apart by color: {len(focus)} series is more than the "
-            f"{len(palette)} colors of the {background} palette; pass highlight= to focus on a few."
-        )
-    colors = dict(zip(focus, palette, strict=False))
-    scale = alt.Scale(domain=focus, range=list(colors.values()))
-    color = alt.Color(series, type="nominal", scale=scale)
     if highlight is None:
-        context, focused = [], chart
+        colored, context = order, []
     else:
-        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+        colored = _highlighted(highlight, order, series)
+        in_focus = f"indexof({json.dumps(colored)}, datum[{json.dumps(series)}]) >= 0"
         gray = chart.mark_line(strokeWidth=CONTEXT_STROKE).encode(
             color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal")
         )
         context = [gray.transform_filter(f"!({in_focus})")]
-        focused = chart.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
-    without_legend = focused.encode(color=color.legend(None))
-    names = {name: colors.get(name, CONTEXT_GRAY) for name in order}
-    with_legend = focused.encode(color=color)
-    legend: alt.Chart | alt.LayerChart = (
-        alt.layer(*context, with_legend) if context else with_legend
+        chart = chart.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
+    background = active_background()
+    palette = categorical(background == "dark").colors
+    if len(colored) > len(palette):
+        fix = "highlight fewer" if highlight is not None else "pass highlight= to focus on a few"
+        raise ValueError(
+            f"lines() tells series apart by color: {len(colored)} series is more than the "
+            f"{len(palette)} colors of the {background} palette; {fix}."
+        )
+    colors = dict(zip(colored, palette, strict=False))
+    color = alt.Color(
+        series, type="nominal", scale=alt.Scale(domain=colored, range=list(colors.values()))
     )
+    name_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
+    named = with_end_labels(
+        [*context, chart.encode(color=color.legend(None))], points, series, name_colors
+    )
+    with_legend = chart.encode(color=color)
     return verified(
-        _titled(themed(with_end_labels([*context, without_legend], chart, series, names)), title),
+        _finished(named, title),
         "lines() names each line at its end: these names cannot all be placed legibly.",
-        fallback=_titled(themed(legend), title),
+        fallback=_finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
 
 
-def _titled[C: alt.Chart | alt.LayerChart](chart: C, title: str | None) -> C:
-    return chart if title is None else cast(C, chart.properties(title=title))
+def _finished[C: alt.Chart | alt.LayerChart](chart: C, title: str | None) -> C:
+    """``chart`` carrying its theme and its title."""
+    themed_chart = themed(chart)
+    return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
 
 
-def _highlighted(highlight: Value | Sequence[Value], order: list[Any], series: str) -> list[Any]:
+def _highlighted(
+    highlight: SeriesValue | Sequence[SeriesValue], order: list[Any], series: str
+) -> list[Any]:
     """The series in Focus, in the order their lines end."""
     given: list[Any] = (
         list(highlight)
@@ -131,11 +138,13 @@ def _highlighted(highlight: Value | Sequence[Value], order: list[Any], series: s
         else [highlight]
     )
     wanted = [v.item() if hasattr(v, "item") else v for v in given]  # numpy scalars, as Python
+    if not wanted:
+        raise ValueError("lines() highlights one or more series: the list is empty; name one.")
     for value in wanted:
         if value not in order:
             raise ValueError(
-                f"lines() highlights series of {series!r}: {value!r} is not one of "
-                f"{', '.join(map(str, order))}."
+                f"lines() highlights series of {series!r}: {value!r} is not one of them; "
+                f"pick from {', '.join(map(str, order))}."
             )
     return [name for name in order if name in wanted]
 

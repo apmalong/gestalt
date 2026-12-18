@@ -55,7 +55,7 @@ _Avoid_: Accent, emphasis color
 **Focus**:
 The data a chart is about, drawn in the Highlight (or the first categorical colors, for several
 series) while the rest of the data stays in Context gray.
-_Avoid_: Selection, emphasis, highlight (Highlight is the color, not the act)
+_Avoid_: Selection, emphasis (to highlight a series is to put it in Focus; the Highlight is the color)
 
 **Bullet graph**:
 A bar showing one measure against a target and a few qualitative Bands, after Few; a compact
