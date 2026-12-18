@@ -24,27 +24,6 @@ gestalt.lines(df, x="month", y="sales", series="region")
 
 Each Form (`lines` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
-## Focus
-
-Draw the series that matter in the highlight color and the rest in context gray (Few):
-
-```python
-import altair as alt
-import gestalt
-
-gestalt.use_theme()
-lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region:N")
-gestalt.focus(lines, "region", "East")
-```
-
-`focus()` returns an ordinary Altair layered chart. The other series are drawn first, in gray, and the focus is drawn on top, so no gray mark covers it (ADR 0003). Focus lines are 2.5px against 1.5px for the gray ones; points and bars keep their size.
-
-Pass a list to focus several series: `gestalt.focus(lines, "region", ["East", "North"])`. They take the categorical palette's colors in the order given, so you can focus at most five series on light and six on dark.
-
-Pass `on="hover"` to let the reader choose: the series under the pointer (the nearest one, for lines) is drawn on top in the highlight and every other series in gray. On a touch screen a tap does the same, and the focus stays until another series is tapped. Before the pointer arrives, and after it leaves, the chart shows the `values` you gave in focus, or with no `values` every series in its own categorical color: `gestalt.focus(lines, "region", on="hover")`. The legend fades while a series is hovered, since it names the starting colors.
-
-`focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
-
 ## Lines
 
 Change over time, each line named where it ends instead of in a legend, so the reader never looks away from the data (Wilke, *Fundamentals of Data Visualization*, 2019, ch. 20):
@@ -56,6 +35,7 @@ gestalt.lines(df, x="month", y="sales", series="region", title="Sales by region"
 - **Colors:** each series takes the next categorical color in the order the lines end, top to bottom (gestalt's own choice, so a fallback legend runs in palette order). More series than the palette has colors (five on light, six on dark) raise `ValueError`: the reader could not tell them apart.
 - **Names:** each sits 4px right of its line's last point, in its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). Names of lines that end close together move apart: vertically only, in the order of their lines, by the least total distance.
 - **Fallback:** when the names still cannot be told apart (lines that end almost together), the chart gets a legend in the order the lines end (Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph comprehension", 2011) and a `FallbackWarning`.
+- **Highlight:** `highlight="East"` (or a list) draws those series in Focus: in color (the highlight first), 2.5px and on top, with every other line 1.5px in context gray underneath (Few, *Now You See It*, 2009; ADR 0003). Only the Focus needs colors, so any number of series can be drawn as context. Every line keeps its name, the context's in a readable gray; a fallback legend names the Focus only, since gray lines cannot be told apart by a legend.
 - **Axes:** a category column on x runs in the order the data gives (or a categorical's own order). The y axis spans the data rather than zero, since a line's message is its slope (Few).
 
 ## Bullet graphs
@@ -167,7 +147,7 @@ gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a te
 
 ## Gallery
 
-**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, `focus()` (static and on hover), bullet graphs and sparklines. It is rebuilt from `main` on every merge.
+**[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, line charts with a highlight, bullet graphs and sparklines. It is rebuilt from `main` on every merge.
 
 The same chart before and after `gestalt.use_theme()`:
 
