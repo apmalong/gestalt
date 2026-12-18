@@ -3,6 +3,18 @@
 gestalt makes charts whose defaults follow the research on how people read graphics. This glossary
 names the concepts those defaults are built from.
 
+## Forms
+
+**Form**:
+A kind of chart gestalt builds whole from data and the names of its fields, such as lines, bars
+or a slopegraph, with every design default already applied.
+_Avoid_: Chart type, builder, template
+
+**Fallback**:
+The Form gestalt draws instead when the data defeats the one asked for, such as small multiples
+in place of too many lines; it always comes with a warning saying why and how to ask for it.
+_Avoid_: Downgrade, substitution
+
 ## Color
 
 **Palette**:
@@ -45,11 +57,6 @@ The data a chart is about, drawn in the Highlight (or the first categorical colo
 series) while the rest of the data stays in Context gray.
 _Avoid_: Selection, emphasis, highlight (Highlight is the color, not the act)
 
-**Starting view**:
-What an interactive Focus shows before the reader points at a series, and again once they stop:
-the Focus chosen in advance, or every series in its own categorical color when none was chosen.
-_Avoid_: Default view, initial state
-
 **Bullet graph**:
 A bar showing one measure against a target and a few qualitative Bands, after Few; a compact
 replacement for a gauge.
@@ -68,7 +75,8 @@ _Avoid_: Mini chart, micro chart
 
 **Check**:
 A test of a palette against the color rules (contrast, color-blind separation, lightness order and
-arm balance), or of a chart against the layout rules (overlap, proximity, alignment and gutter).
+arm balance), or of a chart against the layout rules (overlap, proximity, alignment, gutter, label
+contrast and legend order). Every Form checks the chart it builds.
 
 **Lightness order**:
 The rule that a ramp's stops move steadily away from the background in lightness, outward from its
