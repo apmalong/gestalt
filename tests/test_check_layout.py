@@ -50,3 +50,120 @@ def test_labels_in_different_panels_are_placed_by_their_panel() -> None:
     chart = labels(rows).facet(column="p:N")
 
     assert check(chart) == []
+
+
+def named_lines(
+    east_label_at: float, align: str = "left", name_north: bool = True
+) -> alt.LayerChart:
+    """East rising from y = 10 to 20 and North falling from 70 to 60, over x = 0 to 10, each named
+    at its right end.
+
+    The y scale runs 0–100 over 100px and the x scale 0–10 over 200px, so a unit of y is a pixel.
+    East's name is drawn at ``east_label_at``; North's at its line, unless ``name_north`` is off.
+    """
+    rows = [
+        {"x": x, "y": y, "name": name, "label_at": east_label_at if name == "East" else end}
+        for name, start, end in (("East", 10, 20), ("North", 70, 60))
+        for x, y in ((0, start), (10, end))
+    ]
+    base = alt.Chart(pd.DataFrame(rows)).encode(x=alt.X("x:Q", scale=alt.Scale(domain=[0, 10])))
+    y = alt.Y("y:Q", scale=alt.Scale(domain=[0, 100]))
+    lines = base.mark_line().encode(y=y, color="name:N")
+    names = (
+        base.transform_filter(
+            f"datum.x == 10 && (datum.name == 'East' || {str(name_north).lower()})"
+        )
+        .mark_text(align=align, dx=4 if align == "left" else -4)
+        .encode(y=alt.Y("label_at:Q", scale=alt.Scale(domain=[0, 100])), text="name:N")
+    )
+    chart: alt.LayerChart = (lines + names).properties(width=200, height=100)
+    return chart
+
+
+def test_labels_beside_their_own_line_ends_pass() -> None:
+    assert check(named_lines(east_label_at=20)) == []
+
+
+def test_a_label_nearer_another_line_than_its_own_is_a_proximity_problem() -> None:
+    # East's name sits 12 units under North's line end and 28 over its own.
+    problems = check(named_lines(east_label_at=48))
+
+    assert [(p.rule, p.items, p.threshold) for p in problems] == [
+        ("label proximity", ("label 'East'", "line 'North'"), 1.5)
+    ]
+    assert problems[0].measured < 1.5
+
+
+def test_a_label_drawn_across_another_line_is_an_overlap_problem() -> None:
+    # East's name, right-aligned to the line ends at North's height, lies on North's line.
+    problems = check(named_lines(east_label_at=60, align="right", name_north=False))
+
+    assert [(p.rule, p.items) for p in problems] == [("overlap", ("label 'East'", "line 'North'"))]
+    assert problems[0].measured > 0
+
+
+def test_a_note_beside_a_line_passes() -> None:
+    # A note names no mark, so it is held to overlap only: here it clears North's line.
+    lines = named_lines(east_label_at=20, name_north=False)
+    note = (
+        alt.Chart(pd.DataFrame([{"at": 9, "level": 75, "note": "peak"}]))
+        .mark_text()
+        .encode(
+            x=alt.X("at:Q", scale=alt.Scale(domain=[0, 10])),
+            y=alt.Y("level:Q", scale=alt.Scale(domain=[0, 100])),
+            text="note:N",
+        )
+    )
+
+    assert check(lines + note) == []
+
+
+def test_a_label_on_the_lines_own_y_field_is_paired_by_its_series() -> None:
+    # East's name drawn from the same "y" field the lines use, at a value 12 under North's end.
+    rows = [{"x": x, "y": y, "name": n} for n, a, b in (("East", 10, 20), ("North", 70, 60))
+            for x, y in ((0, a), (10, b))]  # fmt: skip
+    rows.append({"x": 10, "y": 48, "name": "East", "label": True})
+    data = pd.DataFrame(rows).fillna({"label": False})
+    x = alt.X("x:Q", scale=alt.Scale(domain=[0, 10]))
+    y = alt.Y("y:Q", scale=alt.Scale(domain=[0, 100]))
+    lines = (
+        alt.Chart(data)
+        .transform_filter("!datum.label")
+        .mark_line()
+        .encode(x=x, y=y, color="name:N")
+    )
+    name = (
+        alt.Chart(data)
+        .transform_filter("datum.label")
+        .mark_text(align="left", dx=4)
+        .encode(x=x, y=y, text="name:N")
+    )
+
+    problems = check((lines + name).properties(width=200, height=100))
+
+    assert [(p.rule, p.items) for p in problems] == [
+        ("label proximity", ("label 'East'", "line 'North'"))
+    ]
+
+
+def test_a_note_drawn_across_a_line_is_an_overlap_problem() -> None:
+    lines = named_lines(east_label_at=20, name_north=False)
+    note = (
+        alt.Chart(pd.DataFrame([{"at": 9, "level": 62, "note": "peak"}]))
+        .mark_text()
+        .encode(
+            x=alt.X("at:Q", scale=alt.Scale(domain=[0, 10])),
+            y=alt.Y("level:Q", scale=alt.Scale(domain=[0, 100])),
+            text="note:N",
+        )
+    )
+
+    problems = check(lines + note)
+
+    assert [(p.rule, p.items) for p in problems] == [("overlap", ("label 'peak'", "line 'North'"))]
+
+
+def test_a_chart_without_screen_reader_descriptions_is_still_checked() -> None:
+    chart = named_lines(east_label_at=48).configure(aria=False)
+
+    assert [p.rule for p in check(chart)] == ["label proximity"]

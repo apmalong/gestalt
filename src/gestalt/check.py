@@ -12,10 +12,18 @@ from gestalt import layout
 from gestalt.palettes import BACKGROUND_COLORS, Kind, Palette
 
 Vision = Literal["protan", "deutan", "tritan"]
-Rule = Literal["contrast", "color-blind separation", "lightness order", "arm balance", "overlap"]
+Rule = Literal[
+    "contrast",
+    "color-blind separation",
+    "lightness order",
+    "arm balance",
+    "overlap",
+    "label proximity",
+]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
+MIN_PROXIMITY = 1.5  # times nearer its own mark than any other: Gestalt proximity (ADR 0004)
 MAX_ARM_IMBALANCE = 5.0  # CIELAB L* between mirrored stops of a diverging ramp (ADR 0001)
 
 # Machado, Oliveira & Fernandes (2009) for red-green deficiencies; Brettel, Viénot & Mollon (1997)
@@ -61,15 +69,54 @@ def check(subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = 60
 def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     """The layout rules one drawing of the chart breaks.
 
-    Overlap: no text label may cover another, a principle of name placement from Imhof,
-    "Positioning names on maps" (1975), via Christensen, Marks & Shieber, "An empirical study of
-    algorithms for point-feature label placement" (1995).
+    Overlap: no text label may cover another label, or a data mark other than the one it names, a
+    principle of name placement from Imhof, "Positioning names on maps" (1975), via Christensen,
+    Marks & Shieber, "An empirical study of algorithms for point-feature label placement" (1995).
+
+    Label proximity: a label must sit at least 1.5 times nearer the mark it names than any other
+    mark, or the reader groups it with the wrong one. Grouping follows the ratio of competing
+    distances, and past about 1.5 it almost never goes to the farther one: Kubovy, Holcombe &
+    Wagemans, "On the lawfulness of grouping by proximity" (1998), via Wagemans et al., "A
+    century of Gestalt psychology in visual perception" (2012). The ratio was measured on dot
+    lattices; applying it to labels is gestalt's extrapolation (ADR 0004).
     """
-    found = layout.labels(layout.scene(spec))
-    return [
-        Problem("overlap", (), float(round(depth, 1)), 0, items=(a.name, b.name), width=width)
-        for a, b, depth in layout.overlaps(found)
+    root = layout.scene(_without_aria(spec))
+    found, marks = layout.labels(root), layout.shapes(root)
+    pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
+    pairs += [(label, mark.name, px) for label, mark, px in layout.coverings(found, marks)]
+    problems = [_placed("overlap", label, other, _px(px), 0, width) for label, other, px in pairs]
+    problems += [
+        _placed("label proximity", label, mark.name, round(ratio, 2), MIN_PROXIMITY, width)
+        for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
+    return problems
+
+
+def _placed(
+    rule: Rule,
+    label: layout.Label,
+    other: str,
+    measured: float,
+    threshold: float,
+    width: int | None,
+) -> Problem:
+    return Problem(rule, (), measured, threshold, items=(label.name, other), width=width)
+
+
+def _without_aria(spec: Any) -> Any:
+    """The spec with every ``aria`` setting removed. Labels are paired with their marks through
+    the descriptions Vega-Lite writes for screen readers, which ``aria: false`` turns off; the
+    layout does not change."""
+    if isinstance(spec, dict):
+        return {k: _without_aria(v) for k, v in spec.items() if k != "aria"}
+    if isinstance(spec, list):
+        return [_without_aria(v) for v in spec]
+    return spec
+
+
+def _px(value: float) -> float:
+    """A distance in px, to a tenth."""
+    return float(round(value, 1))
 
 
 def _categorical(palette: Palette) -> list[Problem]:

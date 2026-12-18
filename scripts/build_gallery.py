@@ -228,12 +228,13 @@ def kpis() -> pd.DataFrame:
 
 
 def quarterly_sales() -> list[dict[str, Any]]:
-    """Four regions over six quarters; East and North end two units apart, so their end labels
-    collide. ``label_at`` is where a nudged label goes: the two pulled apart, the rest in place."""
+    """Four regions over six quarters; East and North end three units apart, so their end labels
+    collide. ``label_at`` is where a nudged label goes: those two moved 2.5 units outward, away
+    from each other, the rest in place."""
     quarters = ["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01", "2027-01-01", "2027-04-01"]
-    series = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 57)}
+    series = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 58)}
     series |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
-    nudged = {"East": 52.5, "North": 59.5}
+    nudged = {"East": 52.5, "North": 60.5}
     return [
         {
             "region": region,
@@ -271,12 +272,23 @@ def layout_verdict(make: Callable[[], Any]) -> str:
     at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
+    widths: dict[tuple[str, tuple[str, ...], float, float], list[str]] = {}
+    for p in problems:
+        widths.setdefault((p.rule, p.items, p.measured, p.threshold), []).append(str(p.width))
     found = "".join(
-        f"<br>{p.rule}: {' and '.join(html.escape(i) for i in p.items)} cover each other by "
-        f"{p.measured:g}px at {p.width}px"
-        for p in problems
+        f"<br>{rule}: {VERDICTS[rule].format(*map(html.escape, items), measured, threshold)} "
+        f"at {' and '.join(at_widths)}px"
+        for (rule, items, measured, threshold), at_widths in widths.items()
     )
     return f'<p class="verdict bad">{at}:{found}</p>'
+
+
+# How each layout rule reads in the gallery: {0} the label, {1} what else is involved, {2} the
+# measured value, {3} the threshold.
+VERDICTS = {
+    "overlap": "{0} and {1} overlap by {2:g}px",
+    "label proximity": "{0} is only {2:g}× as far from {1} as from its own mark (needs {3:g}×)",
+}
 
 
 def focus_one() -> alt.LayerChart:
@@ -574,8 +586,9 @@ lowest, highest and last values marked and the last one written out (Tufte).</p>
 <section>
 <h2>Layout check: labels that collide</h2>
 <p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
-desktop width and measures where every label lands. Here East and North end two units apart, so
-their names cover each other; moving the two labels apart passes.</p>
+desktop width and measures where every label lands. Here East and North end three units apart:
+their names cover each other, and each sits as near the other line as its own, so a reader can't
+tell which is which. Moving the two names apart, each to its own side, passes both rules.</p>
 <div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(lambda: end_labels(nudged=False))}</div>
 <div>{chart_div("labels-apart-light")}{layout_verdict(lambda: end_labels(nudged=True))}</div></div>
 </section>
