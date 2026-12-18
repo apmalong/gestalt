@@ -17,6 +17,7 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.small_multiples import rows
 from gestalt.theme import active_background
 
 HEIGHT = 300
@@ -38,8 +39,9 @@ def lines(
     y: str,
     series: str | None = None,
     highlight: SeriesValue | Sequence[SeriesValue] | None = None,
+    small_multiples: bool = False,
     title: str | None = None,
-) -> alt.Chart | alt.LayerChart:
+) -> alt.Chart | alt.LayerChart | alt.VConcatChart:
     """A line chart of ``y`` over ``x``, one line per value of ``series``, each named at its end.
 
     Field types come from the columns: dates are temporal, numbers quantitative, and anything else
@@ -65,8 +67,12 @@ def lines(
     colors (the Highlight first), so any number of series may be drawn as context; the Focus is
     also drawn heavier (``FOCUS_STROKE``) and on top of the context, in its own layer (ADR 0003).
     Every line keeps its name, the context's in a readable gray; in a fallback the legend names
-    the Focus only, since gray lines cannot be told apart by a legend. The chart carries the gestalt
-    theme for the background ``use_theme()`` chose.
+    the Focus only, since gray lines cannot be told apart by a legend.
+
+    ``small_multiples=True`` draws one compact row per series instead, on shared scales, in the
+    order the lines end (``small_multiples.rows``; ADR 0007): what Tufte calls sparklines, drawn
+    to be compared. Every line is gray but those in Focus. Without a series it draws one row.
+    The chart carries the gestalt theme for the background ``use_theme()`` chose.
     """
     if series is None and highlight is not None:
         raise ValueError("lines() highlights one of the series: there is no series=; pass one.")
@@ -75,53 +81,72 @@ def lines(
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)
     require_numbers("lines", data, [y])
-    last = _last_points(data, x, y, keys[1:])
+    frame = data.assign(**{LAST: _last_points(data, x, y, keys[1:])})
+    x_axis, y_axis = _position(alt.X, data[x]), _position(alt.Y, data[y])
+    if series is None:
+        order: list[Any] = [y]
+    else:
+        ends = frame[frame[LAST]].sort_values(y, ascending=False, kind="stable")
+        order = list(ends[series])
+        empty = [name for name in categories(data[series]) if name not in order]
+        if empty:
+            raise ValueError(
+                f"lines() draws a line per series: {', '.join(map(str, empty))} has no values; "
+                "drop it from the data."
+            )
+    focus = order if highlight is None else _highlighted(highlight, order, str(series))
+    if small_multiples:
+        focus = [] if highlight is None else focus
+    colors = _colors(focus, highlighted=highlight is not None)
+    line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
+    if small_multiples:
+        stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
+        return verified(
+            finished(stacked, title), "lines() draws only small multiples that pass check()"
+        )
     points: alt.Chart = (
-        alt.Chart(data.assign(**{LAST: last}))
+        alt.Chart(frame)
         .mark_line()
-        .encode(x=_position(alt.X, data[x]), y=_position(alt.Y, data[y]))
+        .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
-    chart = points
     if series is None:
-        return verified(
-            finished(chart, title), "lines() draws only lines that pass check(): this one fails."
-        )
-    ends = data[last].sort_values(y, ascending=False, kind="stable")
-    order = list(ends[series])
-    if highlight is None:
-        colored, context = order, []
-    else:
-        colored = _highlighted(highlight, order, series)
-        in_focus = f"indexof({json.dumps(colored)}, datum[{json.dumps(series)}]) >= 0"
-        gray = chart.mark_line(strokeWidth=CONTEXT_STROKE).encode(
+        return verified(finished(points, title), "lines() draws only lines that pass check()")
+    chart, context = points, []
+    if highlight is not None:
+        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+        gray = points.mark_line(strokeWidth=CONTEXT_STROKE).encode(
             color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal")
         )
         context = [gray.transform_filter(f"!({in_focus})")]
-        chart = chart.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) > len(palette):
-        fix = "highlight fewer" if highlight is not None else "pass highlight= to focus on a few"
-        raise ValueError(
-            f"lines() tells series apart by color: {len(colored)} series is more than the "
-            f"{len(palette)} colors of the {background} palette; {fix}."
-        )
-    colors = dict(zip(colored, palette, strict=False))
+        chart = points.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
     color = alt.Color(
-        series, type="nominal", scale=alt.Scale(domain=colored, range=list(colors.values()))
+        series, type="nominal", scale=alt.Scale(domain=focus, range=list(colors.values()))
     )
-    name_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     named = with_end_labels(
-        [*context, chart.encode(color=color.legend(None))], points, series, name_colors
+        [*context, chart.encode(color=color.legend(None))], points, series, line_colors
     )
     with_legend = chart.encode(color=color)
     return verified(
         finished(named, title),
-        "lines() names each line at its end: these names cannot all be placed legibly.",
+        "lines() names each line at its end, but these names cannot all be placed legibly",
         fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
+
+
+def _colors(colored: list[Any], highlighted: bool) -> dict[Any, str]:
+    """The categorical color of each series ``colored``, in order; more than the palette has are
+    refused, since the reader could not tell them apart."""
+    background = active_background()
+    palette = categorical(background == "dark").colors
+    if len(colored) > len(palette):
+        fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
+        raise ValueError(
+            f"lines() tells series apart by color: {len(colored)} series is more than the "
+            f"{len(palette)} colors of the {background} palette; {fix}."
+        )
+    return dict(zip(colored, palette, strict=False))
 
 
 def _highlighted(

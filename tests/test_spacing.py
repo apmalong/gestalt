@@ -36,15 +36,15 @@ def bullets() -> alt.FacetChart:
     return gestalt.bullet(pd.DataFrame(rows), x="v", y="kpi", target="t", ranges=["r1", "r2"])
 
 
-def sparklines() -> alt.LayerChart | alt.FacetChart:
+def small_multiples() -> Any:
     rows = pd.DataFrame({"d": [1, 2, 1, 2], "v": [3, 4, 5, 1], "s": ["a", "a", "b", "b"]})
-    return gestalt.sparkline(rows, x="d", y="v", by="s")
+    return gestalt.lines(rows, x="d", y="v", series="s", small_multiples=True)
 
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_every_spacing_gestalt_sets_is_on_the_spacing_scale(dark: bool) -> None:
     gestalt.use_theme(dark=dark)
-    specs = [theme_config(dark), bullets().to_dict(), sparklines().to_dict()]
+    specs = [theme_config(dark), bullets().to_dict(), small_multiples().to_dict()]
 
     found = [(key, value) for spec in specs for key, value in spacings(spec)]
 

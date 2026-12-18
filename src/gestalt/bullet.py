@@ -112,7 +112,7 @@ def bullet(
     )
     return verified(
         finished(faceted, title),
-        "bullet() draws only bullet graphs that pass check(): this one fails.",
+        "bullet() draws only bullet graphs that pass check()",
     )
 
 

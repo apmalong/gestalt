@@ -30,7 +30,7 @@ import vl_convert as vlc
 from coloraide import Color
 
 import gestalt
-from gestalt import check
+from gestalt import check, layout
 from gestalt.palettes import (
     BACKGROUND_COLORS,
     Palette,
@@ -290,7 +290,7 @@ def alphabetical_legend() -> alt.Chart:
     return line_chart().encode(color=alt.Color("region:N", title="Region"))
 
 
-def names_by_lines() -> alt.Chart | alt.LayerChart:
+def names_by_lines() -> Any:
     """The same lines drawn by ``gestalt.lines()``, which moves colliding names apart."""
     sales = pd.DataFrame(quarterly_sales()).drop(columns="last")
     sales["quarter"] = pd.to_datetime(sales["quarter"])
@@ -323,7 +323,7 @@ def layout_verdict(make: Callable[[], Any], theme: str = gestalt.THEME_NAME) -> 
     with themed(theme):
         chart = make()
         problems = gestalt.check(chart, widths=LAYOUT_WIDTHS)
-        sized = chart.to_dict().get("width") == "container"  # else measured as drawn
+        sized = layout.fills_container(chart.to_dict())  # else measured as drawn
     at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px" if sized else "check()"
     if not problems:
         return f'<p class="verdict ok">{at}: no problems</p>'
@@ -372,15 +372,15 @@ def region_sales() -> pd.DataFrame:
     return sales
 
 
-def focus_one() -> alt.Chart | alt.LayerChart:
+def focus_one() -> Any:
     return gestalt.lines(region_sales(), "month", "Sales index", "region", highlight="East")
 
 
-def labelled() -> alt.Chart | alt.LayerChart:
+def labelled() -> Any:
     return gestalt.lines(region_sales(), x="month", y="Sales index", series="region")
 
 
-def focus_two() -> alt.Chart | alt.LayerChart:
+def focus_two() -> Any:
     return gestalt.lines(
         region_sales(), "month", "Sales index", "region", highlight=["West", "East"]
     )
@@ -392,8 +392,10 @@ def bullets() -> alt.FacetChart:
     )
 
 
-def sparklines() -> alt.LayerChart | alt.FacetChart:
-    return gestalt.sparkline(region_sales(), x="month", y="Sales index", by="region")
+def region_rows() -> Any:
+    return gestalt.lines(
+        region_sales(), x="month", y="Sales index", series="region", small_multiples=True
+    )
 
 
 @contextmanager
@@ -467,7 +469,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-two": focus_two,
     "labelled": labelled,
     "bullet": bullets,
-    "spark": sparklines,
+    "multiples": region_rows,
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
@@ -551,7 +553,7 @@ def build() -> str:
 gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
 Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
 shows line charts, heatmaps and stacked bars on light and dark backgrounds, focus on one or more \
-series (static and on hover), bullet graphs and sparklines, with hover tooltips.">
+series highlighted, small multiples and bullet graphs, with hover tooltips.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -597,7 +599,7 @@ footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 <h1>Same data, less ink, and colors every reader can tell apart</h1>
 <p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
 palettes, a public <code>check()</code>, and light and dark themes; milestone 2 adds focus, bullet
-graphs and sparklines; milestone 5 builds charts from data with Forms. Hover any chart for values.</p>
+graphs; milestone 5 builds charts from data with Forms, and milestone 6 adds small multiples. Hover any chart for values.</p>
 <div class="figs">
 <div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
 <div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
@@ -670,10 +672,11 @@ on its own scale (Few). The worst range takes the gray farthest from the backgro
 </section>
 
 <section>
-<h2>Sparklines</h2>
-<p><code>gestalt.sparkline(..., by="region")</code>: a word-sized line per region, with its
-lowest, highest and last values marked (Tufte).</p>
-<div class="two">{shown("spark-light", fixed=True)}{shown("spark-dark", dark=True, fixed=True)}</div>
+<h2>Small multiples</h2>
+<p><code>gestalt.lines(..., small_multiples=True)</code>: one compact row per region on shared
+scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's
+sparklines, drawn to be compared (ADR 0007).</p>
+<div class="two">{shown("multiples-light")}{shown("multiples-dark", dark=True)}</div>
 </section>
 
 <section>

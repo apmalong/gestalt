@@ -411,6 +411,27 @@ def _median(values: Sequence[float]) -> float:
     return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
 
 
+def fills_container(spec: Any) -> bool:
+    """Whether the chart, or any view in it, takes its width from its container."""
+    if isinstance(spec, dict):
+        return spec.get("width") == "container" or any(fills_container(v) for v in spec.values())
+    if isinstance(spec, list):
+        return any(fills_container(v) for v in spec)
+    return False
+
+
+def at_width(spec: Any, width: int) -> Any:
+    """``spec`` with every width taken from the container set to ``width`` px."""
+    if isinstance(spec, dict):
+        return {
+            k: width if k == "width" and v == "container" else at_width(v, width)
+            for k, v in spec.items()
+        }
+    if isinstance(spec, list):
+        return [at_width(v, width) for v in spec]
+    return spec
+
+
 def background(spec: dict[str, Any]) -> str:
     """The color a chart is drawn on: its own background, its config's, or Vega's white."""
     return str(spec.get("background", spec.get("config", {}).get("background", "white")))

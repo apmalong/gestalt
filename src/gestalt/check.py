@@ -62,19 +62,20 @@ def check(
 ) -> list[Problem]:
     """Return every rule the palette or chart breaks; an empty list means it passes.
 
-    A chart is drawn by Vega (through vl-convert) and measured. One whose top-level width is
-    ``"container"`` is drawn at each of ``widths`` px (``layout.DEFAULT_WIDTH`` by default); any
-    other chart at its own size. Legend order does not depend on the width, so it is measured on
-    the first drawing only and reported with ``width`` ``None``.
+    A chart is drawn by Vega (through vl-convert) and measured. One whose width is
+    ``"container"``, at its top or in its views, is drawn at each of ``widths`` px
+    (``layout.DEFAULT_WIDTH`` by default); any other chart at its own size. Legend order does not
+    depend on the width, so it is measured on the first drawing only and reported with ``width``
+    ``None``.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)
     spec = subject.to_dict()
-    if spec.get("width") != "container":
+    if not layout.fills_container(spec):
         sizes: list[int | None] = [None]
     else:
         sizes = [widths] if isinstance(widths, int) else list(widths)
-    drawings = [(w, spec if w is None else {**spec, "width": w}) for w in sizes]
+    drawings = [(w, spec if w is None else layout.at_width(spec, w)) for w in sizes]
     scenes = [(w, drawn, layout.scene(drawn)) for w, drawn in drawings]
     problems = [p for w, drawn, root in scenes for p in _layout(drawn, root, w)]
     # Line ends sit at the same heights at every width: legend order is measured once.

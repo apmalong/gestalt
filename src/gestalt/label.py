@@ -76,9 +76,7 @@ def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:
     on the chart's height, not its width (Vega-Lite fixes the plot's height; a container width
     changes only its width), so one placement holds at every container width.
     """
-    if spec.get("width") == "container":
-        spec = {**spec, "width": layout.DEFAULT_WIDTH}
-    root = layout.scene(spec)
+    root = layout.scene(layout.at_width(spec, layout.DEFAULT_WIDTH))
     found = sorted(
         (n.box.middle, n.text, n.box.height, name)
         for n in layout.labels(root)

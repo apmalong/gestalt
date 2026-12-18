@@ -6,7 +6,7 @@ from typing import cast
 import altair as alt
 
 from gestalt.check import Problem, check
-from gestalt.theme import themed
+from gestalt.theme import TopLevel, themed
 
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
@@ -25,11 +25,11 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
     problems = check(chart, widths=WIDTHS)
     if not problems:
         return chart
-    found = f"{refusal} check() found: {_described(problems)}."
+    found = f"{refusal}: check() found {_described(problems)}"
     if fallback is not None and not check(fallback, widths=WIDTHS):
-        warnings.warn(f"{found} {instead}", FallbackWarning, stacklevel=3)
+        warnings.warn(f"{found}. {instead}", FallbackWarning, stacklevel=3)
         return fallback
-    raise ValueError(found)
+    raise ValueError(f"{found}; change what it names.")
 
 
 def _described(problems: list[Problem]) -> str:
@@ -38,7 +38,7 @@ def _described(problems: list[Problem]) -> str:
     return "; ".join(list(seen)[:3])
 
 
-def finished[C: alt.Chart | alt.LayerChart | alt.FacetChart](chart: C, title: str | None) -> C:
+def finished[C: TopLevel](chart: C, title: str | None) -> C:
     """``chart`` carrying the theme for the active background and its title, if any."""
     themed_chart = themed(chart)
     return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
