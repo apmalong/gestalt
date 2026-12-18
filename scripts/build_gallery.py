@@ -18,7 +18,8 @@ import argparse
 import html
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,7 @@ from gestalt.palettes import (
     diverging,
     sequential,
 )
+from gestalt.theme import INK
 
 OUT = Path(__file__).parents[1] / "build" / "gallery" / "index.html"
 
@@ -65,6 +67,7 @@ TABLEAU10 = Palette(
 )
 VISIONS = {"protan": "machado", "deutan": "machado", "tritan": "brettel"}
 REGIONS = ["North", "South", "East", "West", "Central"]
+LAYOUT_WIDTHS = [390, 1280]  # a phone and a desktop
 
 
 # --- sample data -----------------------------------------------------------------------------
@@ -224,6 +227,58 @@ def kpis() -> pd.DataFrame:
     )
 
 
+def quarterly_sales() -> list[dict[str, Any]]:
+    """Four regions over six quarters; East and North end two units apart, so their end labels
+    collide. ``label_at`` is where a nudged label goes: the two pulled apart, the rest in place."""
+    quarters = ["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01", "2027-01-01", "2027-04-01"]
+    series = {"East": (40, 46, 50, 49, 53, 55), "North": (58, 55, 54, 56, 55, 57)}
+    series |= {"South": (30, 34, 33, 38, 41, 44), "West": (70, 72, 69, 74, 77, 80)}
+    nudged = {"East": 52.5, "North": 59.5}
+    return [
+        {
+            "region": region,
+            "quarter": quarter,
+            "sales": sales,
+            "label_at": nudged.get(region, sales),
+            "last": quarter == quarters[-1],
+        }
+        for region, values in series.items()
+        for quarter, sales in zip(quarters, values, strict=True)
+    ]
+
+
+def end_labels(nudged: bool) -> alt.LayerChart:
+    """Lines named at their ends instead of in a legend (Tufte, *The Visual Display of
+    Quantitative Information*; Wilke, *Fundamentals of Data Visualization*, ch. 20). With
+    ``nudged``, the two labels that collide move apart. The names are in ink, as in
+    ``sparkline()`` and ``bullet()``: text is read against the background, not against its line."""
+    base = alt.Chart(pd.DataFrame(quarterly_sales())).encode(
+        x=alt.X("quarter:T", title=None), color=alt.Color("region:N", legend=None)
+    )
+    lines = base.mark_line(strokeWidth=2).encode(y=alt.Y("sales:Q", title="Sales ($k)"))
+    last = base.transform_filter("datum.last")
+    names = last.mark_text(align="left", dx=6).encode(
+        y="label_at:Q" if nudged else "sales:Q", text="region:N", color=alt.value(INK["light"])
+    )
+    result: alt.LayerChart = (lines + names).properties(width="container", height=200)
+    return result
+
+
+def layout_verdict(make: Callable[[], Any]) -> str:
+    """The chart's check() result at the gallery's phone and desktop widths, as HTML."""
+    with themed(gestalt.THEME_NAME):
+        problems = gestalt.check(make(), widths=LAYOUT_WIDTHS)
+    at = f"check() at {' and '.join(map(str, LAYOUT_WIDTHS))}px"
+    if not problems:
+        return f'<p class="verdict ok">{at}: no problems</p>'
+    found = "".join(
+        f"<br>{p.rule}: {' and '.join(html.escape(i) for i in p.items)} cover each other by "
+        f"{p.measured:g}px at {p.width}px"
+        for p in problems
+    )
+    return f'<p class="verdict bad">{at}:{found}</p>'
+
+
 def focus_one() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", "East")
 
@@ -253,11 +308,21 @@ def sparklines() -> alt.LayerChart | alt.FacetChart:
     )
 
 
+@contextmanager
+def themed(theme: str) -> Iterator[None]:
+    """Enable the named Altair theme for the block, then return to Altair's default."""
+    alt.theme.enable(theme)
+    try:
+        yield
+    finally:
+        alt.theme.enable("default")
+
+
 def spec(make: Callable[[], Any], theme: str) -> dict[str, Any]:
     """The Vega-Lite spec of the chart ``make`` builds under the named Altair theme. The theme is
     on while the chart is built, because gestalt's helpers read its background as they build."""
-    alt.theme.enable(theme)
-    result: dict[str, Any] = make().to_dict()
+    with themed(theme):
+        result: dict[str, Any] = make().to_dict()
     if result.get("width") == "container":
         # Fit the whole chart, legend and axis labels included, inside its panel. By default Vega
         # sizes only the plot to the container and adds the legend outside it, so the chart's
@@ -324,7 +389,8 @@ def build() -> str:
     for key, make in light_and_dark.items():
         specs[f"{key}-light"] = spec(make, gestalt.THEME_NAME)
         specs[f"{key}-dark"] = spec(make, gestalt.DARK_THEME_NAME)
-    alt.theme.enable("default")
+    specs["labels-collide-light"] = spec(lambda: end_labels(nudged=False), gestalt.THEME_NAME)
+    specs["labels-apart-light"] = spec(lambda: end_labels(nudged=True), gestalt.THEME_NAME)
 
     # What color-blind readers see.
     cvd_rows = []
@@ -505,6 +571,15 @@ lowest, highest and last values marked and the last one written out (Tufte).</p>
 <div class="two">{chart_div("spark-light", fixed=True)}{chart_div("spark-dark", dark=True, fixed=True)}</div>
 </section>
 
+<section>
+<h2>Layout check: labels that collide</h2>
+<p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
+desktop width and measures where every label lands. Here East and North end two units apart, so
+their names cover each other; moving the two labels apart passes.</p>
+<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(lambda: end_labels(nudged=False))}</div>
+<div>{chart_div("labels-apart-light")}{layout_verdict(lambda: end_labels(nudged=True))}</div></div>
+</section>
+
 <footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>
 with Vega-Lite 5.20.1.</footer>
 </main>
@@ -560,7 +635,6 @@ def write_images(folder: Path) -> list[Path]:
         "after.png": spec(lambda: line_chart().properties(width=560), gestalt.THEME_NAME),
         "color-blind.png": spec(color_blind_swatches, gestalt.THEME_NAME),
     }
-    alt.theme.enable("default")
     written = []
     for name, chart_spec in images.items():
         path = folder / name

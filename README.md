@@ -107,6 +107,31 @@ for problem in check(mine):
 # color-blind separation ('#ff7f0e', '#2ca02c') 2.5 protan
 ```
 
+## Layout check
+
+`check()` also takes any Altair chart. It has Vega lay the chart out (through `vl-convert-python`, with no browser), measures where each text label the chart draws lands, and returns the layout rules the chart breaks (ADR 0004):
+- **Overlap:** no text label covers another (Imhof, 1975, via Christensen, Marks & Shieber, 1995).
+
+Axis labels, titles and legends are Vega's own and are not measured yet.
+
+```python
+import altair as alt
+import pandas as pd
+
+import gestalt
+
+gestalt.use_theme()
+ends = pd.DataFrame({"region": ["East", "North"], "quarter": ["2027-04-01"] * 2, "sales": [55, 57]})
+names = alt.Chart(ends).mark_text(align="left").encode(x="quarter:T", y="sales:Q", text="region:N")
+chart = names.properties(width="container", height=200)
+for problem in gestalt.check(chart, widths=[390, 1280]):
+    print(problem.rule, problem.items, problem.measured, problem.width)
+# overlap ("label 'East'", "label 'North'") 4.3 390
+# overlap ("label 'East'", "label 'North'") 4.3 1280
+```
+
+A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. `measured` is how far the two labels cover each other, in px. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
+
 ## Gallery
 
 **[Open the live gallery](https://apmalong.github.io/gestalt/)**: interactive charts on light and dark backgrounds, every palette with its `check()` result, `focus()` (static and on hover), bullet graphs and sparklines. It is rebuilt from `main` on every merge.
