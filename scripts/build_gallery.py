@@ -22,6 +22,7 @@ import random
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -380,47 +381,18 @@ def region_sales() -> pd.DataFrame:
     return sales
 
 
-def focus_one() -> Any:
-    return gestalt.lines(region_sales(), "month", "Sales index", "region", highlight="East")
-
-
-def labelled() -> Any:
-    return gestalt.lines(region_sales(), x="month", y="Sales index", series="region")
-
-
-def focus_two() -> Any:
-    return gestalt.lines(
-        region_sales(), "month", "Sales index", "region", highlight=["West", "East"]
-    )
-
-
-def region_bars() -> Any:
-    """Each region's sales in the last month, as horizontal bars, East in Focus."""
+def last_month() -> pd.DataFrame:
+    """Each region's sales in the last month."""
     sales = region_sales()
-    last = sales[sales["month"] == sales["month"].max()]
-    return gestalt.bars(last, x="Sales index", y="region", highlight="East")
+    last: pd.DataFrame = sales[sales["month"] == sales["month"].max()]
+    return last
 
 
-def region_bars_by_month() -> Any:
-    """Each region's sales in the last three months: small multiples of horizontal bars."""
+def last_quarter() -> pd.DataFrame:
+    """Each region's sales in the last three months, each month named."""
     sales = region_sales()
-    last = sales[sales["month"] >= sorted(sales["month"].unique())[-3]]
-    named = last.assign(month=last["month"].dt.strftime("%B %Y"))
-    return gestalt.bars(
-        named,
-        x="Sales index",
-        y="region",
-        series="month",
-        highlight="December 2026",
-        small_multiples=True,
-    )
-
-
-def store_bars() -> Any:
-    """Two stores' monthly sales as small multiples of vertical bars."""
-    sales = store_sales()
-    two = sales[sales["store"].isin(["Leeds", "York"])]
-    return gestalt.bars(two, x="month", y="Sales index", series="store", small_multiples=True)
+    last: pd.DataFrame = sales[sales["month"] >= sorted(sales["month"].unique())[-3]]
+    return last.assign(month=last["month"].dt.strftime("%B %Y"))
 
 
 def city_ratings() -> pd.DataFrame:
@@ -429,17 +401,6 @@ def city_ratings() -> pd.DataFrame:
     ratings = [3, 8, 5, 6.5, 4, 7, 3.5, 7.2, 5.6, 6, 4.8, 7.4, 4.1, 6.8, 6.2, 5.5, 5.3, 7.9]
     years = [year for year in ("2025", "2026", "2027") for _ in cities]
     return pd.DataFrame({"city": cities * 3, "year": years, "rating": ratings})
-
-
-def city_dots() -> Any:
-    """Each city's rating in each year: Cleveland's multiway dot plot."""
-    return gestalt.dots(city_ratings(), x="rating", y="city", series="year")
-
-
-def bullets() -> alt.VConcatChart:
-    return gestalt.bullet(
-        kpis(), x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
-    )
 
 
 STORES = ["Leeds", "York", "Hull", "Bath", "Derby", "Ely", "Wells", "Ripon"]
@@ -459,25 +420,71 @@ def store_sales() -> pd.DataFrame:
     )
 
 
-def store_warning(theme: str) -> str:
-    """The FallbackWarning ``lines()`` gives for the eight stores under the named theme."""
-    with themed(theme), warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", gestalt.FallbackWarning)
-        gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
-    return str(caught[0].message)
+def two_stores() -> pd.DataFrame:
+    """Two of the stores' monthly sales."""
+    sales = store_sales()
+    return sales[sales["store"].isin(["Leeds", "York"])]
 
 
-def store_rows() -> Any:
-    """Eight stores without ``small_multiples``: the Fallback, its warning silenced here."""
+DATA: dict[str, Callable[[], pd.DataFrame]] = {
+    "sales": region_sales,
+    "last_month": last_month,
+    "last_quarter": last_quarter,
+    "stores": store_sales,
+    "two_stores": two_stores,
+    "ratings": city_ratings,
+    "kpis": kpis,
+}
+"""The data frames the Form examples draw, by the name their line of code uses."""
+
+EXAMPLES: dict[str, str] = {
+    "labelled": 'gestalt.lines(sales, x="month", y="Sales index", series="region")',
+    "focus-one": (
+        'gestalt.lines(sales, x="month", y="Sales index", series="region", highlight="East")'
+    ),
+    "focus-two": (
+        'gestalt.lines(sales, x="month", y="Sales index", series="region", '
+        'highlight=["West", "East"])'
+    ),
+    "multiples": (
+        'gestalt.lines(sales, x="month", y="Sales index", series="region", small_multiples=True)'
+    ),
+    "too-many": 'gestalt.lines(stores, x="month", y="Sales index", series="store")',
+    "bars-multiples": (
+        'gestalt.bars(last_quarter, x="Sales index", y="region", series="month", '
+        'highlight="December 2026", small_multiples=True)'
+    ),
+    "bars-over-time": (
+        'gestalt.bars(two_stores, x="month", y="Sales index", series="store", small_multiples=True)'
+    ),
+    "bars": 'gestalt.bars(last_month, x="Sales index", y="region", highlight="East")',
+    "dots": 'gestalt.dots(ratings, x="rating", y="city", series="year")',
+    "bullet": (
+        'gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])'
+    ),
+}
+"""Each Form example as the one line of code the gallery runs to draw it and prints under it."""
+
+
+def drawn(code: str) -> Any:
+    """What a Form example's line of code returns, run with ``gestalt`` and the ``DATA``."""
+    return eval(code, {"gestalt": gestalt, **{name: make() for name, make in DATA.items()}})
+
+
+def run(code: str) -> Any:
+    """The chart a Form example's line of code draws, its FallbackWarning, if any, silenced:
+    the page quotes it."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", gestalt.FallbackWarning)
-        return gestalt.lines(store_sales(), x="month", y="Sales index", series="store")
+        return drawn(code)
 
 
-def region_rows() -> Any:
-    return gestalt.lines(
-        region_sales(), x="month", y="Sales index", series="region", small_multiples=True
-    )
+def store_warning(theme: str) -> str:
+    """The FallbackWarning the eight stores' example gives under the named theme."""
+    with themed(theme), warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", gestalt.FallbackWarning)
+        drawn(EXAMPLES["too-many"])
+    return str(caught[0].message)
 
 
 @contextmanager
@@ -603,16 +610,7 @@ KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
 }
 GALLERY: dict[str, Callable[[], Any]] = {
     **{key: make for key, (_, _, make) in KINDS.items()},
-    "focus-one": focus_one,
-    "focus-two": focus_two,
-    "labelled": labelled,
-    "bars": region_bars,
-    "bars-multiples": region_bars_by_month,
-    "bars-over-time": store_bars,
-    "dots": city_dots,
-    "bullet": bullets,
-    "multiples": region_rows,
-    "too-many": store_rows,
+    **{key: partial(run, code) for key, code in EXAMPLES.items()},
 }
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
@@ -643,9 +641,14 @@ def build() -> str:
         return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
 
     def toggled(key: str, fixed: bool = False) -> str:
-        """The chart on the page's background, with the check() result for each background."""
+        """The chart on the page's background, the line of code that drew it if it is a Form
+        example, and the check() result for each background."""
+        code = EXAMPLES.get(key)
+        shown_code = (
+            "" if code is None else f'<pre class="code"><code>{html.escape(code)}</code></pre>'
+        )
         return (
-            f"<div>{toggled_div(key, fixed)}"
+            f"<div>{toggled_div(key, fixed)}{shown_code}"
             f'<div class="only-light">{verdicts[variant(key, False)]}</div>'
             f'<div class="only-dark">{verdicts[variant(key, True)]}</div></div>'
         )
@@ -725,8 +728,8 @@ palette has pairs that become nearly the same color.</p>
             "Forms",
             "lines",
             "Lines",
-            f"""<p><code>gestalt.lines(sales, x="month", y="Sales index", series="region")</code>
-builds the chart from the data and checks it before returning it. Each line is named at its end,
+            f"""<p><code>gestalt.lines()</code> builds the chart from the data and checks it before returning
+it. Each line is named at its end,
 in place of a legend (Wilke), in its line's hue, darkened or lightened just enough to read as
 text. When the names cannot all be placed legibly, it draws a legend in the order the lines end
 instead and warns with a <code>FallbackWarning</code>.</p>
@@ -736,8 +739,7 @@ instead and warns with a <code>FallbackWarning</code>.</p>
             "Forms",
             "highlight",
             "Highlight",
-            f"""<p><code>gestalt.lines(..., highlight="East")</code> draws the chosen series in the
-highlight and the rest in context gray, thinner, underneath (Few). Several series take the
+            f"""<p><code>highlight=</code> draws the chosen series in the highlight and the rest in context gray, thinner, underneath (Few). Several series take the
 categorical colors in the order their lines end. Every line keeps its name.</p>
 <div class="two">{toggled("focus-one")}{toggled("focus-two")}</div>""",
             title="Highlight: the series that matter, in color",
@@ -746,16 +748,15 @@ categorical colors in the order their lines end. Every line keeps its name.</p>
             "Forms",
             "small-multiples",
             "Small multiples",
-            f"""<p><code>gestalt.lines(..., small_multiples=True)</code>: one compact row per
-region on shared scales, so the rows compare, with each line's lowest, highest and last values
-marked: Tufte's sparklines, drawn to be compared (ADR 0007).</p>
+            f"""<p><code>small_multiples=True</code> draws one compact row per region on shared
+scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's sparklines, drawn to be compared (ADR 0007).</p>
 {toggled("multiples")}
-<p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
+<p>Eight stores asked for without it: more series than the palette
 has colors, so gestalt draws small multiples instead and warns:
 <q class="only-light">{html.escape(store_warning(gestalt.THEME_NAME))}</q><q
 class="only-dark">{html.escape(store_warning(gestalt.DARK_THEME_NAME))}</q></p>
 {toggled("too-many")}
-<p><code>gestalt.bars(..., series=..., small_multiples=True)</code> follows the same pattern:
+<p><code>gestalt.bars()</code> draws a <code>series</code> as small multiples in the same pattern:
 each series named at its left, in context gray unless highlighted, on shared scales.
 Horizontal bars, one panel per month, December in Focus, the regions in one order in every
 panel, by their median across the months:</p>
@@ -917,6 +918,8 @@ h2 a{{color:inherit;text-decoration:none}}h2 a:hover{{text-decoration:underline}
 .verdict{{font-size:14px;margin:8px 0 0}}
 .scroll{{overflow-x:auto}}
 code{{font-size:14px;overflow-wrap:anywhere}}
+pre.code{{margin:8px 0 0;padding:8px 16px;background:var(--panel);border-radius:4px;white-space:pre-wrap}}
+pre.code code{{font-size:13px}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 @media(max-width:860px){{
 .layout{{display:block}}
