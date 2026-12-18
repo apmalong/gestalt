@@ -132,3 +132,60 @@ def test_a_label_too_light_to_read_is_a_label_contrast_problem() -> None:
         ("label contrast", ("label 'East'",), 4.5)
     ]
     assert problems[0].measured < 4.5
+
+
+def crossing(x: alt.X, at: list[Any]) -> alt.Chart:
+    """Two series that meet at y = 50 at the first two x values and end 80 units apart: a name
+    placed anywhere but the drawn right end covers the other line's name."""
+    rows = [
+        {"x": x_value, "y": y, "region": region}
+        for region, ys in (("East", (50, 50, 10)), ("North", (50, 50, 90)))
+        for x_value, y in zip(at, ys, strict=True)
+    ]
+    chart: alt.Chart = (
+        alt.Chart(pd.DataFrame(rows))
+        .mark_line()
+        .encode(x=x, y=alt.Y("y:Q", scale=alt.Scale(domain=[0, 100])), color="region:N")
+        .properties(width=200, height=200)
+    )
+    return chart
+
+
+def test_names_follow_the_x_order_the_chart_sorts_by() -> None:
+    # Alphabetically "mid" comes last; the chart draws "high" at its right end.
+    chart = crossing(alt.X("x:O", sort=["low", "mid", "high"]), ["low", "mid", "high"])
+
+    assert gestalt.check(gestalt.label(chart)) == []
+
+
+def test_names_follow_a_reversed_x_scale() -> None:
+    # The largest x is drawn at the left, where the lines meet.
+    chart = crossing(alt.X("x:Q", scale=alt.Scale(reverse=True)), [2, 1, 0])
+
+    assert gestalt.check(gestalt.label(chart)) == []
+
+
+def test_an_x_sorted_by_another_field_is_refused() -> None:
+    chart = crossing(alt.X("x:O", sort="-y"), ["low", "mid", "high"])
+
+    with pytest.raises(ValueError, match="names lines at their right end"):
+        gestalt.label(chart)
+
+
+def test_lines_colored_by_a_selection_are_refused() -> None:
+    pick = alt.selection_point(fields=["region"])
+    chart = (
+        lines().add_params(pick).encode(color=alt.condition(pick, "region:N", alt.value("gray")))
+    )
+
+    with pytest.raises(ValueError, match="colors must be fixed"):
+        gestalt.label(chart)
+
+
+def test_a_chart_on_its_own_background_is_labelled_against_it(dark: bool) -> None:
+    chart = lines().properties(background="#202020")
+
+    labelled = gestalt.label(chart)
+
+    assert labelled.to_dict()["background"] == "#202020"
+    assert [p.rule for p in gestalt.check(labelled)] == []

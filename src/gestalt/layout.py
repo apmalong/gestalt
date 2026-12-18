@@ -288,6 +288,11 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def background(spec: dict[str, Any]) -> str:
+    """The color a chart is drawn on: its own background, its config's, or Vega's white."""
+    return str(spec.get("background", spec.get("config", {}).get("background", "white")))
+
+
 def line_colors(root: dict[str, Any], field: str) -> dict[str, str]:
     """The color each line is drawn in, by its value of ``field`` (a field's title, as in the
     descriptions)."""

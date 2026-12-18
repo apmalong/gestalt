@@ -109,7 +109,7 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
         _problem("label proximity", (label.name, mark.name), round(ratio, 2), MIN_PROXIMITY, width)
         for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
-    background = Color(_background(spec))
+    background = Color(layout.background(spec))
     for label in found:
         ratio = _painted(label, background).contrast(background, method="wcag21")
         if ratio < MIN_TEXT_CONTRAST:
@@ -117,11 +117,6 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
                 _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
             )
     return problems + _panel_problems(root, width)
-
-
-def _background(spec: dict[str, Any]) -> str:
-    """The color the chart is drawn on: its own background, its config's, or Vega's white."""
-    return str(spec.get("background", spec.get("config", {}).get("background", "white")))
 
 
 def _painted(label: layout.Label, background: Color) -> Color:

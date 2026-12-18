@@ -1,15 +1,14 @@
 """Direct labels: name each line where it ends, in place of a legend (Wilke, ch. 20; ADR 0005)."""
 
 import json
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import altair as alt
 from coloraide import Color
 
 from gestalt import layout
 from gestalt.check import MIN_TEXT_CONTRAST
-from gestalt.palettes import BACKGROUND_COLORS
-from gestalt.theme import SPACING, active_background
+from gestalt.theme import SPACING
 
 LABEL_GAP = SPACING[0]
 """Space between a line's last point and its name, in px: the smallest step of the Spacing scale,
@@ -18,6 +17,16 @@ Wagemans et al., 2012; ADR 0004). No source measures a best distance (docs/resea
 
 _FACET_CHANNELS = ("row", "column", "facet")
 _END, _LAST = "gestalt_end", "gestalt_last"
+_COMPOSE = "label the line chart first, then layer, facet or concatenate the result."
+_AT_END = 'label(at="end") names lines at their right end'
+
+
+class Series(NamedTuple):
+    """The field that splits a line chart into series, as the chart encodes it."""
+
+    field: str
+    type: str
+    title: str
 
 
 def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> alt.LayerChart:
@@ -32,119 +41,147 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
 
     ``chart`` is one line chart. ``field`` is the field that splits it into series; by default the
     one on color, or with no color, the one on detail. The color legend for ``field`` is turned
-    off; any other legend stays. Lines are named where Vega draws their last point, so aggregated
-    and transformed values work. The result is an ordinary layer chart: layer, facet or
-    concatenate it afterwards.
+    off; any other legend stays. Lines are named where Vega draws their last point, in the x
+    order the chart sorts by, so aggregated and transformed values work. The result is an
+    ordinary layer chart: layer, facet or concatenate it afterwards.
     """
     if at != "end":
         raise ValueError(f'label() takes at="end", not at={at!r}.')
-    _require_lines(chart)
-    encoding: dict[str, Any] = chart.to_dict().get("encoding", {})
+    spec = _require_lines(chart)
+    encoding: dict[str, Any] = spec["encoding"]
     series = _series(encoding, field)
-    title = series.get("title") or series["field"]
+    colors = _readable_colors(spec, series.title)
 
-    lines = chart
-    if encoding.get("color", {}).get("field") == series["field"]:
-        lines = chart.encode(color=alt.Color.from_dict({**encoding["color"], "legend": None}))
-    colors = _readable_colors(chart, title)
-    names = _ends(chart, encoding, series["field"])
-    names.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
-    names.encoding = alt.FacetedEncoding.from_dict(
+    lines = _without_background(chart)
+    if encoding.get("color", {}).get("field") == series.field:
+        lines = lines.encode(color=alt.Color.from_dict({**encoding["color"], "legend": None}))
+    end_labels = _last_points(_without_background(chart), encoding, series.field)
+    end_labels.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
+    end_labels.encoding = alt.FacetedEncoding.from_dict(
         {
             "x": encoding["x"],
             "y": encoding["y"],
-            "text": {"field": series["field"], "type": series["type"], "title": title},
+            "text": {"field": series.field, "type": series.type, "title": series.title},
             "color": {
-                "field": series["field"],
-                "type": series["type"],
+                "field": series.field,
+                "type": series.type,
                 "scale": {"domain": list(colors), "range": list(colors.values())},
                 "legend": None,
             },
         }
     )
-    labelled: alt.LayerChart = alt.layer(lines, names).resolve_scale(color="independent")
+    labelled: alt.LayerChart = alt.layer(lines, end_labels).resolve_scale(color="independent")
+    if "background" in spec:
+        labelled = labelled.properties(background=spec["background"])
     return labelled
 
 
-def _require_lines(chart: Any) -> None:
-    """Refuse anything but one line chart whose lines run left to right."""
-    compose = "label the line chart first, then layer, facet or concatenate the result."
+def _require_lines(chart: Any) -> dict[str, Any]:
+    """The chart's spec, if it is one line chart whose lines run left to right in fixed colors;
+    otherwise a ``ValueError`` saying why not."""
     if not isinstance(chart, alt.Chart):
-        raise ValueError(f"label() takes one line chart, not a {type(chart).__name__}: {compose}")
-    encoding = chart.to_dict().get("encoding", {})
+        raise ValueError(f"label() takes one line chart, not a {type(chart).__name__}: {_COMPOSE}")
+    spec: dict[str, Any] = chart.to_dict()
+    encoding = spec.setdefault("encoding", {})
     faceted = [c for c in _FACET_CHANNELS if c in encoding]
     if faceted:
         raise ValueError(
-            f"label() takes one line chart, not one faceted by {', '.join(faceted)}: {compose}"
+            f"label() takes one line chart, not one faceted by {', '.join(faceted)}: {_COMPOSE}"
         )
-    mark = chart.mark if isinstance(chart.mark, str) else chart.mark.to_dict()["type"]
-    rule = 'label(at="end") names lines at their right end'
+    mark = spec["mark"] if isinstance(spec["mark"], str) else spec["mark"]["type"]
     if mark != "line":
-        raise ValueError(f"{rule}; this chart draws {mark} marks.")
+        raise ValueError(f"{_AT_END}; this chart draws {mark} marks.")
     if "order" in encoding:
-        raise ValueError(f"{rule}; this chart draws its lines in an order of its own.")
+        raise ValueError(f"{_AT_END}; this chart draws its lines in an order of its own.")
+    sort = encoding.get("x", {}).get("sort")
+    if not (sort is None or isinstance(sort, list) or sort in ("ascending", "descending")):
+        raise ValueError(f"{_AT_END}; this chart sorts x by {json.dumps(sort)}.")
+    if "condition" in encoding.get("color", {}):
+        raise ValueError(
+            "label() draws each name in its line's color, so the colors must be fixed; this "
+            "chart changes them with a selection."
+        )
+    return spec
 
 
-def _series(encoding: dict[str, Any], field: str | None) -> dict[str, Any]:
+def _series(encoding: dict[str, Any], field: str | None) -> Series:
     """The encoding that splits the lines into series: ``field`` on color or detail, or else the
     field on color, or else the one field on detail."""
+    color = encoding.get("color", {})
     detail = encoding.get("detail", [])
-    candidates = [encoding["color"]] if "field" in encoding.get("color", {}) else []
+    candidates = [color] if "field" in color else []
     candidates += [d for d in (detail if isinstance(detail, list) else [detail]) if "field" in d]
+    fields = ", ".join(c["field"] for c in candidates)
     if field is not None:
         chosen = [c for c in candidates if c["field"] == field]
         if not chosen:
-            fields = ", ".join(c["field"] for c in candidates) or "none"
             raise ValueError(
-                f"label() names the series the lines are split by, on color or detail "
-                f"({fields}); {field} is not one of them."
+                "label() names the series the lines are split by, on color or detail "
+                f"({fields or 'none'}); {field} is not one of them."
             )
-        return dict(chosen[0])
-    if "field" in encoding.get("color", {}) or len(candidates) == 1:
-        return dict(candidates[0])
-    fields = ", ".join(c["field"] for c in candidates)
-    raise ValueError(
-        f"label() cannot tell which field names the lines ({fields or 'none on color or detail'}): "
-        "pass it as field=."
-    )
+    elif "field" in color or len(candidates) == 1:
+        chosen = candidates
+    else:
+        raise ValueError(
+            f"label() cannot tell which field names the lines "
+            f"({fields or 'none on color or detail'}): pass it as field=."
+        )
+    found = chosen[0]
+    return Series(found["field"], found["type"], found.get("title") or found["field"])
 
 
-def _ends(chart: alt.Chart, encoding: dict[str, Any], field: str) -> alt.Chart:
-    """``chart`` cut down to each series' last point: the rows at its largest x that has a y.
+def _without_background(chart: alt.Chart) -> alt.Chart:
+    """A copy of ``chart`` without its own background, which only a layer's top level may set."""
+    copy: alt.Chart = chart.copy()
+    copy.background = alt.Undefined
+    return copy
 
+
+def _last_points(chart: alt.Chart, encoding: dict[str, Any], field: str) -> alt.Chart:
+    """``chart`` cut down to each series' last point: the rows at the x drawn farthest right
+    that have a y.
+
+    The x order is the chart's own: its sort list, ascending or descending, and a reversed scale.
     The rows are kept, not drawn, so the chart's own aggregates and time units then give the
     value Vega draws at the end of the line.
     """
     x, y = encoding["x"], encoding["y"]
+    sort = x.get("sort")
+    leftward = (sort == "descending") != bool(x.get("scale", {}).get("reverse", False))
     ends = chart
     if "field" in y:
         ends = ends.transform_filter(f"isValid(datum[{json.dumps(y['field'])}])")
-    if "timeUnit" in x:
+    value = f"datum[{json.dumps(x['field'])}]"
+    if isinstance(sort, list):
+        ends = ends.transform_calculate(**{_END: f"indexof({json.dumps(sort)}, {value})"})
+    elif "timeUnit" in x:
         ends = ends.transform_timeunit(as_=_END, field=x["field"], timeUnit=x["timeUnit"])
     elif "bin" in x:
         ends = ends.transform_bin(as_=_END, field=x["field"], bin=x["bin"])
     else:
-        ends = ends.transform_calculate(**{_END: f"datum[{json.dumps(x['field'])}]"})
-    ends = ends.transform_joinaggregate(
-        [alt.JoinAggregateFieldDef(op="max", field=_END, **{"as": _LAST})], groupby=[field]
+        ends = ends.transform_calculate(**{_END: value})
+    farthest = alt.JoinAggregateFieldDef(
+        op="min" if leftward else "max", field=_END, **{"as": _LAST}
     )
-    temporal = x.get("type") == "temporal" or "timeUnit" in x
-    same = (
+    ends = ends.transform_joinaggregate([farthest], groupby=[field])
+    temporal = not isinstance(sort, list) and (x.get("type") == "temporal" or "timeUnit" in x)
+    at_last = (
         f"time(datum.{_END}) === time(datum.{_LAST})"
         if temporal
         else f"datum.{_END} === datum.{_LAST}"
     )
-    return ends.transform_filter(same)
+    return ends.transform_filter(at_last)
 
 
-def _readable_colors(chart: alt.Chart, title: str) -> dict[str, str]:
-    """Each series' line color, as Vega draws it, shifted to read as text (ADR 0005)."""
-    background = BACKGROUND_COLORS[active_background()]
-    drawn = layout.line_colors(layout.scene(chart.to_dict()), title)
-    return {name: readable(color, background) for name, color in drawn.items()}
+def _readable_colors(spec: dict[str, Any], title: str) -> dict[str, str]:
+    """Each series' line color, as Vega draws it, shifted to read as text on the chart's
+    background (ADR 0005)."""
+    background = layout.background(spec)
+    drawn = layout.line_colors(layout.scene(spec), title)
+    return {name: _readable(color, background) for name, color in drawn.items()}
 
 
-def readable(color: str, background: str) -> str:
+def _readable(color: str, background: str) -> str:
     """``color`` with its lightness moved away from ``background`` just far enough to stand
     4.5:1 against it as text; a color that already does is returned as it is (ADR 0005)."""
     if Color(color).contrast(background, method="wcag21") >= MIN_TEXT_CONTRAST:
