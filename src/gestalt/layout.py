@@ -46,6 +46,15 @@ class Box:
     x2: float
     y2: float
 
+    @property
+    def middle(self) -> float:
+        """Its vertical center."""
+        return (self.y1 + self.y2) / 2
+
+    @property
+    def height(self) -> float:
+        return self.y2 - self.y1
+
     def overlap(self, other: "Box") -> float:
         """How far the two boxes intersect: the smaller of the two overlaps, 0 when apart."""
         across = min(self.x2, other.x2) - max(self.x1, other.x1)
@@ -288,6 +297,11 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+DEFAULT_WIDTH = 600
+"""The width, in px, a container-width chart is drawn at when no other is given: gestalt's own
+choice, a common width for a chart in a page of text."""
+
+
 def plot_area(root: dict[str, Any]) -> Box:
     """The plot area of a chart drawn in one view."""
     view = root["items"][0]
@@ -298,13 +312,14 @@ def plot_area(root: dict[str, Any]) -> Box:
 def spread(
     centers: Sequence[float], heights: Sequence[float], gap: float, top: float, bottom: float
 ) -> list[float]:
-    """New centers for boxes stacked top to bottom, ``gap`` apart, moved the least in total.
+    """New centers for boxes stacked top to bottom, ``gap`` apart, moved the least total distance.
 
     The boxes keep their order and stay between ``top`` and ``bottom``. When they cannot all fit,
     the gaps shrink alike, so the boxes overlap as evenly as they must.
 
-    Least squares under ordered minimum gaps is isotonic regression once each center is offset by
-    the room the boxes above it need: pool adjacent violators, then clip to the bounds.
+    Once each center is offset by the room the boxes above it need, ordered minimum gaps become a
+    nondecreasing sequence: isotonic regression, here under absolute distance, then clipped to the
+    bounds, which keeps it the nearest such sequence.
     """
     if not centers:
         return []
@@ -321,17 +336,22 @@ def spread(
 
 
 def _pool(values: Sequence[float]) -> list[float]:
-    """The nondecreasing sequence nearest ``values`` in least squares (pool adjacent violators)."""
-    blocks: list[list[float]] = []  # each block: [mean, count]
+    """The nondecreasing sequence nearest ``values`` in total absolute distance: pool adjacent
+    violators, each pool taking the median of its values (Robertson, Wright & Dykstra, *Order
+    Restricted Statistical Inference*, 1988, on isotonic regression under absolute error)."""
+    pools: list[list[float]] = []
     for value in values:
-        blocks.append([value, 1])
-        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
-            mean, count = blocks.pop()
-            blocks[-1] = [
-                (blocks[-1][0] * blocks[-1][1] + mean * count) / (blocks[-1][1] + count),
-                blocks[-1][1] + count,
-            ]
-    return [mean for mean, count in blocks for _ in range(int(count))]
+        pools.append([value])
+        while len(pools) > 1 and _median(pools[-2]) > _median(pools[-1]):
+            last = pools.pop()
+            pools[-1] = pools[-1] + last
+    return [_median(pool) for pool in pools for _ in pool]
+
+
+def _median(values: Sequence[float]) -> float:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
 
 
 def background(spec: dict[str, Any]) -> str:

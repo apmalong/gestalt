@@ -55,12 +55,14 @@ class Problem:
     width: int | None = None
 
 
-def check(subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = 600) -> list[Problem]:
+def check(
+    subject: Palette | alt.TopLevelMixin, widths: int | Sequence[int] = layout.DEFAULT_WIDTH
+) -> list[Problem]:
     """Return every rule the palette or chart breaks; an empty list means it passes.
 
     A chart is drawn by Vega (through vl-convert) and measured. One whose top-level width is
-    ``"container"`` is drawn at each of ``widths`` px; any other chart at its own size. The 600px
-    default is gestalt's own choice, a common width for a chart in a page of text.
+    ``"container"`` is drawn at each of ``widths`` px (``layout.DEFAULT_WIDTH`` by default); any
+    other chart at its own size.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)

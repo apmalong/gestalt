@@ -35,7 +35,10 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
     Wilke, *Fundamentals of Data Visualization* (2019), ch. 20: a legend makes the reader look
     away and back; a name beside its line does not. Each name sits ``LABEL_GAP`` px right of its
     series' last point, vertically centred on it (the line-feature case of cartographic name
-    placement; docs/research/layout.md section 7), and hangs outside the plot. It is drawn in its
+    placement; docs/research/layout.md section 7), and hangs outside the plot. Names that would
+    collide move apart, vertically and in the order of their lines, by the least total distance
+    (``_end_label_moves``); a chart whose height is ``"container"`` cannot be measured at its real
+    height, so its names stay where they are. Each is drawn in its
     line's hue, made darker (on light) or lighter (on dark) until it reads as text: 4.5:1 against
     the background (ADR 0005).
 
@@ -70,15 +73,15 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
             },
         }
     )
-    labelled: alt.LayerChart = alt.layer(lines, end_labels).resolve_scale(color="independent")
     if spec.get("height") != "container":
-        moves = _apart(labelled.to_dict(), series.title)
+        unmoved = alt.layer(lines, end_labels).resolve_scale(color="independent")
+        moves = _end_label_moves(unmoved.to_dict(), series.title)
         if any(moves.values()):
             # A Vega expression, evaluated for each name: its move in px, by its series.
             end_labels.mark.dy = alt.ExprRef(
                 f"({json.dumps(moves)})[datum[{json.dumps(series.field)}]] || 0"
             )
-            labelled = alt.layer(lines, end_labels).resolve_scale(color="independent")
+    labelled: alt.LayerChart = alt.layer(lines, end_labels).resolve_scale(color="independent")
     if "background" in spec:
         labelled = labelled.properties(background=spec["background"])
     return labelled
@@ -181,28 +184,28 @@ def _last_points(chart: alt.Chart, encoding: dict[str, Any], field: str) -> alt.
     return ends.transform_filter(at_last)
 
 
-def _apart(spec: dict[str, Any], title: str) -> dict[str, float]:
+def _end_label_moves(spec: dict[str, Any], title: str) -> dict[str, float]:
     """How far to move each series' name, in px, so that no two names collide: vertically only,
     keeping their order, by the least total distance, ``LABEL_GAP`` apart and within the plot.
 
     Imhof, "Positioning names on maps" (1975), via Christensen, Marks & Shieber (1995): names must
     not overlap, and each stays as near its feature as the others allow. Vertical positions depend
-    on the chart's height, not its width, so one placement holds at every container width.
+    on the chart's height, not its width (Vega-Lite fixes the plot's height; a container width
+    changes only its width), so one placement holds at every container width.
     """
-    drawn = {**spec, "width": 600} if spec.get("width") == "container" else spec
-    root = layout.scene(drawn)
-    names = sorted(
-        (n for n in layout.labels(root) if title in n.fields),
-        key=lambda n: ((n.box.y1 + n.box.y2) / 2, n.text),
+    if spec.get("width") == "container":
+        spec = {**spec, "width": layout.DEFAULT_WIDTH}
+    root = layout.scene(spec)
+    end_labels = sorted(
+        (n for n in layout.labels(root) if title in n.fields), key=lambda n: (n.box.middle, n.text)
     )
     plot = layout.plot_area(root)
-    centers = [(n.box.y1 + n.box.y2) / 2 for n in names]
-    placed = layout.spread(
-        centers, [n.box.y2 - n.box.y1 for n in names], LABEL_GAP, plot.y1, plot.y2
-    )
+    centers = [n.box.middle for n in end_labels]
+    heights = [n.box.height for n in end_labels]
+    placed = layout.spread(centers, heights, LABEL_GAP, plot.y1, plot.y2)
     return {
         n.fields[title]: round(new - old, 1)
-        for n, old, new in zip(names, centers, placed, strict=True)
+        for n, old, new in zip(end_labels, centers, placed, strict=True)
     }
 
 

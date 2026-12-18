@@ -246,6 +246,7 @@ def quarterly_sales() -> list[dict[str, Any]]:
 
 
 def quarterly_lines() -> alt.Chart:
+    """Four regions' sales by quarter, whose ends East and North share (``quarterly_sales``)."""
     chart: alt.Chart = (
         alt.Chart(pd.DataFrame(quarterly_sales()))
         .mark_line(strokeWidth=2)
@@ -261,7 +262,8 @@ def quarterly_lines() -> alt.Chart:
 
 def names_by_hand() -> alt.LayerChart:
     """Lines named at their ends the plain Altair way: a text layer on each series' last row, at
-    its own value, so names of lines ending close together collide."""
+    its own value, so names of lines ending close together collide. The names are in ink, as a
+    hand-written label usually is."""
     lines = quarterly_lines().encode(color=alt.Color("region:N", legend=None))
     names = (
         quarterly_lines()
