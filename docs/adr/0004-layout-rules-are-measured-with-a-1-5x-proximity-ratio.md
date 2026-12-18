@@ -14,6 +14,11 @@ found gives a measured distance from a label to its line or a measured Gutter wi
 
 The 1px tolerance for aligned Panel edges is gestalt's own choice, with no source behind it.
 
+Panels of different sizes are no exception: two side by side must share their top and bottom
+edges, and two stacked their left and right edges, even when one is meant to be taller or wider.
+Their axes then line up, so the reader can compare across them (Wilke, 2019, section 21.2). A
+composition that wants unequal Panels sizes them so that the shared edges still meet.
+
 ## Consequences
 
 - The Spacing scale doubles at each step (4, 8, 16, 32px), so a gap one step up always clears
