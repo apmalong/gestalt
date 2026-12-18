@@ -750,12 +750,6 @@ the order their lines end. Every line keeps its name.</p>
 along x draw vertical bars in date order (ADR 0008). Every bar starts at zero (Cleveland &amp;
 McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
 <div class="two">{shown("bars-light")}{shown("bars-dark", dark=True)}</div>
-<p>With <code>series=</code> and <code>small_multiples=True</code>: one panel per series, stacked,
-on shared scales, with the names in one order in every panel, by their median across the
-series. Horizontal bars, one panel per month:</p>
-<div class="two">{shown("bars-multiples-light")}{shown("bars-multiples-dark", dark=True)}</div>
-<p>And bars over time, one panel per store, the time axis labelled under the last:</p>
-<div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
 </section>
 
 <section>
@@ -781,6 +775,12 @@ sparklines, drawn to be compared (ADR 0007).</p>
 <p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
 has colors, so gestalt draws small multiples instead and warns: <q>{html.escape(store_warning())}</q></p>
 <div class="two">{shown("too-many-light")}{shown("too-many-dark", dark=True)}</div>
+<p><code>gestalt.bars(..., series=..., small_multiples=True)</code>: one panel per series,
+stacked on shared scales. Horizontal bars, one panel per month, the regions in one order in
+every panel, by their median across the months:</p>
+<div class="two">{shown("bars-multiples-light")}{shown("bars-multiples-dark", dark=True)}</div>
+<p>Bars over time, one panel per store, the time axis labelled under the last:</p>
+<div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
 </section>
 
 <section>
