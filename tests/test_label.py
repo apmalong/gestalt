@@ -260,3 +260,12 @@ def test_a_focus_chart_keeps_no_legend_for_its_names() -> None:
 def test_a_hover_focus_chart_is_refused() -> None:
     with pytest.raises(ValueError, match="colors must be fixed"):
         gestalt.label(gestalt.focus(lines(), "region", on="hover"))
+
+
+def test_a_line_chart_that_pans_and_zooms_is_labelled() -> None:
+    # Its selection moves the scales, not the colors.
+    assert gestalt.check(gestalt.label(lines().interactive())) == []
+
+
+def test_a_series_drawn_in_two_layers_is_named_once() -> None:
+    assert gestalt.check(gestalt.label(lines() + lines())) == []
