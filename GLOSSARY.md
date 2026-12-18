@@ -12,7 +12,8 @@ _Avoid_: Chart type, builder, template
 
 **Fallback**:
 The Form gestalt draws instead when the data defeats the one asked for, such as small multiples
-in place of too many lines; it always comes with a warning saying why and how to ask for it.
+in place of too many lines; it always comes with a warning saying why, and how to ask for it
+where an option draws it.
 _Avoid_: Downgrade, substitution
 
 ## Color
@@ -67,9 +68,10 @@ One qualitative range behind a Bullet graph's measure, such as poor, satisfactor
 a shade of gray.
 _Avoid_: Zone, threshold
 
-**Sparkline**:
-A word-sized line with no axes that shows the shape of a series, after Tufte.
-_Avoid_: Mini chart, micro chart
+**Small multiples**:
+The same chart drawn once per series, in compact rows on shared scales, so the series compare by
+position; drawn small, they are what Tufte calls sparklines.
+_Avoid_: Sparkline, facets, trellis, mini charts
 
 ## Checks
 

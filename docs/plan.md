@@ -16,15 +16,16 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    passes at 390 and 1280px.
 4. **Direct labels** (done, #41): label lines at their ends instead of with a legend (Tufte, Few,
    Wilke); where a legend stays, its order matches the line ends (Huestegge & Philipp).
-5. **Forms engine and lines:** each Form takes a DataFrame and field names, plans the encodings
-   from the column types, draws the chart, corrects what it can, verifies it with `check()` at
-   390 and 1280px, and falls back with a `FallbackWarning` when the data defeats it (ADR 0006).
-   `lines(data, x, y, series=None, highlight=None, title=None)` names its lines at their ends and
-   orders any legend by the line ends. `label()` and `focus()` are folded into the Forms and
-   removed; `sparkline` and `bullet` take the shared call shape. Each Form embeds its theme.
-6. **Small multiples:** `by=` on every Form, on shared scales (Tufte), checked for shared scales
-   and a 24px minimum panel height (Heer, Kong & Agrawala). It gives `lines` its Fallback for
-   too many series.
+5. **Forms engine and lines** (done, #51): each Form takes a DataFrame and field names, plans the
+   encodings from the column types, draws the chart, corrects what it can, verifies it with
+   `check()` at 390 and 1280px, and falls back with a `FallbackWarning` when the data defeats it
+   (ADR 0006). `lines(data, x, y, series=None, highlight=None, title=None)` names its lines at their
+   ends and orders any legend by the line ends. `label()` and `focus()` are folded into the Forms
+   and removed; `sparkline` and `bullet` take the shared call shape. Each Form embeds its theme.
+6. **Small multiples:** `lines(..., small_multiples=True)`: one compact row per series on
+   shared scales (Tufte), replacing `sparkline()` (ADR 0007), with `highlight=` coloring rows in
+   Focus. `check()` gains shared scales and a 24px minimum panel height (Heer, Kong & Agrawala).
+   It gives `lines` its Fallback for too many series. Later Forms take the same option.
 7. **Magnitudes:** `bars` (zero-based, sorted, horizontal when labels are long; Cleveland &
    McGill, Few) and `dots` (Cleveland).
 8. **Minimal forms:** `slope` (Tufte), `scatter` and `histogram`, with range-frame axes where

@@ -4,8 +4,9 @@ Every Form draws the chart it built through Vega (vl-convert) and runs `check()`
 1280px before returning it. When the data defeats the Form asked for (fifteen series for `lines`,
 say), the Form draws a Fallback instead: another Form, such as small multiples, that passes
 `check()`. It raises a `gestalt.FallbackWarning` whose message is the refusal the developer would
-otherwise have seen, plus what was drawn and how to ask for it directly. Only when no Fallback
-passes does the Form refuse, with that same message.
+otherwise have seen, plus what was drawn instead and, where an option draws it directly, how to
+ask for it (a Form gains no option just to name its Fallback). Only when no Fallback passes does
+the Form refuse, with that same message.
 
 The goal is that a developer cannot get a chart that breaks the principles out of a Form. Rules
 that can be predicted from the data (the number of series, the length of the labels) could be
