@@ -2,21 +2,22 @@
 
 import json
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 import altair as alt
 import pandas as pd
 
-from gestalt.form import (
+from gestalt.fields import (
     categories,
     field_type,
     require_columns,
+    require_numbers,
     require_one_row_per,
-    verified,
 )
+from gestalt.form import finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
-from gestalt.theme import active_background, themed
+from gestalt.theme import active_background
 
 HEIGHT = 300
 """The plot's height in px; its width fills the container. gestalt's own choice: tall enough for
@@ -73,6 +74,7 @@ def lines(
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)
+    require_numbers("lines", data, [y])
     last = _last_points(data, x, y, keys[1:])
     points: alt.Chart = (
         alt.Chart(data.assign(**{LAST: last}))
@@ -83,7 +85,7 @@ def lines(
     chart = points
     if series is None:
         return verified(
-            _finished(chart, title), "lines() draws only lines that pass check(): this one fails."
+            finished(chart, title), "lines() draws only lines that pass check(): this one fails."
         )
     ends = data[last].sort_values(y, ascending=False, kind="stable")
     order = list(ends[series])
@@ -115,17 +117,11 @@ def lines(
     )
     with_legend = chart.encode(color=color)
     return verified(
-        _finished(named, title),
+        finished(named, title),
         "lines() names each line at its end: these names cannot all be placed legibly.",
-        fallback=_finished(alt.layer(*context, with_legend) if context else with_legend, title),
+        fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
-
-
-def _finished[C: alt.Chart | alt.LayerChart](chart: C, title: str | None) -> C:
-    """``chart`` carrying its theme and its title."""
-    themed_chart = themed(chart)
-    return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
 
 
 def _highlighted(

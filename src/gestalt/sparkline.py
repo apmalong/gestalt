@@ -1,11 +1,20 @@
 """Sparklines: word-sized lines with no axes (Tufte, *Beautiful Evidence*, 2006)."""
 
+import json
+
 import altair as alt
 import pandas as pd
 
-from gestalt.form import categories, field_type, require_columns, require_one_row_per, verified
+from gestalt.fields import (
+    categories,
+    field_type,
+    require_columns,
+    require_numbers,
+    require_one_row_per,
+)
+from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY, highlight
-from gestalt.theme import INK, SPACING, active_background, themed
+from gestalt.theme import INK, SPACING, active_background
 
 WIDTH = 100
 """Width of one sparkline, in px. Tufte, *Beautiful Evidence* (2006), "Sparklines": a sparkline
@@ -39,7 +48,7 @@ _DOTS: dict[str, tuple[str, bool]] = {
 
 
 def sparkline(
-    data: pd.DataFrame, x: str, y: str, by: str | None = None
+    data: pd.DataFrame, x: str, y: str, by: str | None = None, title: str | None = None
 ) -> alt.LayerChart | alt.FacetChart:
     """A word-sized line of ``y`` over ``x``, with no axes, gridlines or frame.
 
@@ -59,6 +68,7 @@ def sparkline(
     require_columns("sparkline", data, [x, y] if by is None else [x, y, by])
     series = [by] if by else []  # each series is ranked and measured on its own
     require_one_row_per("sparkline", data, [x, *series])
+    require_numbers("sparkline", data, [y])
     background = active_background()
     ink = INK[background]
     kind = field_type(data[x])
@@ -68,12 +78,15 @@ def sparkline(
         y=alt.Y(y, type="quantitative", axis=None, scale=alt.Scale(zero=False)),
     )
     line = base.mark_line(color=CONTEXT_GRAY, strokeWidth=LINE_WIDTH)
-    # Rank each series' rows in the order the line is drawn in: by x, or for named x values in
-    # the order the data gives. argmin and argmax pick one row each when values tie.
+    # Rank each series' rows in the order the line is drawn in: by x, or for named x values by
+    # their place in the x order. argmin and argmax pick one row each when values tie.
+    rank_by = x
+    if kind == "nominal":
+        rank_by = "gestalt_at"
+        place = f"indexof({json.dumps(order)}, datum[{json.dumps(x)}])"
+        base = base.transform_calculate(gestalt_at=place)
     ranked = base.transform_window(
-        gestalt_rank="row_number()",
-        sort=[] if kind == "nominal" else [alt.SortField(x)],
-        groupby=series,
+        gestalt_rank="row_number()", sort=[alt.SortField(rank_by)], groupby=series
     ).transform_joinaggregate(
         gestalt_count="count()",
         gestalt_min=f"argmin({y})",
@@ -92,7 +105,7 @@ def sparkline(
     single: alt.LayerChart = alt.layer(*layers, data=data).properties(width=WIDTH, height=HEIGHT)
     refusal = "sparkline() draws only sparklines that pass check(): this one fails."
     if by is None:
-        return verified(themed(single), refusal)
+        return verified(finished(single, title), refusal)
     header = alt.Header(
         title=None, labelAngle=0, labelAlign="left", labelColor=ink, labelPadding=LABEL_GAP
     )
@@ -103,4 +116,4 @@ def sparkline(
         .transform_window(gestalt_row="row_number()")
         .resolve_scale(y="independent")
     )
-    return verified(themed(faceted), refusal)
+    return verified(finished(faceted, title), refusal)

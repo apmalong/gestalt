@@ -6,9 +6,10 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
-from gestalt.form import require_columns, require_one_row_per, verified
+from gestalt.fields import require_columns, require_numbers, require_one_row_per
+from gestalt.form import finished, verified
 from gestalt.palettes import band_colors, bands
-from gestalt.theme import INK, SPACING, active_background, themed
+from gestalt.theme import INK, SPACING, active_background
 
 BAND_HEIGHT = 24
 """Height of the bands, in px: the full height of one bullet. Few (2006), "Bullet Graph Design
@@ -36,7 +37,12 @@ MAX_RANGES = len(bands().colors)
 
 
 def bullet(
-    data: pd.DataFrame, x: str, y: str, target: str, ranges: Sequence[str]
+    data: pd.DataFrame,
+    x: str,
+    y: str,
+    target: str,
+    ranges: Sequence[str],
+    title: str | None = None,
 ) -> alt.FacetChart:
     """A horizontal bullet graph with one row per row of ``data``, named by ``y`` at the left.
 
@@ -50,9 +56,10 @@ def bullet(
 
     ``data`` has one row per bullet, so each name in ``y`` must be unique: aggregate first. The
     names are axis labels in ink rather than context gray, because they say what each bullet
-    measures (Few, 2006: the label is part of the graph, read first). The chart carries its theme
-    and is checked before it is returned; a bullet graph has no Fallback, so one that fails is
-    refused (ADR 0006).
+    measures (Few, 2006: the label is part of the graph, read first); so the axes carry no
+    titles, as in Few's specification. ``x``, ``target`` and ``ranges`` hold numbers. The chart
+    carries its theme and is checked before it is returned; a bullet graph has no Fallback, so
+    one that fails is refused (ADR 0006).
     """
     if not MIN_RANGES <= len(ranges) <= MAX_RANGES:
         raise ValueError(
@@ -61,12 +68,13 @@ def bullet(
         )
     require_columns("bullet", data, [x, y, target, *ranges])
     require_one_row_per("bullet", data, [y])
+    require_numbers("bullet", data, [x, target, *ranges])
     background = active_background()
     colors = band_colors(len(ranges), background == "dark")
     ink = INK[background]
     # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
     # Vega-Lite's left-hand facet labels do not line up.
-    name = alt.Y(
+    name_axis = alt.Y(
         f"{y}:N",
         title=None,
         axis=alt.Axis(domain=False, labelColor=ink, labelPadding=LABEL_GAP),
@@ -79,17 +87,17 @@ def bullet(
         .mark_bar(size=BAND_HEIGHT)
         .encode(
             x=_x("upper", stack=None),
-            y=name,
+            y=name_axis,
             color=alt.Color(
                 "band:N", scale=alt.Scale(domain=list(ranges), range=colors), legend=None
             ),
         )
     )
-    measure = alt.Chart().mark_bar(size=MEASURE_HEIGHT, color=ink).encode(x=_x(x), y=name)
+    measure = alt.Chart().mark_bar(size=MEASURE_HEIGHT, color=ink).encode(x=_x(x), y=name_axis)
     target_tick = (
         alt.Chart()
         .mark_tick(size=TARGET_LENGTH, thickness=TARGET_THICKNESS, color=ink, opacity=1)
-        .encode(x=_x(target), y=name)
+        .encode(x=_x(target), y=name_axis)
     )
     one_bullet = alt.layer(band_layer, measure, target_tick, data=data).properties(
         height=BAND_HEIGHT
@@ -103,7 +111,8 @@ def bullet(
         .resolve_scale(x="independent", y="independent")
     )
     return verified(
-        themed(faceted), "bullet() draws only bullet graphs that pass check(): this one fails."
+        finished(faceted, title),
+        "bullet() draws only bullet graphs that pass check(): this one fails.",
     )
 
 

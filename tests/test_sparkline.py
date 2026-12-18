@@ -78,9 +78,10 @@ def test_a_sparkline_carries_its_theme_and_passes_the_layout_check(dark: bool) -
     assert gestalt.check(chart) == []
 
 
-def test_the_options_sparklines_no_longer_take_are_refused() -> None:
+@pytest.mark.parametrize("option", ["label", "marks"])
+def test_the_options_sparklines_no_longer_take_are_refused(option: str) -> None:
     with pytest.raises(TypeError):
-        gestalt.sparkline(PRICES, x="day", y="price", label=True)  # type: ignore[call-arg]
+        gestalt.sparkline(PRICES, x="day", y="price", **{option: True})  # type: ignore[arg-type]
 
 
 def test_by_draws_one_row_per_value_each_on_its_own_y_scale() -> None:
@@ -118,6 +119,25 @@ def test_named_x_values_run_in_the_order_the_data_gives() -> None:
     svg = _svg(gestalt.sparkline(months, x="month", y="v"))
     rightmost = max(_placed_points(svg))
     assert rightmost[1] == highlight()
+
+
+def test_the_last_point_follows_a_categorical_columns_own_order() -> None:
+    gestalt.use_theme()
+    order = ["Jan", "Feb", "Mar"]
+    months = pd.DataFrame(
+        {"month": pd.Categorical(["Mar", "Jan", "Feb"], categories=order), "v": [2.0, 1.0, 3.0]}
+    )
+
+    svg = _svg(gestalt.sparkline(months, x="month", y="v"))
+
+    assert max(_placed_points(svg))[1] == highlight()
+
+
+def test_a_y_that_is_not_numbers_is_refused() -> None:
+    words = pd.DataFrame({"day": range(3), "v": ["a", "b", "c"]})
+
+    with pytest.raises(ValueError, match="convert it to numbers"):
+        gestalt.sparkline(words, x="day", y="v")
 
 
 def test_tied_extremes_get_one_point_each() -> None:
