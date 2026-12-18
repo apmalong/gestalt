@@ -47,7 +47,7 @@ class Problem:
     A palette problem names its ``colors``; ``vision`` names the simulated color-vision deficiency
     for a color-blind separation problem. A layout problem names its ``items`` (such as
     ``"label 'East'"``; for legend order, the legend's labels in the order they should come; for
-    shared scales, the channel) and
+    shared scales, the channel, measured as 1 against a threshold of 0) and
     the container ``width`` it was measured at, or ``None`` for a chart of fixed size or a rule
     that does not depend on the width; its ``colors`` are empty.
     """
@@ -70,7 +70,8 @@ def check(
     ``"container"``, at its top or in its views, is drawn at each of ``widths`` px
     (``layout.DEFAULT_WIDTH`` by default); any other chart at its own size. Legend order does not
     depend on the width, so it is measured on the first drawing only and reported with ``width``
-    ``None``; shared scales is read from the spec, and reported the same way.
+    ``None``; so is panel height, since a Panel's height does not change with the width, and shared
+    scales, which is read from the spec.
     """
     if isinstance(subject, Palette):
         return _RULES[subject.kind](subject)
@@ -83,7 +84,8 @@ def check(
     scenes = [(w, drawn, layout.scene(drawn)) for w, drawn in drawings]
     problems = [p for w, drawn, root in scenes for p in _layout(drawn, root, w)]
     # Line ends sit at the same heights at every width: legend order is measured once.
-    return problems + _legend_order(scenes[0][2]) + _shared_scales(spec)
+    first = scenes[0][2]
+    return problems + _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
 
 
 def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> list[Problem]:
@@ -112,10 +114,6 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
 
     Label contrast: a text label must stand at least 4.5:1 against the background, the WCAG 2.1
     minimum for text (success criterion 1.4.3; ADR 0005).
-
-    Panel height: every Panel's plot is at least 24px tall, the smallest at which a reader still
-    estimates a line's values well: Heer, Kong & Agrawala, "Sizing the horizon" (2009). They
-    measured line charts; holding every Panel to it is gestalt's extrapolation.
     """
     found, marks = layout.labels(root), layout.shapes(root)
     pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
@@ -166,23 +164,23 @@ def _shared_scales(spec: Any) -> list[Problem]:
     independent breaks it; a concatenation of different charts is not held to it.
     """
     found: list[str] = []
-    for part in _parts(spec):
-        encoding = part.get("encoding", {})
-        faceted = "facet" in part or any(c in encoding for c in ("row", "column", "facet"))
-        scales = part.get("resolve", {}).get("scale", {})
-        if faceted:
-            found += [c for c in ("x", "y") if scales.get(c) == "independent" and c not in found]
-    return [Problem("shared scales", (), 1, 0, items=(channel,)) for channel in found]
+    for facet in layout.facets(spec):
+        scales = facet.get("resolve", {}).get("scale", {})
+        found += [c for c in ("x", "y") if scales.get(c) == "independent" and c not in found]
+    return [_problem("shared scales", (channel,), 1, 0, None) for channel in found]
 
 
-def _parts(spec: Any) -> list[dict[str, Any]]:
-    """Every view and composition in a spec, the spec itself first."""
-    if isinstance(spec, list):
-        return [p for item in spec for p in _parts(item)]
-    if not isinstance(spec, dict):
-        return []
-    children = [spec[k] for k in ("spec", "layer", "concat", "hconcat", "vconcat") if k in spec]
-    return [spec, *_parts(children)]
+def _panel_heights(root: dict[str, Any]) -> list[Problem]:
+    """Panel height: every Panel's plot is at least 24px tall, the smallest at which a reader
+    still estimates a line's values well: Heer, Kong & Agrawala, "Sizing the horizon" (2009).
+    They measured line charts; holding every Panel to it is gestalt's extrapolation.
+    """
+    heights = [(cell.name, _px(cell.box.height)) for cell in layout.panels(root)]
+    return [
+        _problem("panel height", (name,), height, MIN_PANEL_HEIGHT, None)
+        for name, height in heights
+        if height < MIN_PANEL_HEIGHT
+    ]
 
 
 def _painted(label: layout.Label, background: Color) -> Color:
@@ -194,11 +192,7 @@ def _painted(label: layout.Label, background: Color) -> Color:
 def _panel_problems(root: dict[str, Any], width: int | None) -> list[Problem]:
     cells, pieces = layout.panels(root), layout.furniture(root)
     inside = layout.inner_spacing(cells, pieces)
-    problems = [
-        _problem("panel height", (cell.name,), _px(cell.box.height), MIN_PANEL_HEIGHT, width)
-        for cell in cells
-        if cell.box.height < MIN_PANEL_HEIGHT
-    ]
+    problems = []
     for first, second, across in layout.neighbours(cells):
         pair = (first.name, second.name)
         if (off := layout.misalignment(first, second, across)) > MAX_MISALIGNMENT:

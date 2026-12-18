@@ -78,7 +78,7 @@ _Avoid_: Sparkline, facets, trellis, mini charts
 **Check**:
 A test of a palette against the color rules (contrast, color-blind separation, lightness order and
 arm balance), or of a chart against the layout rules (overlap, proximity, alignment, gutter, label
-contrast and legend order). Every Form checks the chart it builds.
+contrast, legend order, shared scales and panel height). Every Form checks the chart it builds.
 
 **Lightness order**:
 The rule that a ramp's stops move steadily away from the background in lightness, outward from its

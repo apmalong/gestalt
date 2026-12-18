@@ -5,15 +5,14 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
-from gestalt.check import MIN_PANEL_HEIGHT
 from gestalt.label import LAST
 from gestalt.palettes import highlight
 from gestalt.theme import INK, SPACING, active_background
 
-ROW_HEIGHT = MIN_PANEL_HEIGHT
+ROW_HEIGHT = 24
 """Height of a row's plot, in px: the smallest at which a reader still estimates a line's values
 well, per Heer, Kong & Agrawala, "Sizing the horizon" (2009); also about a line of text, as Tufte
-sizes a sparkline (*Beautiful Evidence*, 2006). The rows are as short as ``check()`` allows."""
+sizes a sparkline (*Beautiful Evidence*, 2006)."""
 ROW_GAP = SPACING[1]
 """Space between two rows, in px: the step above the 4px inside a row, so each name groups with
 its own line rather than the next (proximity: Kubovy, Holcombe & Wagemans, 1998, via Wagemans et
