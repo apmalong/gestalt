@@ -21,9 +21,10 @@ cannot pick the wrong one.
   keep their own order. There is no `sort=` option.
 - `dots` draws no time, so it has nothing to put along x but its values: an ordered category,
   such as survey answers, may run down its y axis, in its own order.
-- Small multiples of bars and of dots stack their panels one above another, each titled with
-  its series and filling the container's width, as `lines` stacks its rows; the axis along x
-  is labelled under the last panel only. Panels side by side, sharing one set of names, were the first
+- Small multiples of bars and of dots stack their panels one above another, each filling the
+  container's width, as `lines` stacks its rows; the axis along x is labelled under the last
+  panel only. Bars follow the sparklines' pattern: each series named at its left, in Context
+  gray unless in Focus, and bars over time drawn as 24px rows, Tufte's sparkbars. Panels side by side, sharing one set of names, were the first
   choice, but Vega-Lite gives each panel of a row the container's whole width, so a row of
   panels overflows any screen; the owner chose stacking over a fixed width that would run off
   a phone.

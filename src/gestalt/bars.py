@@ -19,7 +19,7 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
-from gestalt.small_multiples import stacked
+from gestalt.small_multiples import ROW_GAP, ROW_HEIGHT, stacked
 from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
 
 BAR_WIDTH = SPACING[2]
@@ -31,10 +31,6 @@ BAR_GAP = SPACING[1]
 HEIGHT = 300
 """The plot's height in px when the bars stand vertically; its width fills the container. The
 same as ``lines.HEIGHT``, so a bar chart over time sits beside a line chart: gestalt's own."""
-PANEL_HEIGHT = 3 * SPACING[3]
-"""The plot's height in px of each panel of vertical bars drawn as small multiples: short enough
-to stack several on a screen, tall enough to compare bars well past the 24px of
-``check()``'s panel height rule: gestalt's own."""
 
 
 Role = Literal["names", "time", "quantity"]
@@ -66,13 +62,16 @@ def bars(
     ``data`` has one row per name or date (and series): aggregate first.
 
     ``series`` is drawn only as small multiples (``small_multiples=True``), since bars grouped
-    side by side crowd each other: one panel per series, titled with its name, stacked so each
-    fills the container's width, on shared scales so the panels compare (Tufte, *Envisioning
-    Information*, 1990; ADR 0007). Names keep one order in every panel, by their median across
-    the series, largest first (Cleveland, *Visualizing Data*, 1993); the axis along x is labelled
-    under the last panel only.
+    side by side crowd each other, in the pattern of ``lines``' sparklines (ADR 0007): stacked on
+    shared scales so they compare (Tufte, *Envisioning Information*, 1990), each series named at
+    its left, in Context gray unless in Focus, the axis along x drawn under the last only. Bars
+    over time become one ``ROW_HEIGHT`` row per series, Tufte's sparkbars (*Beautiful
+    Evidence*, 2006), their numbers at the right of the first row only. Horizontal bars keep a
+    panel per series, its name beside the panel's first bar, the names in one order in every
+    panel, by their median across the series, largest first (Cleveland, *Visualizing Data*,
+    1993).
 
-    Every bar takes one color, the Highlight, since color says nothing more about it.
+    A bar chart takes one color, the Highlight, since color says nothing more about it.
     ``highlight`` names the bars in Focus, or the series in Focus when there is one: Few, *Now
     You See It* (2009), draw the data that matters in a strong color and the rest in Context
     gray. The chart carries the gestalt theme for the background ``use_theme()`` chose.
@@ -98,49 +97,58 @@ def bars(
     # The axis a bar's length is read on, and the one its name or date sits on.
     across, down = ("x", "y") if horizontal else ("y", "x")
     zero = alt.Chart().mark_rule(color=ink).encode(**{across: alt.datum(0)})
-    color: dict[str, Any] = {}
+    # Small multiples are context until a series is put in Focus, as sparklines are.
+    color: dict[str, Any] = {} if series is None else {"color": alt.value(CONTEXT_GRAY)}
     if highlight is not None:
         strong = alt.value(highlight_color(background == "dark"))
         color["color"] = alt.condition(f"datum.{_FOCUS}", strong, alt.value(CONTEXT_GRAY))
 
-    def panel(rows: pd.DataFrame, last: bool, height: Any) -> alt.LayerChart:
-        """The bars of ``rows``, the axis along x labelled only on the ``last`` panel."""
-        labelled = last or not horizontal  # vertical bars read their numbers on every panel
-        length = {
-            across: {
-                "field": value,
-                "type": "quantitative",
-                "scale": {"zero": True},
-                "axis": {
-                    "grid": True,
-                    "gridColor": CONTEXT_GRAY,
-                    "gridOpacity": GRID_OPACITY,
-                    "labels": labelled,
-                    "title": value if labelled else None,
-                },
-            }
-        }
-        place = {down: _place(data[named], horizontal, order, band, ink, last)}
-        drawn = alt.Chart(rows).mark_bar(color=highlight_color(background == "dark"))
-        bars_drawn = drawn.encode(**length, **place, **color)
-        layered: alt.LayerChart = alt.layer(bars_drawn, zero).properties(
-            width="container", height=height
-        )
-        return layered
+    step = BAR_WIDTH + BAR_GAP
+    # A series' name, as the title of the axis at its panel's left, level and in ink, centred on
+    # the panel's first band (as ``lines`` names its sparklines).
+    beside = {"titleAngle": 0, "titleAlign": "right", "titleBaseline": "middle"}
+    beside |= {"titleColor": ink, "titleFontWeight": "normal"}
 
-    step = alt.Step(BAR_WIDTH + BAR_GAP)
+    def panel(rows: pd.DataFrame, first: bool, last: bool, name: Any = None) -> alt.LayerChart:
+        """The bars of ``rows``, named ``name`` at the left when drawn as one of several; the
+        axis along x labelled only on the ``last``."""
+        sparkbars = name is not None and not horizontal
+        grid = {"grid": True, "gridColor": CONTEXT_GRAY, "gridOpacity": GRID_OPACITY}
+        numbers = grid | {"labels": last or not horizontal, "title": value if last else None}
+        if sparkbars:  # the name at the left; the numbers on the zero rule's axis, at the right
+            numbers = beside | {"title": str(name), "titleY": ROW_HEIGHT / 2}
+            numbers |= {"labels": False, "ticks": False, "domain": False}
+        length = {across: {"field": value, "type": "quantitative", "scale": {"zero": True}}}
+        length[across]["axis"] = numbers
+        place = _place(data[named], horizontal, order, band, ink, last)
+        if name is not None and horizontal:
+            place["axis"] |= beside | {"title": str(name), "titleY": step / 2}
+        if sparkbars and not last:
+            place["axis"] = None
+        drawn = alt.Chart(rows).mark_bar(color=highlight_color(background == "dark"))
+        rule = zero
+        if sparkbars:
+            ends = alt.Axis(orient="right", tickCount=2, labelOpacity=1 if first else 0)
+            rule = zero.encode(
+                y=alt.YDatum(0, axis=ends.to_dict() | {"title": None, "domain": False})
+            )
+        layered = alt.layer(drawn.encode(**length, **{down: place}, **color), rule)
+        if sparkbars:
+            layered = layered.resolve_axis(y="independent")
+        height = ROW_HEIGHT if sparkbars else alt.Step(step) if horizontal else HEIGHT
+        sized: alt.LayerChart = layered.properties(width="container", height=height)
+        return sized
+
     if series is None:
-        chart = panel(data, last=True, height=step if horizontal else HEIGHT)
+        chart = panel(data, first=True, last=True)
         return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
     groups = categories(data[series])
     panels = [
-        panel(
-            data[data[series] == group], i == len(groups) - 1, step if horizontal else PANEL_HEIGHT
-        ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
+        panel(data[data[series] == group], i == 0, i == len(groups) - 1, group)
         for i, group in enumerate(groups)
     ]
     return verified(
-        finished(stacked(panels), title),
+        finished(stacked(panels, spacing=ROW_GAP if not horizontal else SPACING[2]), title),
         "bars() draws only small multiples that pass check()",
     )
 
