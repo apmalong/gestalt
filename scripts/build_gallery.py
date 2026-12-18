@@ -622,8 +622,8 @@ tell which is which. Moving the two names apart, each to its own side, passes bo
 <p>Small multiples read as a set of separate charts only when the gutter between panels is
 clearly wider than the gaps inside one: <code>check()</code> wants at least 1.5 times the widest
 gap between a plot area and its axis labels, and panels that line up within 1px. With
-<code>spacing=0</code> each panel's axis labels butt against its neighbour; Vega-Lite's default
-spacing passes.</p>
+<code>spacing=0</code> the panels nearly touch and each line seems to run on into the next;
+Vega-Lite's default spacing passes.</p>
 <div class="two"><div>{chart_div("panels-touching-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=0))}</div>
 <div>{chart_div("panels-apart-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=None))}</div></div>
 </section>
