@@ -17,6 +17,7 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.label import LAST, with_end_labels
 from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.small_multiples import rows
 from gestalt.theme import active_background
 
 HEIGHT = 300
@@ -38,8 +39,9 @@ def lines(
     y: str,
     series: str | None = None,
     highlight: SeriesValue | Sequence[SeriesValue] | None = None,
+    small_multiples: bool = False,
     title: str | None = None,
-) -> alt.Chart | alt.LayerChart:
+) -> alt.Chart | alt.LayerChart | alt.VConcatChart:
     """A line chart of ``y`` over ``x``, one line per value of ``series``, each named at its end.
 
     Field types come from the columns: dates are temporal, numbers quantitative, and anything else
@@ -65,8 +67,12 @@ def lines(
     colors (the Highlight first), so any number of series may be drawn as context; the Focus is
     also drawn heavier (``FOCUS_STROKE``) and on top of the context, in its own layer (ADR 0003).
     Every line keeps its name, the context's in a readable gray; in a fallback the legend names
-    the Focus only, since gray lines cannot be told apart by a legend. The chart carries the gestalt
-    theme for the background ``use_theme()`` chose.
+    the Focus only, since gray lines cannot be told apart by a legend.
+
+    ``small_multiples=True`` draws one compact row per series instead, on shared scales, in the
+    order the lines end (``small_multiples.rows``; ADR 0007): what Tufte calls sparklines, drawn
+    to be compared. Every line is gray but those in Focus. Without a series it draws one row.
+    The chart carries the gestalt theme for the background ``use_theme()`` chose.
     """
     if series is None and highlight is not None:
         raise ValueError("lines() highlights one of the series: there is no series=; pass one.")
@@ -83,12 +89,35 @@ def lines(
         .properties(width="container", height=HEIGHT)
     )
     chart = points
-    if series is None:
+    if series is None and not small_multiples:
         return verified(
             finished(chart, title), "lines() draws only lines that pass check(): this one fails."
         )
     ends = data[last].sort_values(y, ascending=False, kind="stable")
-    order = list(ends[series])
+    order = [y] if series is None else list(ends[series])
+    if small_multiples:
+        focus = [] if highlight is None else _highlighted(highlight, order, str(series))
+        palette = categorical(active_background() == "dark").colors
+        if len(focus) > len(palette):
+            raise ValueError(
+                f"lines() tells series apart by color: {len(focus)} series in Focus is more "
+                f"than the {len(palette)} colors of the palette; highlight fewer."
+            )
+        colors = dict(zip(focus, palette, strict=False))
+        stacked = rows(
+            data.assign(**{LAST: last}),
+            _position(alt.X, data[x]),
+            _position(alt.Y, data[y]),
+            series,
+            order,
+            {name: colors.get(name, CONTEXT_GRAY) for name in order},
+            LAST,
+        )
+        return verified(
+            finished(stacked, title),
+            "lines() draws only small multiples that pass check(): this one fails.",
+        )
+    assert series is not None
     if highlight is None:
         colored, context = order, []
     else:

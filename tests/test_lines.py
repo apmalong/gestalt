@@ -8,6 +8,7 @@ import vl_convert as vlc
 
 import gestalt
 from gestalt.palettes import CONTEXT_GRAY, highlight
+from gestalt.theme import INK
 
 WIDTHS = [390, 1280]
 
@@ -130,7 +131,8 @@ def test_lines_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, str], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        gestalt.lines(data, **({"x": "month", "y": "sales", "series": "region"} | fields))
+        given: dict[str, Any] = {"x": "month", "y": "sales", "series": "region"} | fields
+        gestalt.lines(data, **given)
 
 
 def name_colors(chart: Any) -> dict[str, str]:
@@ -207,4 +209,67 @@ def test_a_highlighted_chart_falls_back_to_a_legend_for_its_focus() -> None:
     with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
         chart = gestalt.lines(close, x="month", y="sales", series="region", highlight="A")
 
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def rows(chart: Any) -> list[dict[str, Any]]:
+    """The rows of a small-multiples chart, top to bottom."""
+    found: list[dict[str, Any]] = chart.to_dict()["vconcat"]
+    return found
+
+
+def dots(svg: str) -> list[tuple[float, str]]:
+    """Each dot drawn, as its x position and fill."""
+    found = re.findall(
+        r'aria-roledescription="point"[^>]*?transform="translate\(([-\d.]+),[^"]*"[^>]*?'
+        r'fill="(#[0-9a-fA-F]{6})"',
+        svg,
+    )
+    return [(float(x), fill.lower()) for x, fill in found]
+
+
+def test_small_multiples_draw_one_row_per_series_on_shared_scales(dark: bool) -> None:
+    chart = gestalt.lines(sales(), x="month", y="sales", series="region", small_multiples=True)
+
+    spec = chart.to_dict()
+    names = [row["layer"][0]["encoding"]["y"]["axis"]["title"] for row in rows(chart)]
+    assert names == ["Central", "West", "South", "North", "East"]  # in the order the lines end
+    assert spec["resolve"]["scale"] == {"x": "shared", "y": "shared"}
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_each_row_dots_its_last_value_in_the_highlight_and_its_extremes_in_ink() -> None:
+    gestalt.use_theme()
+    one = sales({"East": 10}).assign(sales=[3.0, 2.0, 1.0, 4.0, 6.0, 5.0])
+
+    svg = vlc.vegalite_to_svg(
+        gestalt.lines(one, x="month", y="sales", small_multiples=True).to_dict()
+    )
+
+    drawn = dots(svg)
+    assert sorted(fill for _, fill in drawn) == sorted([highlight().lower(), *[INK["light"]] * 2])
+    assert max(drawn)[1] == highlight().lower()  # the last value is the rightmost dot
+
+
+def test_a_highlighted_row_draws_its_line_in_the_highlight() -> None:
+    gestalt.use_theme()
+
+    chart = gestalt.lines(
+        sales(), x="month", y="sales", series="region", highlight="East", small_multiples=True
+    )
+
+    line_colors = {
+        row["layer"][0]["encoding"]["y"]["axis"]["title"]: row["layer"][0]["mark"]["color"]
+        for row in rows(chart)
+    }
+    assert line_colors["East"] == highlight()
+    assert {line_colors[name] for name in ENDS if name != "East"} == {CONTEXT_GRAY}
+
+
+def test_small_multiples_without_a_series_draw_a_single_row() -> None:
+    gestalt.use_theme()
+
+    chart = gestalt.lines(sales({"East": 10}), x="month", y="sales", small_multiples=True)
+
+    assert len(rows(chart)) == 1
     assert gestalt.check(chart, widths=WIDTHS) == []

@@ -38,7 +38,9 @@ def _described(problems: list[Problem]) -> str:
     return "; ".join(list(seen)[:3])
 
 
-def finished[C: alt.Chart | alt.LayerChart | alt.FacetChart](chart: C, title: str | None) -> C:
+def finished[C: alt.Chart | alt.LayerChart | alt.FacetChart | alt.VConcatChart](
+    chart: C, title: str | None
+) -> C:
     """``chart`` carrying the theme for the active background and its title, if any."""
     themed_chart = themed(chart)
     return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
