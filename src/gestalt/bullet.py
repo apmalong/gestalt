@@ -31,7 +31,6 @@ ROW_GAP = SPACING[2]
 each bullet reads as one Group with its own name and axis (proximity: Kubovy, Holcombe &
 Wagemans, 1998, via Wagemans et al., 2012; ADR 0004)."""
 
-_ORDER = "gestalt_bullet_order"
 MIN_RANGES = 2
 MAX_RANGES = len(bands().colors)
 
@@ -43,7 +42,7 @@ def bullet(
     target: str,
     ranges: Sequence[str],
     title: str | None = None,
-) -> alt.FacetChart:
+) -> alt.VConcatChart:
     """A horizontal bullet graph with one row per row of ``data``, named by ``y`` at the left.
 
     Few (2006), "Bullet Graph Design Specification": a compact replacement for a gauge. The
@@ -52,7 +51,9 @@ def bullet(
     columns holding each band's upper bound, from the worst range to the best. The worst range
     takes the band farthest from the background; the others take the bands nearest it, so the
     bands stay quiet behind the measure. Each row has its own x scale, as in Few's
-    specification, because the rows of a bullet graph usually measure different things.
+    specification, because the rows of a bullet graph usually measure different things; so the
+    rows are the Panels of a vertical concatenation, in the order of the data, not of a facet,
+    whose Panels share their scales (ADR 0007).
 
     ``data`` has one row per bullet, so each name in ``y`` must be unique: aggregate first. The
     names are axis labels in ink rather than context gray, because they say what each bullet
@@ -72,8 +73,7 @@ def bullet(
     background = active_background()
     colors = band_colors(len(ranges), background == "dark")
     ink = INK[background]
-    # The name sits on each bullet's own y axis: axis labels right-align against the plot, where
-    # Vega-Lite's left-hand facet labels do not line up.
+    # The name sits on each bullet's own y axis: axis labels right-align against the plot.
     name_axis = alt.Y(
         f"{y}:N",
         title=None,
@@ -99,19 +99,17 @@ def bullet(
         .mark_tick(size=TARGET_LENGTH, thickness=TARGET_THICKNESS, color=ink, opacity=1)
         .encode(x=_x(target), y=name_axis)
     )
-    one_bullet = alt.layer(band_layer, measure, target_tick, data=data).properties(
-        height=BAND_HEIGHT
-    )
-    header = alt.Header(title=None, labels=False)
-    # Rows keep the order of the data: a facet would otherwise sort them by label.
-    order = alt.EncodingSortField(_ORDER, op="min")
-    faceted: alt.FacetChart = (
-        one_bullet.facet(row=alt.Row(f"{y}:N", sort=order, header=header), spacing=ROW_GAP)
-        .transform_window(window=[alt.WindowFieldDef.from_dict({"op": "row_number", "as": _ORDER})])
-        .resolve_scale(x="independent", y="independent")
+    bullets = [
+        alt.layer(band_layer, measure, target_tick, data=data.iloc[[i]]).properties(
+            height=BAND_HEIGHT
+        )
+        for i in range(len(data))
+    ]
+    stacked: alt.VConcatChart = alt.vconcat(*bullets, spacing=ROW_GAP).resolve_scale(
+        x="independent", y="independent"
     )
     return verified(
-        finished(faceted, title),
+        finished(stacked, title),
         "bullet() draws only bullet graphs that pass check()",
     )
 

@@ -386,7 +386,7 @@ def focus_two() -> Any:
     )
 
 
-def bullets() -> alt.FacetChart:
+def bullets() -> alt.VConcatChart:
     return gestalt.bullet(
         kpis(), x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
     )

@@ -28,7 +28,7 @@ def spacings(spec: Any) -> Iterator[tuple[str, float]]:
             yield from spacings(value)
 
 
-def bullets() -> alt.FacetChart:
+def bullets() -> alt.VConcatChart:
     rows = [
         {"kpi": "a", "v": 5, "t": 6, "r1": 3, "r2": 8},
         {"kpi": "b", "v": 2, "t": 3, "r1": 2, "r2": 4},
