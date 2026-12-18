@@ -319,6 +319,10 @@ def focus_one() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", "East")
 
 
+def labelled() -> alt.LayerChart:
+    return gestalt.label(line_chart())
+
+
 def focus_two() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", ["East", "West"])
 
@@ -414,6 +418,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-one": focus_one,
     "focus-two": focus_two,
     "focus-hover": focus_hover,
+    "labelled": labelled,
     "bullet": bullets,
     "spark": sparklines,
 }
@@ -604,6 +609,13 @@ order.</p>
 comes to the front in the highlight. Move away and the chart returns to its starting view, here
 East in focus.</p>
 <div class="two">{shown("focus-hover-light")}{shown("focus-hover-dark", dark=True)}</div>
+</section>
+
+<section>
+<h2>Direct labels</h2>
+<p><code>gestalt.label(chart)</code> names each line at its end, in place of the legend (Wilke).
+Each name takes its line's hue, darkened or lightened just enough to read as text.</p>
+<div class="two">{shown("labelled-light")}{shown("labelled-dark", dark=True)}</div>
 </section>
 
 <section>

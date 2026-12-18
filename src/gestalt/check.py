@@ -21,9 +21,11 @@ Rule = Literal[
     "label proximity",
     "panel alignment",
     "gutter",
+    "label contrast",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
+MIN_TEXT_CONTRAST = 4.5  # WCAG 2.1, success criterion 1.4.3 (contrast of text), ADR 0005
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
 MIN_PROXIMITY = 1.5  # Gestalt proximity, for labels and for gutters (ADR 0004)
 MAX_MISALIGNMENT = 1.0  # px between edges that Panels should share: gestalt's own (ADR 0004)
@@ -92,8 +94,11 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
     group and the set as separate Panels: the same proximity ratio (ADR 0004). Alignment alone
     does not group (Bae & Watson, "Reinforcing visual grouping cues to communicate complex
     informational structure", 2014).
+
+    Label contrast: a text label must stand at least 4.5:1 against the background, the WCAG 2.1
+    minimum for text (success criterion 1.4.3; ADR 0005).
     """
-    root = layout.scene(_without_aria(spec))
+    root = layout.scene(spec)
     found, marks = layout.labels(root), layout.shapes(root)
     pairs = [(a, b.name, depth) for a, b, depth in layout.overlaps(found)]
     pairs += [(label, mark.name, px) for label, mark, px in layout.coverings(found, marks)]
@@ -104,7 +109,20 @@ def _layout(spec: dict[str, Any], width: int | None) -> list[Problem]:
         _problem("label proximity", (label.name, mark.name), round(ratio, 2), MIN_PROXIMITY, width)
         for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
+    background = Color(layout.background(spec))
+    for label in found:
+        ratio = _painted(label, background).contrast(background, method="wcag21")
+        if ratio < MIN_TEXT_CONTRAST:
+            problems.append(
+                _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
+            )
     return problems + _panel_problems(root, width)
+
+
+def _painted(label: layout.Label, background: Color) -> Color:
+    """The color a label shows: its fill, laid over the background as far as it is transparent."""
+    fill = Color(label.fill).set("alpha", label.opacity)
+    return Color.layer([fill, background], space="srgb")
 
 
 def _panel_problems(root: dict[str, Any], width: int | None) -> list[Problem]:
@@ -122,21 +140,10 @@ def _panel_problems(root: dict[str, Any], width: int | None) -> list[Problem]:
 
 
 def _problem(
-    rule: Rule, items: tuple[str, str], measured: float, threshold: float, width: int | None
+    rule: Rule, items: tuple[str, ...], measured: float, threshold: float, width: int | None
 ) -> Problem:
     """A layout problem: what it involves, measured at one width (or the chart's own size)."""
     return Problem(rule, (), measured, threshold, items=items, width=width)
-
-
-def _without_aria(spec: Any) -> Any:
-    """The spec with every ``aria`` setting removed. Labels are paired with their marks through
-    the descriptions Vega-Lite writes for screen readers, which ``aria: false`` turns off; the
-    layout does not change."""
-    if isinstance(spec, dict):
-        return {k: _without_aria(v) for k, v in spec.items() if k != "aria"}
-    if isinstance(spec, list):
-        return [_without_aria(v) for v in spec]
-    return spec
 
 
 def _px(value: float) -> float:

@@ -42,6 +42,19 @@ Pass `on="hover"` to let the reader choose: the series under the pointer (the ne
 
 `focus()` takes one line, point or bar chart. Areas, and layered or faceted charts, raise `ValueError`: layer or facet the result instead. So do bars that Vega-Lite stacks, since a gray segment would hide what the colored one is read against. `focus()` compiles the chart to find out (with `vl-convert-python`), so it catches every stack Vega-Lite makes, including several data rows that share one bar. Aggregate those rows, or pass `stack=None` on the quantitative axis. Grouped bars (`xOffset`) are accepted.
 
+## Direct labels
+
+Name each line at its end instead of in a legend, so the reader never looks away from the data (Wilke, *Fundamentals of Data Visualization*, 2019, ch. 20):
+
+```python
+lines = alt.Chart(df).mark_line().encode(x="month:T", y="sales:Q", color="region:N")
+gestalt.label(lines)
+```
+
+Each name sits 4px right of its line's last point, vertically centred on it, and the chart makes room for the names. Each takes its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). The color legend goes, since the names replace it; any other legend stays. The series are the field on color, or with no color the field on detail; when that is ambiguous, `label()` asks for it with `field=`. The line ends are where Vega draws them, so aggregates (`y="mean(sales):Q"`) and time units work.
+
+`label()` takes one line chart and returns an ordinary Altair layered chart. Label the line chart first, then layer, facet or concatenate the result; a composed chart, another mark or lines with an `order` encoding raise `ValueError`.
+
 ## Bullet graphs
 
 A bullet graph shows one measure against a target and a few qualitative ranges, in the space of a single bar (Few, "Bullet Graph Design Specification", 2006):
@@ -114,6 +127,7 @@ for problem in check(mine):
 - **Label proximity:** a label sits at least 1.5 times nearer the mark it names than any other mark, or the reader groups it with the wrong one (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012; ADR 0004).
 - **Panel alignment:** in a faceted or concatenated chart, panels side by side share their top and bottom edges, and panels one above the other their left and right edges, within 1px, so their axes line up (Wilke, 2019, §21.2; the 1px is gestalt's own choice).
 - **Gutter:** the empty band between neighbouring panels, once axis labels and ticks are drawn, is at least 1.5 times the widest spacing inside a panel, between its plot area and its axis labels, so the panels read as separate charts (the same proximity ratio; Bae & Watson, 2014, found alignment alone does not group).
+- **Label contrast:** every text label the chart draws for its data stands at least 4.5:1 against the background, the WCAG minimum for text (ADR 0005).
 
 `check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured; areas, arcs, axis labels, titles and legends are not yet.
 
@@ -133,7 +147,7 @@ for problem in gestalt.check(chart, widths=[390, 1280]):
 # overlap ("label 'East'", "label 'North'") 4.3 1280
 ```
 
-A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity and gutter it is a ratio; for panel alignment, the px between edges that should match. Panels are named `panel 1`, `panel 2`… in reading order. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
+A chart whose width is `"container"` is measured at each of `widths` (600px by default), since labels that fit on a desktop can collide on a phone; `problem.width` says which. Any other chart is measured at its own size. For overlap, `measured` is how far the two labels cover each other in px, or how many px of a line run under the label; for label proximity, gutter and label contrast it is a ratio; for panel alignment, the px between edges that should match. Panels are named `panel 1`, `panel 2`… in reading order. Labels are measured with the fonts `vl-convert` renders with, so a browser using other fonts can differ by a pixel or two.
 
 gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a test holds them to it. They are spaced from one scale, `gestalt.theme.SPACING` (4, 8, 16 and 32px): things in one group sit one step apart, such as axis labels 4px from their plot area or a sparkline's value 4px from its line, and separate groups at least the next step up, such as sparkline rows 8px apart, or bullet graphs 16px apart beyond the axis each one draws. A legend sits 16px from the plot, its entries 4px apart. Each step doubles the one before, so a step up always clears the 1.5 times that grouping by proximity needs (ADR 0004).
 
