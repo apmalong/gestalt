@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from itertools import combinations
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import altair as alt
 import pandas as pd
@@ -530,13 +530,62 @@ def swatches(colors: tuple[str, ...] | list[str], bg: str | None = None) -> str:
 
 
 def chart_div(key: str, dark: bool = False, fixed: bool = False) -> str:
-    # Vega sizes a container-width chart from its element's full width, padding included, so it
-    # draws into an unpadded box inside the padded panel. A fixed-width chart (a facet) scrolls
-    # inside its panel on a narrow screen instead of spilling out of it.
-    cls = "chart dark" if dark else "chart"
+    """A chart drawn on one background whichever the page shows: light unless ``dark``.
+
+    Vega sizes a container-width chart from its element's full width, padding included, so it
+    draws into an unpadded box inside the padded panel. A fixed-width chart (a facet) scrolls
+    inside its panel on a narrow screen instead of spilling out of it."""
+    cls = "chart dark" if dark else "chart light"
     if fixed:
         cls += " fixed"
     return f'<div class="{cls}"><div class="vis" data-spec="{html.escape(key)}"></div></div>'
+
+
+def toggled_div(key: str, fixed: bool = False) -> str:
+    """A chart drawn on the background the page shows: its light and its dark spec, swapped by
+    the theme toggle."""
+    cls = "chart fixed" if fixed else "chart"
+    light, dark = html.escape(f"{key}-light"), html.escape(f"{key}-dark")
+    return (
+        f'<div class="{cls}"><div class="vis" data-light="{light}" data-dark="{dark}"></div></div>'
+    )
+
+
+class Section(NamedTuple):
+    """One section of the page, listed once in the sidebar under its group."""
+
+    group: str
+    anchor: str
+    name: str
+    body: str
+    title: str = ""
+    """The section's heading, when longer than its name in the sidebar."""
+
+
+def sidebar(sections: list[Section]) -> str:
+    """The sidebar's links, under each group's heading, in the order of the page."""
+    groups: dict[str, list[Section]] = {}
+    for section in sections:
+        groups.setdefault(section.group, []).append(section)
+    return "".join(
+        f"<h4>{html.escape(group)}</h4><ul>"
+        + "".join(f'<li><a href="#{s.anchor}">{html.escape(s.name)}</a></li>' for s in in_group)
+        + "</ul>"
+        for group, in_group in groups.items()
+    )
+
+
+def page_sections(sections: list[Section]) -> str:
+    """Each section under its anchor, each group's first section after the group's name."""
+    out, group = [], ""
+    for s in sections:
+        if s.group != group:
+            group = s.group
+            out.append(f'<p class="group">{html.escape(group)}</p>')
+        out.append(
+            f'<section id="{s.anchor}"><h2>{html.escape(s.title or s.name)}</h2>{s.body}</section>'
+        )
+    return "\n".join(out)
 
 
 KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
@@ -575,6 +624,14 @@ def build() -> str:
 
     def shown(key: str, dark: bool = False, fixed: bool = False) -> str:
         return f"<div>{chart_div(key, dark, fixed)}{verdicts[key]}</div>"
+
+    def toggled(key: str, fixed: bool = False) -> str:
+        """The chart on the page's background, with the check() result for each background."""
+        return (
+            f"<div>{toggled_div(key, fixed)}"
+            f'<div class="only-light">{verdicts[f"{key}-light"]}</div>'
+            f'<div class="only-dark">{verdicts[f"{key}-dark"]}</div></div>'
+        )
 
     specs["labels-collide-light"] = spec(names_by_hand, gestalt.THEME_NAME)
     specs["labels-apart-light"] = spec(names_by_lines, gestalt.THEME_NAME)
@@ -623,15 +680,166 @@ def build() -> str:
     worst_gestalt = min(min_separation(categorical().colors, v) for v in VISIONS)
 
     kind_sections = "".join(
-        f"<section class=pair><h3>{html.escape(title)}<small>{html.escape(note)}</small></h3>"
+        f"<div class=pair><h3>{html.escape(title)}<small>{html.escape(note)}</small></h3>"
         f"<div class=two>{shown(f'{key}-light')}{shown(f'{key}-dark', dark=True)}</div>"
-        "</section>"
+        "</div>"
         for key, (title, note, _) in KINDS.items()
     )
+
+    sections = [
+        Section(
+            "Start",
+            "one-line",
+            "One line of code changes the whole chart",
+            f"""<p>The same Altair chart, before and after <code>gestalt.use_theme()</code>. The
+frame, gridlines and tick marks go; axes drop to a quiet gray; the five regions take
+color-blind-safe colors.</p>
+<div class="two">
+<div class="panel"><h3>Altair default</h3>{chart_div("before")}</div>
+<div class="panel"><h3>gestalt</h3>{chart_div("after")}</div>
+</div>""",
+        ),
+        Section(
+            "Start",
+            "color-blind",
+            "What color-blind readers see",
+            f"""<p>Each palette as seen with normal vision and under simulated protanopia,
+deuteranopia and tritanopia. gestalt keeps every pair at least ΔE2000 10 apart; the default
+palette has pairs that become nearly the same color.</p>
+<div class="scroll"><table class="grid">
+<thead><tr><th>Palette</th><th>Normal vision</th><th>Protan</th><th>Deutan</th><th>Tritan</th></tr></thead>
+<tbody>{"".join(cvd_rows)}</tbody>
+</table></div>""",
+        ),
+        Section(
+            "Forms",
+            "lines",
+            "Lines",
+            f"""<p><code>gestalt.lines(sales, x="month", y="Sales index", series="region")</code>
+builds the chart from the data and checks it before returning it. Each line is named at its end,
+in place of a legend (Wilke), in its line's hue, darkened or lightened just enough to read as
+text. When the names cannot all be placed legibly, it draws a legend in the order the lines end
+instead and warns with a <code>FallbackWarning</code>.</p>
+{toggled("labelled")}""",
+        ),
+        Section(
+            "Forms",
+            "highlight",
+            "Highlight",
+            f"""<p><code>gestalt.lines(..., highlight="East")</code> draws the chosen series in the
+highlight and the rest in context gray, thinner, underneath (Few). Several series take the
+categorical colors in the order their lines end. Every line keeps its name.</p>
+<div class="two">{toggled("focus-one")}{toggled("focus-two")}</div>""",
+            title="Highlight: the series that matter, in color",
+        ),
+        Section(
+            "Forms",
+            "small-multiples",
+            "Small multiples",
+            f"""<p><code>gestalt.lines(..., small_multiples=True)</code>: one compact row per
+region on shared scales, so the rows compare, with each line's lowest, highest and last values
+marked: Tufte's sparklines, drawn to be compared (ADR 0007).</p>
+{toggled("multiples")}
+<p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
+has colors, so gestalt draws small multiples instead and warns:
+<q>{html.escape(store_warning())}</q></p>
+{toggled("too-many")}
+<p><code>gestalt.bars(..., series=..., small_multiples=True)</code> follows the same pattern:
+each series named at its left, in context gray unless highlighted, on shared scales.
+Horizontal bars, one panel per month, December in Focus, the regions in one order in every
+panel, by their median across the months:</p>
+{toggled("bars-multiples")}
+<p>Bars over time become compact rows, Tufte's sparkbars: one per store, its numbers at the
+right of the first row and the time axis under the last.</p>
+{toggled("bars-over-time")}""",
+        ),
+        Section(
+            "Forms",
+            "bars",
+            "Bars",
+            f"""<p><code>gestalt.bars()</code>: names down y draw horizontal bars, sorted largest
+first; dates along x draw vertical bars in date order (ADR 0008). Every bar starts at zero
+(Cleveland &amp; McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
+{toggled("bars")}""",
+        ),
+        Section(
+            "Forms",
+            "dots",
+            "Dots",
+            f"""<p><code>gestalt.dots()</code>: Cleveland's dot plot, one dot per city and year on
+one scale that spans the data, rows by their median, and a legend in the order the first row's
+dots sit.</p>
+{toggled("dots")}""",
+        ),
+        Section(
+            "Forms",
+            "bullet",
+            "Bullet graphs",
+            f"""<p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative
+bands, each row on its own scale (Few). The worst range takes the gray farthest from the
+background.</p>
+{toggled("bullet", fixed=True)}""",
+        ),
+        Section(
+            "Color",
+            "palettes",
+            "Every palette, on its own background",
+            f"""<p>What <code>gestalt.check()</code> says about each palette gestalt ships, and
+about Vega's default for comparison.</p>
+<div class="scroll"><table class="grid">
+<thead><tr><th>Palette</th><th>Colors</th><th>check()</th></tr></thead>
+<tbody>{"".join(palette_rows)}</tbody>
+</table></div>""",
+        ),
+        Section(
+            "Color",
+            "kinds",
+            "Each kind of color, light and dark",
+            f"""<p>The same chart under <code>use_theme()</code> and
+<code>use_theme(dark=True)</code>, side by side whichever background the page shows.</p>
+{kind_sections}""",
+        ),
+        Section(
+            "Layout check",
+            "labels",
+            "Labels that collide",
+            f"""<p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart
+out at a phone and a desktop width and measures where every label lands. Here East and North end
+three units apart. Written at their line ends by hand, their names cover each other, and each sits
+as near the other line as its own, so a reader can't tell which is which.
+<code>gestalt.lines()</code> moves the two names apart, each the least it can and in the order of
+their lines, and passes.</p>
+<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
+<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_lines)}</div></div>""",
+        ),
+        Section(
+            "Layout check",
+            "legend",
+            "A legend in the order of the lines",
+            f"""<p>Where a chart keeps its legend, readers match entries to lines faster when the
+legend lists them in the order the lines end, top to bottom (Huestegge &amp; Philipp, 2011).
+Altair lists them alphabetically; <code>check()</code> reports that, with the order to pass as
+the color's <code>sort</code>.</p>
+<div class="two"><div>{chart_div("legend-alphabetical-light")}{layout_verdict(alphabetical_legend)}</div>
+<div>{chart_div("legend-ordered-light")}{layout_verdict(line_chart)}</div></div>""",
+        ),
+        Section(
+            "Layout check",
+            "panels",
+            "Panels that run together",
+            f"""<p>Small multiples read as a set of separate charts only when the gutter between
+panels is clearly wider than the gaps inside one: <code>check()</code> wants at least 1.5 times
+the widest gap between a plot area and its axis labels, and panels that line up within 1px. With
+<code>spacing=0</code> the panels nearly touch and each line seems to run on into the next;
+Vega-Lite's default spacing passes.</p>
+<div class="two"><div>{chart_div("panels-touching-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=0))}</div>
+<div>{chart_div("panels-apart-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=None))}</div></div>""",
+        ),
+    ]
     specs_json = json.dumps(specs).replace("</", "<\\/")
 
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -639,35 +847,57 @@ def build() -> str:
 <meta name="claude:search" content="A gallery of charts made with gestalt, a Python package that \
 gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
 Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
-shows line charts, heatmaps and stacked bars on light and dark backgrounds, focus on one or more \
-series highlighted, small multiples and bullet graphs, with hover tooltips.">
+shows lines, bars, dot plots, bullet graphs and small multiples, with a light and dark toggle, \
+the layout check, and hover tooltips.">
+<script>
+// The theme before the page draws, so it does not flash: the reader's last choice, else their system's.
+try {{
+  document.documentElement.dataset.theme = localStorage.getItem("gestalt-theme")
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}} catch (e) {{}}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--ink:light-dark(#14213d,#e6eaf3);
---panel:light-dark(#fff,#0f1a38);--muted:light-dark(#5a6480,#9aa3bd);--band:#0b1f4b;--hot:#e0115f}}
-:root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
+:root{{color-scheme:light;--bg:light-dark(#eef1f7,#070f26);--ink:light-dark(#14213d,#e6eaf3);
+--panel:light-dark(#fff,#0f1a38);--muted:light-dark(#5a6480,#9aa3bd);--line:light-dark(#d9deea,#1d2a4d);
+--chart:light-dark(#fff,#1e1e1e);--band:#0b1f4b;--hot:#e0115f}}
+:root[data-theme=dark]{{color-scheme:dark}}
+:root[data-theme=dark] .only-light,:root[data-theme=light] .only-dark{{display:none}}
 *{{box-sizing:border-box;min-width:0}}
+html{{scroll-behavior:smooth}}
 body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}}
 h1,h2,h3{{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}}
-h1{{font-size:clamp(32px,5vw,52px);max-width:22ch}}h2{{font-size:28px;margin-bottom:6px}}h3{{font-size:20px}}
+h1{{font-size:clamp(30px,4.4vw,48px);max-width:22ch}}h2{{font-size:28px;margin-bottom:6px}}h3{{font-size:20px}}
 small{{display:block;color:var(--muted);font:400 14px/1.4 "Red Hat Text",sans-serif;margin-top:4px}}
-header{{background:var(--band);color:#fff;padding:40px 20px 28px}}
+.layout{{display:grid;grid-template-columns:248px minmax(0,1fr)}}
+.side{{position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 16px 32px;border-right:1px solid var(--line)}}
+.side .bar{{display:flex;align-items:center;gap:8px}}
+.side .brand{{font:700 22px/1 "Red Hat Display",sans-serif;color:var(--ink);text-decoration:none;margin-right:auto;padding:0 10px}}
+.side h4{{font:600 12px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:24px 10px 6px}}
+.side ul{{list-style:none;margin:0;padding:0}}
+.side li a{{display:block;padding:5px 10px;border-left:2px solid transparent;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.3}}
+.side li a:hover{{background:var(--panel)}}
+.side li a[aria-current]{{border-left-color:var(--hot);font-weight:600}}
+button{{font:600 14px/1 "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}}
+#contents{{display:none}}
+header{{background:var(--band);color:#fff;padding:40px 0 28px}}
 header p{{max-width:66ch;color:#c9d3ea;margin:14px 0 0}}
-.wrap{{max-width:1240px;margin:0 auto;padding:0 20px}}
+.wrap{{max-width:1040px;margin:0 auto;padding:0 28px}}
 .figs{{display:flex;flex-wrap:wrap;gap:28px;margin-top:24px}}
 .figs b{{display:block;font:700 34px/1 "Red Hat Display",sans-serif;color:#fff}}
 .figs span{{color:#c9d3ea;font-size:14px}}.figs .hot{{color:#ff5c93}}
-section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
+.group{{font:600 13px/1 "Red Hat Text",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:56px 0 0;padding-top:20px;border-top:1px solid var(--line)}}
+section{{margin:20px 0 44px;scroll-margin-top:24px}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--muted)}}
 .two{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}}
 .panel{{background:var(--panel);border-radius:10px;padding:16px}}
 .panel h3{{margin-bottom:10px}}
-.chart{{background:#fff;border-radius:10px;padding:14px 16px;width:100%}}
-.chart.dark{{background:#1e1e1e}}.chart.fixed{{overflow-x:auto}}
+.chart{{background:var(--chart);border-radius:10px;padding:14px 16px;width:100%}}
+.chart.light{{background:#fff}}.chart.dark{{background:#1e1e1e}}.chart.fixed{{overflow-x:auto}}
 .vis{{display:block!important;width:100%}}
 .pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
 .grid{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
-.grid th,.grid td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid light-dark(#e3e7f0,#1d2a4d)}}
+.grid th,.grid td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid var(--line)}}
 .grid thead th{{border-top:0;font-size:14px;color:var(--muted);font-weight:600}}
 .grid tbody th{{font-weight:600;white-space:nowrap}}
 .sw{{display:flex;gap:2px;padding:6px;border-radius:6px;min-width:150px}}
@@ -678,15 +908,34 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .scroll{{overflow-x:auto}}
 code{{font-size:14px;overflow-wrap:anywhere}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
+@media(max-width:860px){{
+.layout{{display:block}}
+.side{{position:sticky;z-index:10;height:auto;max-height:100vh;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line);background:var(--bg)}}
+.side .brand{{padding:0}}
+#contents{{display:inline-block}}
+.side .links{{display:none;padding-bottom:12px}}.side.open .links{{display:block}}
+.side h4{{margin-left:0}}.side li a{{padding-left:8px}}
+section{{scroll-margin-top:64px}}
+.wrap{{padding:0 16px}}
+}}
 @media(max-width:600px){{.grid th,.grid td{{padding:10px 8px}}}}
 </style>
 </head>
 <body>
-<header><div class="wrap">
+<div class="layout">
+<nav class="side" aria-label="Sections">
+<div class="bar"><a class="brand" href="#top">gestalt</a>
+<button id="contents" type="button" aria-expanded="false">Contents</button>
+<button id="theme" type="button">Dark</button></div>
+<div class="links">{sidebar(sections)}</div>
+</nav>
+<div>
+<header id="top"><div class="wrap">
 <h1>Same data, less ink, and colors every reader can tell apart</h1>
-<p>gestalt gives Altair charts defaults drawn from Tufte, Few and Ware. Milestone 1 adds checked
-palettes, a public <code>check()</code>, and light and dark themes; milestone 2 adds focus, bullet
-graphs; milestone 5 builds charts from data with Forms, and milestone 6 adds small multiples. Hover any chart for values.</p>
+<p>gestalt gives Altair charts defaults drawn from Tufte, Few, Ware and Cleveland &amp; McGill:
+checked palettes, light and dark themes, a public <code>check()</code> for layout, and Forms
+that build whole charts from data and check them before returning them. Hover any chart for
+values.</p>
 <div class="figs">
 <div><b class="hot">ΔE {worst_default:.1f}</b><span>closest pair in Vega's default colors, as a color-blind reader sees it</span></div>
 <div><b>ΔE {worst_gestalt:.1f}</b><span>closest pair in gestalt's, under the same simulations (floor: 10)</span></div>
@@ -695,138 +944,13 @@ graphs; milestone 5 builds charts from data with Forms, and milestone 6 adds sma
 </div></header>
 
 <main class="wrap">
-<section>
-<h2>One line of code changes the whole chart</h2>
-<p>The same Altair chart, before and after <code>gestalt.use_theme()</code>. The frame, gridlines
-and tick marks go; axes drop to a quiet gray; the five regions take color-blind-safe colors.</p>
-<div class="two">
-<div class="panel"><h3>Altair default</h3>{chart_div("before")}</div>
-<div class="panel"><h3>gestalt</h3>{chart_div("after")}</div>
-</div>
-</section>
-
-<section>
-<h2>What color-blind readers see</h2>
-<p>Each palette as seen with normal vision and under simulated protanopia, deuteranopia and
-tritanopia. gestalt keeps every pair at least ΔE2000 10 apart; the default palette has pairs that
-become nearly the same color.</p>
-<div class="scroll"><table class="grid">
-<thead><tr><th>Palette</th><th>Normal vision</th><th>Protan</th><th>Deutan</th><th>Tritan</th></tr></thead>
-<tbody>{"".join(cvd_rows)}</tbody>
-</table></div>
-</section>
-
-<section>
-<h2>Every palette, on its own background</h2>
-<p>What <code>gestalt.check()</code> says about each palette gestalt ships, and about Vega's
-default for comparison.</p>
-<div class="scroll"><table class="grid">
-<thead><tr><th>Palette</th><th>Colors</th><th>check()</th></tr></thead>
-<tbody>{"".join(palette_rows)}</tbody>
-</table></div>
-</section>
-
-<section>
-<h2>Each kind of color, light and dark</h2>
-<p>The same chart under <code>use_theme()</code> and <code>use_theme(dark=True)</code>.</p>
-{kind_sections}
-</section>
-
-<section>
-<h2>Lines</h2>
-<p><code>gestalt.lines(sales, x="month", y="Sales index", series="region")</code> builds the chart
-from the data and checks it before returning it. Each line is named at its end, in place of a
-legend (Wilke), in its line's hue, darkened or lightened just enough to read as text. When the
-names cannot all be placed legibly, it draws a legend in the order the lines end instead and warns
-with a <code>FallbackWarning</code>.</p>
-<div class="two">{shown("labelled-light")}{shown("labelled-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Highlight: the series that matter, in color</h2>
-<p><code>gestalt.lines(..., highlight="East")</code> draws the chosen series in the highlight and
-the rest in context gray, thinner, underneath (Few). Several series take the categorical colors in
-the order their lines end. Every line keeps its name.</p>
-<div class="two">{shown("focus-one-light")}{shown("focus-one-dark", dark=True)}</div>
-<div class="two" style="margin-top:16px">{shown("focus-two-light")}{shown("focus-two-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Bars</h2>
-<p><code>gestalt.bars()</code>: names down y draw horizontal bars, sorted largest first; dates
-along x draw vertical bars in date order (ADR 0008). Every bar starts at zero (Cleveland &amp;
-McGill), and <code>highlight=</code> keeps the Highlight for the bars named.</p>
-<div class="two">{shown("bars-light")}{shown("bars-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Dots</h2>
-<p><code>gestalt.dots()</code>: Cleveland's dot plot, one dot per city and year on one scale that
-spans the data, rows by their median, and a legend in the order the first row's dots sit.</p>
-<div class="two">{shown("dots-light")}{shown("dots-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Bullet graphs</h2>
-<p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative bands, each row
-on its own scale (Few). The worst range takes the gray farthest from the background.</p>
-<div class="two">{shown("bullet-light", fixed=True)}{shown("bullet-dark", dark=True, fixed=True)}</div>
-</section>
-
-<section>
-<h2>Small multiples</h2>
-<p><code>gestalt.lines(..., small_multiples=True)</code>: one compact row per region on shared
-scales, so the rows compare, with each line's lowest, highest and last values marked: Tufte's
-sparklines, drawn to be compared (ADR 0007).</p>
-<div class="two">{shown("multiples-light")}{shown("multiples-dark", dark=True)}</div>
-<p>Eight stores asked for as plain <code>gestalt.lines(...)</code>: more series than the palette
-has colors, so gestalt draws small multiples instead and warns: <q>{html.escape(store_warning())}</q></p>
-<div class="two">{shown("too-many-light")}{shown("too-many-dark", dark=True)}</div>
-<p><code>gestalt.bars(..., series=..., small_multiples=True)</code> follows the same pattern:
-each series named at its left, in context gray unless highlighted, on shared scales.
-Horizontal bars, one panel per month, December in Focus, the regions in one order in every
-panel, by their median across the months:</p>
-<div class="two">{shown("bars-multiples-light")}{shown("bars-multiples-dark", dark=True)}</div>
-<p>Bars over time become compact rows, Tufte's sparkbars: one per store, its numbers at the
-right of the first row and the time axis under the last.</p>
-<div class="two">{shown("bars-over-time-light")}{shown("bars-over-time-dark", dark=True)}</div>
-</section>
-
-<section>
-<h2>Layout check: labels that collide</h2>
-<p><code>gestalt.check(chart, widths=[390, 1280])</code> has Vega lay the chart out at a phone and a
-desktop width and measures where every label lands. Here East and North end three units apart.
-Written at their line ends by hand, their names cover each other, and each sits as near the other
-line as its own, so a reader can't tell which is which. <code>gestalt.lines()</code> moves the
-two names apart, each the least it can and in the order of their lines, and passes.</p>
-<div class="two"><div>{chart_div("labels-collide-light")}{layout_verdict(names_by_hand)}</div>
-<div>{chart_div("labels-apart-light")}{layout_verdict(names_by_lines)}</div></div>
-</section>
-
-<section>
-<h2>Layout check: a legend in the order of the lines</h2>
-<p>Where a chart keeps its legend, readers match entries to lines faster when the legend lists
-them in the order the lines end, top to bottom (Huestegge &amp; Philipp, 2011). Altair lists them
-alphabetically; <code>check()</code> reports that, with the order to pass as the color's
-<code>sort</code>.</p>
-<div class="two"><div>{chart_div("legend-alphabetical-light")}{layout_verdict(alphabetical_legend)}</div>
-<div>{chart_div("legend-ordered-light")}{layout_verdict(line_chart)}</div></div>
-</section>
-
-<section>
-<h2>Layout check: panels that run together</h2>
-<p>Small multiples read as a set of separate charts only when the gutter between panels is
-clearly wider than the gaps inside one: <code>check()</code> wants at least 1.5 times the widest
-gap between a plot area and its axis labels, and panels that line up within 1px. With
-<code>spacing=0</code> the panels nearly touch and each line seems to run on into the next;
-Vega-Lite's default spacing passes.</p>
-<div class="two"><div>{chart_div("panels-touching-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=0))}</div>
-<div>{chart_div("panels-apart-light", fixed=True)}{layout_verdict(lambda: small_multiples(spacing=None))}</div></div>
-</section>
+{page_sections(sections)}
 
 <footer>Sample data, generated with fixed seeds. Built by <code>python scripts/build_gallery.py</code>
 with Vega-Lite 5.20.1.</footer>
 </main>
+</div>
+</div>
 
 <script src="{VEGA}"></script>
 <script src="{VEGA_LITE}"></script>
@@ -834,12 +958,59 @@ with Vega-Lite 5.20.1.</footer>
 <script>
 {{
 const specs = {specs_json};
-for (const el of document.querySelectorAll("[data-spec]")) {{
-  // The tooltip takes its chart's background, so a light chart on the dark page keeps a light one.
-  const tooltip = {{theme: el.closest(".dark") ? "dark" : "light"}};
-  vegaEmbed(el, specs[el.dataset.spec], {{actions: false, renderer: "svg", tooltip}})
-    .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }});
+const root = document.documentElement;
+const views = new Map();
+
+// Draw every chart not yet drawn on the background it needs. A toggled chart follows the page;
+// the others keep their own, and their tooltip takes their background.
+function draw() {{
+  const dark = root.dataset.theme === "dark";
+  for (const el of document.querySelectorAll("[data-spec], [data-light]")) {{
+    const key = el.dataset.spec || (dark ? el.dataset.dark : el.dataset.light);
+    if (el.dataset.drawn === key) continue;
+    el.dataset.drawn = key;
+    const onDark = el.dataset.spec ? !!el.closest(".dark") : dark;
+    views.get(el)?.finalize();
+    vegaEmbed(el, specs[key], {{actions: false, renderer: "svg", tooltip: {{theme: onDark ? "dark" : "light"}}}})
+      .then(result => views.set(el, result))
+      .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }});
+  }}
 }}
+
+const themeButton = document.getElementById("theme");
+function labelTheme() {{
+  themeButton.textContent = root.dataset.theme === "dark" ? "Light" : "Dark";
+  themeButton.setAttribute("aria-label", "Switch to the " + themeButton.textContent.toLowerCase() + " background");
+}}
+themeButton.addEventListener("click", () => {{
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try {{ localStorage.setItem("gestalt-theme", root.dataset.theme); }} catch (e) {{}}
+  labelTheme();
+  draw();
+}});
+labelTheme();
+draw();
+
+// On a phone the sidebar folds into a bar; Contents opens it, and a link closes it.
+const side = document.querySelector(".side");
+const contents = document.getElementById("contents");
+contents.addEventListener("click", () => {{
+  contents.setAttribute("aria-expanded", side.classList.toggle("open"));
+}});
+for (const a of side.querySelectorAll(".links a")) {{
+  a.addEventListener("click", () => {{ side.classList.remove("open"); contents.setAttribute("aria-expanded", false); }});
+}}
+
+// Mark the section in view in the sidebar.
+const links = new Map([...side.querySelectorAll(".links a")].map(a => [a.hash.slice(1), a]));
+const spy = new IntersectionObserver(entries => {{
+  for (const entry of entries) {{
+    if (!entry.isIntersecting) continue;
+    for (const a of links.values()) a.removeAttribute("aria-current");
+    links.get(entry.target.id)?.setAttribute("aria-current", "true");
+  }}
+}}, {{rootMargin: "0px 0px -75% 0px"}});
+for (const s of document.querySelectorAll("main section[id]")) spy.observe(s);
 }}
 </script>
 </body>
