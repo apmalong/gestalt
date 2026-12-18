@@ -338,6 +338,10 @@ def labelled() -> alt.LayerChart:
     return gestalt.label(line_chart())
 
 
+def labelled_focus() -> alt.LayerChart:
+    return gestalt.label(gestalt.focus(line_chart(), "region", "East"))
+
+
 def focus_two() -> alt.LayerChart:
     return gestalt.focus(line_chart(), "region", ["East", "West"])
 
@@ -434,6 +438,7 @@ GALLERY: dict[str, Callable[[], Any]] = {
     "focus-two": focus_two,
     "focus-hover": focus_hover,
     "labelled": labelled,
+    "labelled-focus": labelled_focus,
     "bullet": bullets,
     "spark": sparklines,
 }
@@ -631,6 +636,9 @@ East in focus.</p>
 <p><code>gestalt.label(chart)</code> names each line at its end, in place of the legend (Wilke).
 Each name takes its line's hue, darkened or lightened just enough to read as text.</p>
 <div class="two">{shown("labelled-light")}{shown("labelled-dark", dark=True)}</div>
+<p style="margin-top:24px">On a <code>focus()</code> chart each name takes its own line's color: East in the highlight,
+the rest in a gray dark enough to read.</p>
+<div class="two">{shown("labelled-focus-light")}{shown("labelled-focus-dark", dark=True)}</div>
 </section>
 
 <section>

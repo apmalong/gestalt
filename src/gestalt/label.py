@@ -42,23 +42,88 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
     line's hue, made darker (on light) or lighter (on dark) until it reads as text: 4.5:1 against
     the background (ADR 0005).
 
-    ``chart`` is one line chart. ``field`` is the field that splits it into series; by default the
-    one on color, or with no color, the one on detail. The color legend for ``field`` is turned
-    off; any other legend stays. Lines are named where Vega draws their last point, in the x
-    order the chart sorts by, so aggregated and transformed values work. The result is an
-    ordinary layer chart: layer, facet or concatenate it afterwards.
+    ``chart`` is a line chart, or a layer of line charts such as ``focus()`` returns: there each
+    name takes its own line's color, the focus in the highlight's hue and the context in a
+    readable gray. A chart whose colors change with a selection (``focus(on="hover")``) is
+    refused, since a name's color is fixed when ``label()`` runs. ``field`` is the field that
+    splits the lines into series; by default the one on color, or with no color, the one on
+    detail. The color legend for ``field`` is turned off; any other legend stays. Lines are
+    named where Vega draws their last point, in the x order the chart sorts by, so aggregated and
+    transformed values work. The result is an ordinary layer chart: layer, facet or concatenate
+    it afterwards.
     """
     if at != "end":
         raise ValueError(f'label() takes at="end", not at={at!r}.')
-    spec = _require_lines(chart)
-    encoding: dict[str, Any] = spec["encoding"]
-    series = _series(encoding, field)
-    colors = _readable_colors(spec, series.title)
+    layers = _line_layers(chart)
+    whole: dict[str, Any] = chart.to_dict()
+    encodings = [_require_lines(layer.to_dict(), layered=len(layers) > 1) for layer in layers]
+    series = [_series(encoding, field) for encoding in encodings]
+    colors = _readable_colors(whole, {s.title for s in series})
 
-    lines = _without_background(chart)
-    if encoding.get("color", {}).get("field") == series.field:
-        lines = lines.encode(color=alt.Color.from_dict({**encoding["color"], "legend": None}))
-    end_labels = _last_points(_without_background(chart), encoding, series.field)
+    lines, end_labels = [], []
+    for layer, encoding, one in zip(layers, encodings, series, strict=True):
+        drawn = _without_background(layer)
+        if encoding.get("color", {}).get("field") == one.field:
+            drawn = drawn.encode(color=alt.Color.from_dict({**encoding["color"], "legend": None}))
+        lines.append(drawn)
+        end_labels.append(_end_labels(_without_background(layer), encoding, one, colors))
+    if whole.get("height") != "container":
+        moves = _end_label_moves(_layered(chart, lines + end_labels).to_dict(), series)
+        if any(moves.values()):
+            for names, one in zip(end_labels, series, strict=True):
+                # A Vega expression, evaluated for each name: its move in px, by its series.
+                names.mark.dy = alt.ExprRef(
+                    f"({json.dumps(moves)})[datum[{json.dumps(one.field)}]] || 0"
+                )
+    return _layered(chart, lines + end_labels)
+
+
+def _line_layers(chart: Any) -> list[alt.Chart]:
+    """The line charts ``chart`` draws: itself, or each layer of a layer chart; otherwise a
+    ``ValueError`` saying why ``label()`` cannot name its lines."""
+    if _selects(chart):
+        raise ValueError(
+            "label() draws each name in its line's color, so the colors must be fixed; this "
+            "chart changes them with a selection."
+        )
+    if isinstance(chart, alt.Chart):
+        return [chart]
+    if isinstance(chart, alt.LayerChart) and all(isinstance(c, alt.Chart) for c in chart.layer):
+        return list(chart.layer)
+    raise ValueError(f"label() takes a line chart, not a {type(chart).__name__}: {_COMPOSE}")
+
+
+def _selects(chart: Any) -> bool:
+    """Whether the chart, or any layer of it, has a selection or a color that depends on one."""
+    spec = chart.to_dict() if isinstance(chart, alt.TopLevelMixin) else {}
+    views = [spec, *spec.get("layer", [])]
+    return any(
+        "params" in v
+        and any("select" in p for p in v["params"])
+        or "condition" in v.get("encoding", {}).get("color", {})
+        for v in views
+    )
+
+
+def _layered(chart: Any, layers: list[alt.Chart]) -> alt.LayerChart:
+    """``layers`` as one chart: in place of a layer chart's own layers, keeping its data and
+    settings, or around a single chart, taking over its background."""
+    if isinstance(chart, alt.LayerChart):
+        result: alt.LayerChart = chart.copy()
+        result.layer = list[Any](layers)
+    else:
+        result = alt.layer(*layers)
+        if chart.background is not alt.Undefined:
+            result = result.properties(background=chart.background)
+    resolved: alt.LayerChart = result.resolve_scale(color="independent")
+    return resolved
+
+
+def _end_labels(
+    chart: alt.Chart, encoding: dict[str, Any], series: "Series", colors: dict[str, str]
+) -> alt.Chart:
+    """A text layer naming each of ``chart``'s lines beside its last point, in ``colors``."""
+    end_labels = _last_points(chart, encoding, series.field)
     end_labels.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
     end_labels.encoding = alt.FacetedEncoding.from_dict(
         {
@@ -73,46 +138,29 @@ def label(chart: Any, field: str | None = None, at: Literal["end"] = "end") -> a
             },
         }
     )
-    if spec.get("height") != "container":
-        unmoved = alt.layer(lines, end_labels).resolve_scale(color="independent")
-        moves = _end_label_moves(unmoved.to_dict(), series.title)
-        if any(moves.values()):
-            # A Vega expression, evaluated for each name: its move in px, by its series.
-            end_labels.mark.dy = alt.ExprRef(
-                f"({json.dumps(moves)})[datum[{json.dumps(series.field)}]] || 0"
-            )
-    labelled: alt.LayerChart = alt.layer(lines, end_labels).resolve_scale(color="independent")
-    if "background" in spec:
-        labelled = labelled.properties(background=spec["background"])
-    return labelled
+    return end_labels
 
 
-def _require_lines(chart: Any) -> dict[str, Any]:
-    """The chart's spec, if it is one line chart whose lines run left to right in fixed colors;
-    otherwise a ``ValueError`` saying why not."""
-    if not isinstance(chart, alt.Chart):
-        raise ValueError(f"label() takes one line chart, not a {type(chart).__name__}: {_COMPOSE}")
-    spec: dict[str, Any] = chart.to_dict()
-    encoding = spec.setdefault("encoding", {})
+def _require_lines(spec: dict[str, Any], layered: bool) -> dict[str, Any]:
+    """The encoding of one line chart whose lines run left to right; otherwise a ``ValueError``
+    saying why not. A layer that is not lines makes the whole chart a composition."""
+    encoding: dict[str, Any] = spec.get("encoding", {})
     faceted = [c for c in _FACET_CHANNELS if c in encoding]
     if faceted:
         raise ValueError(
-            f"label() takes one line chart, not one faceted by {', '.join(faceted)}: {_COMPOSE}"
+            f"label() takes a line chart, not one faceted by {', '.join(faceted)}: {_COMPOSE}"
         )
     mark = spec["mark"] if isinstance(spec["mark"], str) else spec["mark"]["type"]
     if mark != "line":
+        if layered:
+            raise ValueError(f"label() takes layers of lines, not of {mark} marks: {_COMPOSE}")
         raise ValueError(f"{_AT_END}; this chart draws {mark} marks.")
     if "order" in encoding:
         raise ValueError(f"{_AT_END}; this chart draws its lines in an order of its own.")
     sort = encoding.get("x", {}).get("sort")
     if not (sort is None or isinstance(sort, list) or sort in ("ascending", "descending")):
         raise ValueError(f"{_AT_END}; this chart sorts x by {json.dumps(sort)}.")
-    if "condition" in encoding.get("color", {}):
-        raise ValueError(
-            "label() draws each name in its line's color, so the colors must be fixed; this "
-            "chart changes them with a selection."
-        )
-    return spec
+    return encoding
 
 
 def _series(encoding: dict[str, Any], field: str | None) -> Series:
@@ -184,7 +232,7 @@ def _last_points(chart: alt.Chart, encoding: dict[str, Any], field: str) -> alt.
     return ends.transform_filter(at_last)
 
 
-def _end_label_moves(spec: dict[str, Any], title: str) -> dict[str, float]:
+def _end_label_moves(spec: dict[str, Any], series: list["Series"]) -> dict[str, float]:
     """How far to move each series' name, in px, so that no two names collide: vertically only,
     keeping their order, by the least total distance, ``LABEL_GAP`` apart and within the plot.
 
@@ -196,24 +244,27 @@ def _end_label_moves(spec: dict[str, Any], title: str) -> dict[str, float]:
     if spec.get("width") == "container":
         spec = {**spec, "width": layout.DEFAULT_WIDTH}
     root = layout.scene(spec)
+    titles = {one.title for one in series}
     end_labels = sorted(
-        (n for n in layout.labels(root) if title in n.fields), key=lambda n: (n.box.middle, n.text)
+        (n for n in layout.labels(root) if titles & n.fields.keys()),
+        key=lambda n: (n.box.middle, n.text),
     )
     plot = layout.plot_area(root)
     centers = [n.box.middle for n in end_labels]
     heights = [n.box.height for n in end_labels]
     placed = layout.spread(centers, heights, LABEL_GAP, plot.y1, plot.y2)
     return {
-        n.fields[title]: round(new - old, 1)
+        next(n.fields[t] for t in titles if t in n.fields): round(new - old, 1)
         for n, old, new in zip(end_labels, centers, placed, strict=True)
     }
 
 
-def _readable_colors(spec: dict[str, Any], title: str) -> dict[str, str]:
+def _readable_colors(spec: dict[str, Any], titles: set[str]) -> dict[str, str]:
     """Each series' line color, as Vega draws it, shifted to read as text on the chart's
     background (ADR 0005)."""
     background = layout.background(spec)
-    drawn = layout.line_colors(layout.scene(spec), title)
+    root = layout.scene(spec)
+    drawn = {name: c for title in titles for name, c in layout.line_colors(root, title).items()}
     return {name: _readable(color, background) for name, color in drawn.items()}
 
 
