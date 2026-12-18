@@ -1,6 +1,6 @@
 # Label text takes its line's hue, shifted to text contrast
 
-`gestalt.label()` draws each End label in its line's hue, shifted in lightness only (darker on a
+`gestalt.lines()` draws each End label in its line's hue, shifted in lightness only (darker on a
 light Background, lighter on a dark one) until it reaches 4.5:1 against the Background, the WCAG
 2.x minimum for body text. A color that already passes is left unchanged. The text is then a
 little darker or lighter than its line on purpose.
@@ -16,7 +16,7 @@ dark, vermillion (4.3:1) and blue (3.2:1). Lines need only 3:1 (ADR 0001); text 
 
 - `check()` gains a rule, label contrast: a text label below 4.5:1 against its Background is a
   Problem.
-- Names of a `focus()` chart follow the same rule: the Focus name in the Highlight's hue, the
+- Names of lines drawn in Focus follow the same rule: the Focus name in the Highlight's hue, the
   context names in a readable darker (or lighter) gray, with no focus-specific code.
-- A chart whose line colors change on hover cannot be labelled, since a name's color is fixed when
-  `label()` runs.
+- Line colors that change on hover could not be named, since a name's color is fixed when the
+  chart is built; Focus on hover is out of scope (docs/plan.md).
