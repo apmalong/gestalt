@@ -6,9 +6,23 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
 0. **Bootstrap** (done): the package, a base data-ink theme, CI and branch protection.
 1. **Palettes** (done, #2): categorical, sequential and diverging palettes, checked for contrast and
    color-vision deficiency; a gray for context (Ware, Brewer).
-2. **Focus:** `focus()` draws chosen series in the highlight and the rest in gray, statically or on
-   hover (Few); `bullet()` bullet graphs (Few); `sparkline()` word-sized lines (Tufte).
-3. **Direct labels:** label lines at their ends instead of with a legend (Tufte, Few).
-4. **Small multiples:** facet one chart over a field on shared scales (Tufte).
-5. **Minimal forms:** slopegraphs, dot plots, range-frame axes (Tufte,
-   Cleveland).
+2. **Focus** (done, #14): `focus()` draws chosen series in the highlight and the rest in gray,
+   statically or on hover (Few); `bullet()` bullet graphs (Few); `sparkline()` word-sized lines
+   (Tufte).
+3. **Layout check:** `check()` also measures a chart, at one or more widths: no label overlaps a
+   label or mark, each label sits at least 1.5x closer to its own mark than to any other, facet
+   panels align, and the gutter between panels is at least 1.5x the spacing inside one (Gestalt
+   proximity; ADR 0004). A 4 / 8 / 16 / 32px spacing scale in the theme, and every gallery chart
+   passes at 390 and 1280px.
+4. **Direct labels:** label lines at their ends instead of with a legend (Tufte, Few, Wilke); where
+   a legend stays, its order matches the line ends (Huestegge & Philipp).
+5. **Small multiples:** facet one chart over a field on shared scales (Tufte), checked for shared
+   scales and a 24px minimum panel height (Heer, Kong & Agrawala).
+6. **Minimal forms:** slopegraphs, dot plots, range-frame axes (Tufte, Cleveland), checked for the
+   range frame.
+7. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
+   importance (Few); aspect ratio compared with arc-length banking, as a warning (Talbot et al.).
+   Starts with its own design session, which decides enclosure.
+
+Research behind milestones 3-7: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
+updates the gallery with the `check()` result of what it adds.

@@ -67,8 +67,8 @@ _Avoid_: Mini chart, micro chart
 ## Checks
 
 **Check**:
-A test of a palette against the color rules: contrast, color-blind separation, lightness order and
-arm balance.
+A test of a palette against the color rules (contrast, color-blind separation, lightness order and
+arm balance), or of a chart against the layout rules (overlap, proximity, alignment and gutter).
 
 **Lightness order**:
 The rule that a ramp's stops move steadily away from the background in lightness, outward from its
@@ -78,5 +78,31 @@ low end (sequential) or its middle (diverging).
 The rule that the two arms of a diverging ramp match in lightness at mirrored stops.
 
 **Problem**:
-One rule a palette breaks, with the colors involved, the measured value and the threshold.
+One rule a palette or chart breaks, with the colors or items involved, the measured value and the
+threshold.
 _Avoid_: Error, violation, warning
+
+## Layout
+
+**Group**:
+Things a reader should see as belonging together, such as a label and the mark it names, a title
+and its subtitle, or one facet Panel. A chart's groups come from its own structure.
+_Avoid_: Cluster, block
+
+**Proximity**:
+The rule that the space inside a Group is clearly smaller than the space to anything outside it:
+at least 1.5 times smaller, after the Gestalt law of proximity.
+_Avoid_: Closeness, nearness
+
+**Panel**:
+One cell of a faceted chart: the same chart drawn for one value of a field.
+_Avoid_: Subplot, tile
+
+**Gutter**:
+The empty space between two Panels.
+_Avoid_: Margin, padding, gap
+
+**Spacing scale**:
+The fixed set of distances gestalt spaces things by. Inside a Group takes one step; between Groups
+at least the next step up.
+_Avoid_: Spacing tokens, grid
