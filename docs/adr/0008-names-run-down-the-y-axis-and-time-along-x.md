@@ -20,8 +20,8 @@ cannot pick the wrong one.
 - Nominal bars and dot rows sort by value, largest first (Few); dates and ordered categories
   keep their own order. There is no `sort=` option.
 - Small multiples of bars and of dots stack their panels one above another, each titled with
-  its series and filling the container's width, as `lines` does; the axis along x is labelled
-  under the last panel only. Panels side by side, sharing one set of names, were the first
+  its series and filling the container's width, as `lines` stacks its rows; the axis along x
+  is labelled under the last panel only. Panels side by side, sharing one set of names, were the first
   choice, but Vega-Lite gives each panel of a row the container's whole width, so a row of
   panels overflows any screen; the owner chose stacking over a fixed width that would run off
   a phone.

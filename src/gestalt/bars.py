@@ -1,6 +1,5 @@
 """The bars Form: magnitudes as bars from zero, names down y and time along x (ADR 0008)."""
 
-import json
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -40,6 +39,9 @@ as Few asks of any gridline (*Show Me the Numbers*, 2nd ed., 2012); the value is
 
 
 Role = Literal["names", "time", "quantity"]
+
+_FOCUS = "gestalt_focus"
+"""The data column that marks each bar in Focus, which takes the Highlight."""
 
 
 def bars(
@@ -88,63 +90,51 @@ def bars(
     require_numbers("bars", data, [value])
     background = active_background()
     ink = INK[background]
-    strong = highlight_color(background == "dark")
     colored = named if series is None else series
-    focus = (
-        None
-        if highlight is None
-        else highlighted("bars", highlight, categories(data[colored]), colored)
-    )
+    if highlight is not None:
+        focus = highlighted("bars", highlight, categories(data[colored]), colored)
+        data = data.assign(**{_FOCUS: data[colored].isin(focus)})
     band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
     # Every panel lists the names in one order: by their median across the series, which is each
     # bar's own value when there is no series (Cleveland, *Visualizing Data*, 1993).
     medians = data.groupby(named, sort=False, observed=True)[value].median()
     order = list(medians.sort_values(ascending=False, kind="stable").index)
+    # The axis a bar's length is read on, and the one its name or date sits on.
+    across, down = ("x", "y") if horizontal else ("y", "x")
+    zero = alt.Chart().mark_rule(color=ink).encode(**{across: alt.datum(0)})
+    color: dict[str, Any] = {}
+    if highlight is not None:
+        strong = alt.value(highlight_color(background == "dark"))
+        color["color"] = alt.condition(f"datum.{_FOCUS}", strong, alt.value(CONTEXT_GRAY))
 
-    def panel(rows: pd.DataFrame, labelled: bool, height: Any) -> alt.LayerChart:
-        """The bars of ``rows``, with the axis along x labelled only if ``labelled``."""
-        grid = alt.Axis(
-            grid=True,
-            gridColor=CONTEXT_GRAY,
-            gridOpacity=GRID_OPACITY,
-            labels=labelled,
-            title=value if labelled else None,
-        )
-        length: dict[str, Any] = {
-            "field": value,
-            "type": "quantitative",
-            "scale": alt.Scale(zero=True),
-        }
-        if horizontal:
-            names = alt.Y(
-                named,
-                type="nominal",
-                sort=order,
-                title=None,
-                scale=band,
-                axis=alt.Axis(domain=False, labelColor=ink),
-            )
-            encoding: dict[str, Any] = {"x": alt.X(**length, axis=grid), "y": names}
-            zero = alt.Chart().mark_rule(color=ink).encode(x=alt.datum(0))
-        else:
-            numbers = alt.Axis(grid=True, gridColor=CONTEXT_GRAY, gridOpacity=GRID_OPACITY)
-            encoding = {
-                "x": _along(data[named], band, labelled),
-                "y": alt.Y(**length, axis=numbers),
+    def panel(rows: pd.DataFrame, last: bool, height: Any) -> alt.LayerChart:
+        """The bars of ``rows``, the axis along x labelled only on the ``last`` panel."""
+        labelled = last or not horizontal  # vertical bars read their numbers on every panel
+        length = {
+            across: {
+                "field": value,
+                "type": "quantitative",
+                "scale": {"zero": True},
+                "axis": {
+                    "grid": True,
+                    "gridColor": CONTEXT_GRAY,
+                    "gridOpacity": GRID_OPACITY,
+                    "labels": labelled,
+                    "title": value if labelled else None,
+                },
             }
-            zero = alt.Chart().mark_rule(color=ink).encode(y=alt.datum(0))
-        if focus is not None:
-            in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(colored)}]) >= 0"
-            encoding["color"] = alt.condition(in_focus, alt.value(strong), alt.value(CONTEXT_GRAY))
-        drawn = alt.Chart(rows).mark_bar(color=strong).encode(**encoding)
-        layered: alt.LayerChart = alt.layer(drawn, zero).properties(
+        }
+        place = {down: _place(data[named], horizontal, order, band, ink, last)}
+        drawn = alt.Chart(rows).mark_bar(color=highlight_color(background == "dark"))
+        bars_drawn = drawn.encode(**length, **place, **color)
+        layered: alt.LayerChart = alt.layer(bars_drawn, zero).properties(
             width="container", height=height
         )
         return layered
 
     step = alt.Step(BAR_WIDTH + BAR_GAP)
     if series is None:
-        chart = panel(data, labelled=True, height=step if horizontal else HEIGHT)
+        chart = panel(data, last=True, height=step if horizontal else HEIGHT)
         return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
     groups = categories(data[series])
     stacked = [
@@ -189,27 +179,30 @@ def _horizontal(data: pd.DataFrame, x: str, y: str) -> bool:
     return down == "names"
 
 
-def _along(column: pd.Series, band: alt.Scale, labelled: bool) -> alt.X:
-    """The x encoding of a time column: dates by the unit they step in, or an ordered category in
-    its own order, each a band in order."""
-    name = str(column.name)
-    if field_type(column) != "temporal":
-        return alt.X(
-            name,
-            type="ordinal",
-            sort=categories(column),
-            title=None,
-            scale=band,
-            axis=alt.Axis(labelAngle=0, domain=False, labels=labelled),
-        )
-    return alt.X(
-        name,
-        type="ordinal",
-        timeUnit=_time_unit(column),
-        title=None,
-        scale=band,
-        axis=alt.Axis(labelAngle=0, labelOverlap=True, domain=False, labels=labelled),
-    )
+def _place(
+    column: pd.Series, horizontal: bool, order: list[Any], band: alt.Scale, ink: str, last: bool
+) -> dict[str, Any]:
+    """Where each bar stands: a name down y, in ``order``, in ink; or a date or ordered category
+    along x in its own order, labelled under the ``last`` panel only. No axis line: the zero
+    rule and the bars carry the baseline (Tufte, *The Visual Display of Quantitative
+    Information*, 1983: erase non-data ink)."""
+    place: dict[str, Any] = {
+        "field": str(column.name),
+        "title": None,
+        "scale": band.to_dict(),
+        "axis": {"domain": False},
+    }
+    if horizontal:
+        return place | {
+            "type": "nominal",
+            "sort": order,
+            "axis": {"domain": False, "labelColor": ink},
+        }
+    place["type"] = "ordinal"
+    place["axis"] |= {"labelAngle": 0, "labelOverlap": True, "labels": last}
+    if field_type(column) == "temporal":
+        return place | {"timeUnit": _time_unit(column)}
+    return place | {"sort": categories(column)}
 
 
 def _time_unit(dates: pd.Series) -> Literal["year", "yearmonth", "yearmonthdate"]:

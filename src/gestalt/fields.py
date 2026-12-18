@@ -1,15 +1,16 @@
-"""What a Form reads from the columns it is given: their types, their order, and whether it can
-draw them at all."""
+"""What a Form reads from the columns it is given: their types, their order, whether it can
+draw them at all, and which of their values ``highlight=`` puts in Focus."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Literal
 
 import pandas as pd
 from pandas.api import types
 
 FieldType = Literal["temporal", "quantitative", "nominal"]
-Value = str | int | float | bool
-"""One value of a column, as a Form's ``highlight=`` names it."""
+Value = str | int | float | bool | datetime
+"""One value of a column, as a Form's ``highlight=`` names it (a date as a ``pd.Timestamp``)."""
 
 
 def require_columns(form: str, data: pd.DataFrame, fields: list[str]) -> None:

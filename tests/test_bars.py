@@ -22,8 +22,8 @@ def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
 
 
 def bar_layer(chart: Any) -> dict[str, Any]:
-    """The layer of a chart that draws its bars."""
-    spec = chart.to_dict()
+    """The layer that draws the bars, of a chart or of one panel's spec."""
+    spec = chart if isinstance(chart, dict) else chart.to_dict()
     layers = spec.get("layer", [spec])
     found: dict[str, Any] = next(layer for layer in layers if layer["mark"]["type"] == "bar")
     return found
@@ -147,7 +147,7 @@ def test_small_multiples_of_bars_stack_one_titled_panel_per_series(dark: bool) -
     stacked = panels(chart)
     assert [p["title"]["text"] for p in stacked] == ["2025", "2026", "2027"]
     assert chart.to_dict()["resolve"]["scale"] == {"x": "shared", "y": "shared"}
-    names = {tuple(bar_layer_of(p)["encoding"]["y"]["sort"]) for p in stacked}
+    names = {tuple(bar_layer(p)["encoding"]["y"]["sort"]) for p in stacked}
     assert names == {("East", "North", "West")}  # one order, by median across the years
     assert gestalt.check(chart, widths=WIDTHS) == []
 
@@ -158,7 +158,7 @@ def test_small_multiples_of_bars_over_time_stack_panels_sharing_the_time_axis(da
     chart = gestalt.bars(twice, x="month", y="sales", series="shop", small_multiples=True)
 
     stacked = panels(chart)
-    shown = [bar_layer_of(p)["encoding"]["x"]["axis"].get("labels", True) for p in stacked]
+    shown = [bar_layer(p)["encoding"]["x"]["axis"].get("labels", True) for p in stacked]
     assert shown == [False, True]  # the time axis is labelled under the last panel only
     assert gestalt.check(chart, widths=WIDTHS) == []
 
@@ -172,8 +172,10 @@ def test_a_highlight_in_small_multiples_names_a_series() -> None:
     assert bar_fills(chart) == [CONTEXT_GRAY] * 6 + [highlight(False)] * 3
 
 
-def bar_layer_of(panel: dict[str, Any]) -> dict[str, Any]:
-    found: dict[str, Any] = next(
-        layer for layer in panel["layer"] if layer["mark"]["type"] == "bar"
-    )
-    return found
+def test_a_highlight_on_bars_over_time_names_a_date() -> None:
+    gestalt.use_theme()
+
+    chart = gestalt.bars(MONTHS, x="month", y="sales", highlight=pd.Timestamp("2027-01-01"))
+
+    # The drawing lists the bars in the order of the data: March, January, February.
+    assert bar_fills(chart) == [CONTEXT_GRAY, highlight(False), CONTEXT_GRAY]
