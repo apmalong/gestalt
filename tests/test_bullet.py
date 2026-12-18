@@ -56,13 +56,14 @@ def test_the_worst_range_takes_the_band_farthest_from_the_background() -> None:
 
     scales = [
         layer["encoding"]["color"]["scale"]
-        for layer in chart.to_dict()["spec"]["layer"]
+        for row in chart.to_dict()["vconcat"]
+        for layer in row["layer"]
         if "scale" in layer["encoding"].get("color", {})
     ]
     stops = bands().colors
     assert scales == [
         {"domain": ["poor", "fair", "good"], "range": [stops[-1], stops[1], stops[0]]}
-    ]
+    ] * len(SCORES)
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
