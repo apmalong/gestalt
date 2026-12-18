@@ -1,0 +1,134 @@
+from collections.abc import Iterator
+from typing import Any
+
+import altair as alt
+import pandas as pd
+import pytest
+
+import gestalt
+
+# Five regions whose lines end 20 units apart on a 0–100 scale 200px tall: 40px between names.
+ENDS = {"East": 10, "North": 30, "South": 50, "West": 70, "Central": 90}
+
+
+def sales() -> pd.DataFrame:
+    rows = [
+        {"month": month, "region": region, "sales": 50 + (end - 50) * step / 5, "store": store}
+        for region, end in ENDS.items()
+        for step, month in enumerate(pd.date_range("2027-01-01", periods=6, freq="MS"))
+        for store in ("a", "b")
+    ]
+    return pd.DataFrame(rows)
+
+
+def lines(**encoding: Any) -> alt.Chart:
+    chart: alt.Chart = (
+        alt.Chart(sales())
+        .mark_line()
+        .encode(
+            x=alt.X("month:T", title=None),
+            y=alt.Y("mean(sales):Q", scale=alt.Scale(domain=[0, 100])),
+            **({"color": "region:N"} | encoding),
+        )
+        .properties(width=300, height=200)
+    )
+    return chart
+
+
+@pytest.fixture(params=[False, True], ids=["light", "dark"])
+def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
+    gestalt.use_theme(dark=request.param)
+    yield request.param
+    gestalt.use_theme()
+
+
+def test_label_names_each_series_in_place_of_its_legend() -> None:
+    spec = gestalt.label(lines()).to_dict()
+
+    drawn, names = spec["layer"]
+    assert drawn["encoding"]["color"]["legend"] is None
+    assert names["mark"]["type"] == "text"
+    assert names["encoding"]["text"]["field"] == "region"
+
+
+def test_the_series_field_is_found_on_detail_when_the_chart_has_no_color() -> None:
+    chart = lines(color=alt.value("gray"), detail="region:N")
+
+    names = gestalt.label(chart).to_dict()["layer"][1]
+
+    assert names["encoding"]["text"]["field"] == "region"
+
+
+def test_two_fields_on_detail_and_no_color_ask_for_the_field() -> None:
+    chart = lines(color=alt.value("gray"), detail=["region:N", "store:N"])
+
+    with pytest.raises(ValueError, match="region, store"):
+        gestalt.label(chart)
+    assert gestalt.label(chart, "store").to_dict()["layer"][1]["encoding"]["text"]["field"] == (
+        "store"
+    )
+
+
+def test_a_field_the_lines_are_not_split_by_is_refused() -> None:
+    with pytest.raises(ValueError, match="month"):
+        gestalt.label(lines(), "month")
+
+
+def test_a_legend_for_another_field_stays() -> None:
+    chart = lines(color="region:N", strokeDash="store:N")
+
+    drawn = gestalt.label(chart).to_dict()["layer"][0]
+
+    assert "legend" not in drawn["encoding"]["strokeDash"]
+
+
+@pytest.mark.parametrize(
+    "composed",
+    [
+        lambda: lines() + lines(),
+        lambda: lines().facet(column="store:N"),
+        lambda: lines().encode(column="store:N"),
+        lambda: alt.hconcat(lines(), lines()),
+    ],
+    ids=["layer", "facet", "facet encoding", "concat"],
+)
+def test_a_composed_chart_is_refused_with_the_order_to_compose_in(composed: Any) -> None:
+    with pytest.raises(ValueError, match="label the line chart first, then"):
+        gestalt.label(composed())
+
+
+@pytest.mark.parametrize(
+    "chart",
+    [
+        lambda: lines().mark_area(),
+        lambda: lines().mark_point(),
+        lambda: lines().encode(order="sales:Q"),
+    ],
+    ids=["area", "point", "order"],
+)
+def test_a_chart_that_is_not_lines_ending_at_the_right_is_refused(chart: Any) -> None:
+    with pytest.raises(ValueError, match="names lines at their right end"):
+        gestalt.label(chart())
+
+
+def test_end_labels_pass_the_layout_check(dark: bool) -> None:
+    assert gestalt.check(gestalt.label(lines())) == []
+
+
+def test_labelling_then_faceting_names_the_lines_in_every_panel() -> None:
+    faceted = gestalt.label(lines()).facet(column="store:N")
+
+    assert gestalt.check(faceted) == []
+
+
+def test_a_label_too_light_to_read_is_a_label_contrast_problem() -> None:
+    gestalt.use_theme()
+    note = alt.Chart(pd.DataFrame([{"x": 1, "y": 1, "name": "East"}]))
+    chart = note.mark_text(color="#bbbbbb").encode(x="x:Q", y="y:Q", text="name:N")
+
+    problems = gestalt.check(chart)
+
+    assert [(p.rule, p.items, p.threshold) for p in problems] == [
+        ("label contrast", ("label 'East'",), 4.5)
+    ]
+    assert problems[0].measured < 4.5

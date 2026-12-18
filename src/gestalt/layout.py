@@ -61,11 +61,14 @@ class Box:
 
 @dataclass(frozen=True)
 class Label:
-    """A text mark the chart draws, with the box it covers and the fields of its datum."""
+    """A text mark the chart draws, with the box it covers, the fields of its datum, and the
+    color it is painted in: its fill, and the opacity that fill is drawn at."""
 
     text: str
     box: Box
     fields: Fields
+    fill: str = "#000000"  # Vega's default text color
+    opacity: float = 1.0
 
     @property
     def name(self) -> str:
@@ -276,15 +279,40 @@ def _contains(outer: Box, inner: Box) -> bool:
 
 
 def scene(spec: dict[str, Any]) -> dict[str, Any]:
-    """The Vega scenegraph of a Vega-Lite spec."""
-    result: dict[str, Any] = vl_convert.vegalite_to_scenegraph(spec)["scenegraph"]
+    """The Vega scenegraph of a Vega-Lite spec, drawn with every ``aria`` setting removed.
+
+    Marks are told apart through the descriptions Vega-Lite writes for screen readers, which
+    ``aria: false`` turns off; the layout does not change.
+    """
+    result: dict[str, Any] = vl_convert.vegalite_to_scenegraph(_without_aria(spec))["scenegraph"]
     return result
+
+
+def line_colors(root: dict[str, Any], field: str) -> dict[str, str]:
+    """The color each line is drawn in, by its value of ``field`` (a field's title, as in the
+    descriptions)."""
+    colors = {}
+    for mark, _, _ in _marks(root):
+        items = mark.get("items", [])
+        if mark.get("marktype") == "line" and mark.get("role") == "mark" and items:
+            name = _fields(items[0]).get(field)
+            if name is not None and "stroke" in items[0]:
+                colors[name] = str(items[0]["stroke"])
+    return colors
+
+
+def _without_aria(spec: Any) -> Any:
+    if isinstance(spec, dict):
+        return {k: _without_aria(v) for k, v in spec.items() if k != "aria"}
+    if isinstance(spec, list):
+        return [_without_aria(v) for v in spec]
+    return spec
 
 
 def labels(root: dict[str, Any]) -> list[Label]:
     """Every visible text mark in the scenegraph, in drawing order."""
     return [
-        Label(_text(item), _place(item, x, y), _fields(item))
+        Label(_text(item), _place(item, x, y), _fields(item), *_paint(item))
         for mark, x, y in _marks(root)
         if mark.get("marktype") == "text" and mark.get("role") == "mark"
         for item in mark.get("items", [])
@@ -402,6 +430,10 @@ def _item_shape(kind: Kind, item: dict[str, Any], x: float, y: float) -> Shape:
         w, h = item.get("width", 0), item.get("height", 0)
         box = Box(min(ix, ix + w), min(iy, iy + h), max(ix, ix + w), max(iy, iy + h))
     return Shape(kind, (), (box,), (_fields(item),))
+
+
+def _paint(item: dict[str, Any]) -> tuple[str, float]:
+    return str(item.get("fill", "#000000")), item.get("opacity", 1) * item.get("fillOpacity", 1)
 
 
 def _visible(item: dict[str, Any], paint: str) -> bool:
