@@ -409,18 +409,18 @@ section{{margin:40px 0}}section>p{{max-width:70ch;margin:4px 0 16px;color:var(--
 .chart.dark{{background:#1e1e1e}}.chart.fixed{{overflow-x:auto}}
 .vis{{display:block!important;width:100%}}
 .pair{{margin:28px 0}}.pair h3{{margin-bottom:12px}}
-table{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
-th,td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid light-dark(#e3e7f0,#1d2a4d)}}
-thead th{{border-top:0;font-size:14px;color:var(--muted);font-weight:600}}
-tbody th{{font-weight:600;white-space:nowrap}}
+.grid{{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}}
+.grid th,.grid td{{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid light-dark(#e3e7f0,#1d2a4d)}}
+.grid thead th{{border-top:0;font-size:14px;color:var(--muted);font-weight:600}}
+.grid tbody th{{font-weight:600;white-space:nowrap}}
 .sw{{display:flex;gap:2px;padding:6px;border-radius:6px;min-width:150px}}
 .sw i{{flex:1;height:26px;border-radius:3px;min-width:8px}}
-td span{{display:block;font-size:14px;margin-top:6px}}
+.grid td span{{display:block;font-size:14px;margin-top:6px}}
 .bad{{color:var(--hot);font-weight:600}}.ok{{font-weight:600}}
 .scroll{{overflow-x:auto}}
 code{{font-size:14px;overflow-wrap:anywhere}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
-@media(max-width:600px){{th,td{{padding:10px 8px}}}}
+@media(max-width:600px){{.grid th,.grid td{{padding:10px 8px}}}}
 </style>
 </head>
 <body>
@@ -452,7 +452,7 @@ and tick marks go; axes drop to a quiet gray; the five regions take color-blind-
 <p>Each palette as seen with normal vision and under simulated protanopia, deuteranopia and
 tritanopia. gestalt keeps every pair at least ΔE2000 10 apart; the default palette has pairs that
 become nearly the same color.</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="grid">
 <thead><tr><th>Palette</th><th>Normal vision</th><th>Protan</th><th>Deutan</th><th>Tritan</th></tr></thead>
 <tbody>{"".join(cvd_rows)}</tbody>
 </table></div>
@@ -462,7 +462,7 @@ become nearly the same color.</p>
 <h2>Every palette, on its own background</h2>
 <p>What <code>gestalt.check()</code> says about each palette gestalt ships, and about Vega's
 default for comparison.</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="grid">
 <thead><tr><th>Palette</th><th>Colors</th><th>check()</th></tr></thead>
 <tbody>{"".join(palette_rows)}</tbody>
 </table></div>
@@ -516,7 +516,9 @@ with Vega-Lite 5.20.1.</footer>
 {{
 const specs = {specs_json};
 for (const el of document.querySelectorAll("[data-spec]")) {{
-  vegaEmbed(el, specs[el.dataset.spec], {{actions: false, renderer: "svg"}})
+  // The tooltip takes its chart's background, so a light chart on the dark page keeps a light one.
+  const tooltip = {{theme: el.closest(".dark") ? "dark" : "light"}};
+  vegaEmbed(el, specs[el.dataset.spec], {{actions: false, renderer: "svg", tooltip}})
     .catch(err => {{ el.textContent = "Chart failed to render: " + err.message; }});
 }}
 }}
