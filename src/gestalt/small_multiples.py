@@ -80,14 +80,21 @@ def rows(
         )
         row = alt.layer(line, dots).resolve_axis(y="independent")
         charts.append(row.properties(width="container", height=ROW_HEIGHT))
-    # The rows, names and axes included, fit the container's width: by default Vega would give
-    # each plot the whole width and hang the names outside it.
-    stacked: alt.VConcatChart = (
-        alt.vconcat(*charts, spacing=ROW_GAP)
+    return stacked(charts, spacing=ROW_GAP)
+
+
+def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VConcatChart:
+    """``panels`` one above another on shared scales, ``spacing`` px apart: by default a Group
+    step, so a panel's title groups with its own panel (proximity: ADR 0004). Each fills the
+    container's width, names and axes included: Vega-Lite would otherwise give each plot the
+    whole width and hang the names outside it, and gives side-by-side panels the whole width
+    each (ADR 0008)."""
+    chart: alt.VConcatChart = (
+        alt.vconcat(*panels, spacing=spacing)
         .resolve_scale(x="shared", y="shared")
         .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
     )
-    return stacked
+    return chart
 
 
 def _dots(data: pd.DataFrame, y: str) -> pd.DataFrame:

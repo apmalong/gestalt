@@ -19,6 +19,8 @@ cannot pick the wrong one.
 - There is no `horizontal=` or `orient=` option.
 - Nominal bars and dot rows sort by value, largest first (Few); dates and ordered categories
   keep their own order. There is no `sort=` option.
+- `dots` draws no time, so it has nothing to put along x but its values: an ordered category,
+  such as survey answers, may run down its y axis, in its own order.
 - Small multiples of bars and of dots stack their panels one above another, each titled with
   its series and filling the container's width, as `lines` stacks its rows; the axis along x
   is labelled under the last panel only. Panels side by side, sharing one set of names, were the first

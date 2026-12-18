@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines`, `bars` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `bars`, `dots` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -52,6 +52,20 @@ gestalt.bars(sales, x="revenue", y="region", series="year", small_multiples=True
 `x` and `y` are the axes drawn, and the column types decide which way round is allowed (ADR 0008): names run down y, so each reads level at any length, and dates or an ordered categorical run along x, so time reads left to right. The other way round raises `ValueError` with "swap x and y". Names sort by value, largest first (Few, *Show Me the Numbers*); dates and ordered categories keep their own order. Negative values grow from a zero rule in ink, and the value axis carries light gridlines rather than a number on each bar. Horizontal bars are 16px thick with 8px between them, so the chart grows with the bars; vertical bars share 300px of height.
 
 Every bar takes one color, the highlight; `highlight=` keeps it for the bars named and turns the rest context gray. A `series` is drawn only as small multiples: one panel per series, stacked and titled with its name, on shared scales, with names in one order by their median across the series (Cleveland, *Visualizing Data*, 1993) and the axis along x labelled under the last panel. There `highlight=` names series. Panels sit one above another rather than side by side because Vega-Lite gives each panel in a row the container's whole width.
+
+## Dots
+
+Cleveland's dot plot: one dot per name on one common scale, position being the most accurate judgement a reader makes (Cleveland & McGill, 1984):
+
+```python
+gestalt.dots(ratings, x="rating", y="city")
+gestalt.dots(ratings, x="rating", y="city", series="year")  # one dot per year on each row
+gestalt.dots(ratings, x="rating", y="city", series="year", highlight="2027")
+```
+
+Names run down y, each with a light dotted guide line to its dots, and the x axis spans the data rather than zero, since a dot's message is its position, not a length. Dates raise `ValueError` pointing to `lines()`, and names on x "swap x and y" (ADR 0008). Rows sort by value, largest first, or with a `series` by their median across it (Cleveland, *Visualizing Data*, 1993); an ordered categorical keeps its own order.
+
+With a `series`, each series takes the next categorical color and a legend above the plot lists them in the order their dots sit on the first row, left to right. More series than the palette has colors are drawn as small multiples instead, with a `FallbackWarning` ending "pass small_multiples=True to ask for this"; `small_multiples=True` asks for them, stacked as for bars. `highlight=` names series when there is a series, otherwise names; a Focus of more series than colors raises `ValueError`.
 
 ## Bullet graphs
 

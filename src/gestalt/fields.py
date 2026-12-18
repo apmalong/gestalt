@@ -65,6 +65,13 @@ def highlighted(
     return [value for value in values if value in wanted]
 
 
+def by_median(data: pd.DataFrame, names: str, values: str) -> list[Any]:
+    """The ``names`` in order of their median ``values``, largest first: a name's own value when
+    it has one row (Cleveland, *Visualizing Data*, 1993, orders a dot plot's rows by median)."""
+    medians = data.groupby(names, sort=False, observed=True)[values].median()
+    return list(medians.sort_values(ascending=False, kind="stable").index)
+
+
 def field_type(column: pd.Series) -> FieldType:
     """A column's Vega-Lite type, from its dtype: dates are temporal, numbers quantitative, and
     anything else nominal."""
