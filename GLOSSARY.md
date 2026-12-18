@@ -55,7 +55,8 @@ _Avoid_: Accent, emphasis color
 
 **Focus**:
 The data a chart is about, drawn in the Highlight (or the first categorical colors, for several
-series) while the rest of the data stays in Context gray.
+series) while the rest of the data stays in Context gray. It is named among what color tells
+apart: the series when there is one, otherwise the bars or rows.
 _Avoid_: Selection, emphasis (to highlight a series is to put it in Focus; the Highlight is the color)
 
 **Bullet graph**:
@@ -68,9 +69,14 @@ One qualitative range behind a Bullet graph's measure, such as poor, satisfactor
 a shade of gray.
 _Avoid_: Zone, threshold
 
+**Dot plot**:
+Names down the side, each with a dot at its value on one common scale, after Cleveland; with
+several series, one dot per series on each name's row.
+_Avoid_: Lollipop chart, strip plot
+
 **Small multiples**:
-The same chart drawn once per series, in compact rows on shared scales, so the series compare by
-position; drawn small, they are what Tufte calls sparklines.
+The same chart drawn once per series, in compact Panels on shared scales, so the series compare
+by position; lines drawn small this way are what Tufte calls sparklines.
 _Avoid_: Sparkline, facets, trellis, mini charts
 
 ## Checks

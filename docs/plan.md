@@ -22,12 +22,14 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    (ADR 0006). `lines(data, x, y, series=None, highlight=None, title=None)` names its lines at their
    ends and orders any legend by the line ends. `label()` and `focus()` are folded into the Forms
    and removed; `sparkline` and `bullet` take the shared call shape. Each Form embeds its theme.
-6. **Small multiples:** `lines(..., small_multiples=True)`: one compact row per series on
+6. **Small multiples** (done, #59): `lines(..., small_multiples=True)`: one compact row per series on
    shared scales (Tufte), replacing `sparkline()` (ADR 0007), with `highlight=` coloring rows in
    Focus. `check()` gains shared scales and a 24px minimum panel height (Heer, Kong & Agrawala).
    It gives `lines` its Fallback for too many series. Later Forms take the same option.
-7. **Magnitudes:** `bars` (zero-based, sorted, horizontal when labels are long; Cleveland &
-   McGill, Few) and `dots` (Cleveland).
+7. **Magnitudes:** `bars` (zero-based, sorted by value; Cleveland & McGill, Few) and `dots`
+   (Cleveland's dot plot, with several series as one dot each per row). Names go on y and time
+   on x (ADR 0008). `highlight=` names what color tells apart, and `small_multiples=True` splits
+   by series.
 8. **Minimal forms:** `slope` (Tufte), `scatter` and `histogram`, with range-frame axes where
    Tufte uses them, checked for the range frame.
 9. **CLI:** `gestalt <form> data.csv --x ... -o chart.svg`: reads CSV and Parquet, writes SVG, PNG,
