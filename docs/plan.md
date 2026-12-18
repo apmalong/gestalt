@@ -26,10 +26,14 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    shared scales (Tufte), replacing `sparkline()` (ADR 0007), with `highlight=` coloring rows in
    Focus. `check()` gains shared scales and a 24px minimum panel height (Heer, Kong & Agrawala).
    It gives `lines` its Fallback for too many series. Later Forms take the same option.
-7. **Magnitudes:** `bars` (zero-based, sorted by value; Cleveland & McGill, Few) and `dots`
+7. **Magnitudes** (done, #69): `bars` (zero-based, sorted by value; Cleveland & McGill, Few) and `dots`
    (Cleveland's dot plot, with several series as one dot each per row). Names go on y and time
    on x (ADR 0008). `highlight=` names what color tells apart, and `small_multiples=True` splits
    by series.
+
+   **Gallery redesign** (done, #76), before milestone 8: the gallery reads as a documentation
+   site, with a sidebar in four parts (Start, Forms, Color, Layout check), each chart shown once
+   under a light/dark toggle, and each Form example as the one line of code that draws it.
 8. **Minimal forms:** `slope` (Tufte), `scatter` and `histogram`, with range-frame axes where
    Tufte uses them, checked for the range frame.
 9. **CLI:** `gestalt <form> data.csv --x ... -o chart.svg`: reads CSV and Parquet, writes SVG, PNG,
@@ -43,4 +47,5 @@ Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps
 follows the reader's pointer.
 
 Research behind milestones 3-10: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
-updates the gallery with the `check()` result of what it adds.
+updates the gallery with the `check()` result of what it adds; from milestone 8 on, a Form's
+example goes in the Forms part as its line of code (`EXAMPLES` in `scripts/build_gallery.py`).
