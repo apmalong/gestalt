@@ -1,12 +1,15 @@
 """What a Form reads from the columns it is given: their types, their order, and whether it can
 draw them at all."""
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 import pandas as pd
 from pandas.api import types
 
 FieldType = Literal["temporal", "quantitative", "nominal"]
+Value = str | int | float | bool
+"""One value of a column, as a Form's ``highlight=`` names it."""
 
 
 def require_columns(form: str, data: pd.DataFrame, fields: list[str]) -> None:
@@ -37,6 +40,28 @@ def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
             f"{form}() draws one row per {' and '.join(keys)}: {repeats} rows repeat one; "
             "aggregate first."
         )
+
+
+def highlighted(
+    form: str, highlight: Value | Sequence[Value], values: list[Any], field: str
+) -> list[Any]:
+    """The ``values`` of ``field`` that ``highlight`` names, in their order; an empty list or a
+    value not among them is refused."""
+    given: list[Any] = (
+        list(highlight)
+        if isinstance(highlight, Sequence) and not isinstance(highlight, str)
+        else [highlight]
+    )
+    wanted = [v.item() if hasattr(v, "item") else v for v in given]  # numpy scalars, as Python
+    if not wanted:
+        raise ValueError(f"{form}() highlights values of {field!r}: the list is empty; name one.")
+    for value in wanted:
+        if value not in values:
+            raise ValueError(
+                f"{form}() highlights values of {field!r}: {value!r} is not one of them; "
+                f"pick from {', '.join(map(str, values))}."
+            )
+    return [value for value in values if value in wanted]
 
 
 def field_type(column: pd.Series) -> FieldType:

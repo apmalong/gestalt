@@ -8,8 +8,10 @@ import altair as alt
 import pandas as pd
 
 from gestalt.fields import (
+    Value,
     categories,
     field_type,
+    highlighted,
     require_columns,
     require_numbers,
     require_one_row_per,
@@ -30,8 +32,6 @@ FOCUS_STROKE = 2.5
 """Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
 
-SeriesValue = str | int | float | bool
-
 _SMALL_MULTIPLES_INSTEAD = (
     "gestalt drew small multiples instead; pass small_multiples=True to ask for this."
 )
@@ -43,7 +43,7 @@ def lines(
     x: str,
     y: str,
     series: str | None = None,
-    highlight: SeriesValue | Sequence[SeriesValue] | None = None,
+    highlight: Value | Sequence[Value] | None = None,
     small_multiples: bool = False,
     title: str | None = None,
 ) -> alt.Chart | alt.LayerChart | alt.VConcatChart:
@@ -102,7 +102,7 @@ def lines(
                 f"lines() draws a line per series: {', '.join(map(str, empty))} has no values; "
                 "drop it from the data."
             )
-    focus = order if highlight is None else _highlighted(highlight, order, str(series))
+    focus = order if highlight is None else highlighted("lines", highlight, order, str(series))
     if small_multiples:
         focus = [] if highlight is None else focus
     refusal = _color_refusal(focus, highlighted=highlight is not None)
@@ -166,27 +166,6 @@ def _color_refusal(colored: list[Any], highlighted: bool) -> str | None:
         f"lines() tells series apart by color: {len(colored)} series is more than the "
         f"{len(palette)} colors of the {background} palette; {fix}."
     )
-
-
-def _highlighted(
-    highlight: SeriesValue | Sequence[SeriesValue], order: list[Any], series: str
-) -> list[Any]:
-    """The series in Focus, in the order their lines end."""
-    given: list[Any] = (
-        list(highlight)
-        if isinstance(highlight, Sequence) and not isinstance(highlight, str)
-        else [highlight]
-    )
-    wanted = [v.item() if hasattr(v, "item") else v for v in given]  # numpy scalars, as Python
-    if not wanted:
-        raise ValueError("lines() highlights one or more series: the list is empty; name one.")
-    for value in wanted:
-        if value not in order:
-            raise ValueError(
-                f"lines() highlights series of {series!r}: {value!r} is not one of them; "
-                f"pick from {', '.join(map(str, order))}."
-            )
-    return [name for name in order if name in wanted]
 
 
 def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:
