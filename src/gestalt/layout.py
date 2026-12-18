@@ -16,11 +16,11 @@ headers are Furniture: not data, but they take up room between Panels.
 import json
 import math
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import vl_convert
 
@@ -359,17 +359,33 @@ def background(spec: dict[str, Any]) -> str:
     return str(spec.get("background", spec.get("config", {}).get("background", "white")))
 
 
-def line_colors(root: dict[str, Any], field: str) -> dict[str, str]:
-    """The color each line is drawn in, by its value of ``field`` (a field's title, as in the
-    descriptions)."""
-    colors = {}
+class DrawnLine(NamedTuple):
+    """One series' line as Vega drew it: the layer it is in (0 for an unlayered chart), the
+    series' value, and its stroke color."""
+
+    layer: int
+    series: str
+    color: str
+
+
+def drawn_lines(root: dict[str, Any], titles: Collection[str]) -> list[DrawnLine]:
+    """Every line in the scenegraph whose series is one of the fields ``titles`` (as titled in
+    the descriptions), in drawing order."""
+    found = []
     for mark, _, _ in _marks(root):
         items = mark.get("items", [])
-        if mark.get("marktype") == "line" and mark.get("role") == "mark" and items:
-            name = _fields(items[0]).get(field)
-            if name is not None and "stroke" in items[0]:
-                colors[name] = str(items[0]["stroke"])
-    return colors
+        if mark.get("marktype") != "line" or mark.get("role") != "mark" or not items:
+            continue
+        name = series_of(_fields(items[0]), titles)
+        if name is not None and "stroke" in items[0]:
+            layer = re.match(r"layer_(\d+)_", str(mark.get("name", "")))
+            found.append(DrawnLine(int(layer[1]) if layer else 0, name, str(items[0]["stroke"])))
+    return found
+
+
+def series_of(fields: Fields, titles: Collection[str]) -> str | None:
+    """The value of the first of ``titles`` that ``fields`` holds."""
+    return next((fields[t] for t in titles if t in fields), None)
 
 
 def _without_aria(spec: Any) -> Any:

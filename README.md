@@ -53,7 +53,13 @@ gestalt.label(lines)
 
 Each name sits 4px right of its line's last point, vertically centred on it, and the chart makes room for the names. Names of lines that end close together move apart: vertically only, in the order of their lines, by the least total distance, 4px apart and inside the plot. The move is worked out once, when `label()` runs, at the chart's height, so it holds at any width; a chart whose height is `"container"` is not moved. When there isn't room for every name, some still overlap, and `check()` says so. Each takes its line's hue, darkened on light or lightened on dark just enough to read as text (4.5:1, ADR 0005). The color legend goes, since the names replace it; any other legend stays. The series are the field on color, or with no color the field on detail; when that is ambiguous, `label()` asks for it with `field=`. The line ends are where Vega draws them, so aggregates (`y="mean(sales):Q"`) and time units work.
 
-`label()` takes one line chart and returns an ordinary Altair layered chart. Label the line chart first, then layer, facet or concatenate the result; a composed chart, another mark or lines with an `order` encoding raise `ValueError`.
+It also names the lines of a `focus()` chart, each in its own line's color, so the focus stands out in its names too:
+
+```python
+gestalt.label(gestalt.focus(lines, "region", "East"))
+```
+
+`label()` takes a line chart, or layers of line charts such as `focus()` returns, and gives back an ordinary Altair layered chart. Label the lines first, then layer, facet or concatenate the result; a composed chart, another mark or lines with an `order` encoding raise `ValueError`. So does a chart whose colors change with a selection, such as `focus(on="hover")`, since each name's color is fixed when `label()` runs.
 
 ## Bullet graphs
 

@@ -85,12 +85,12 @@ def test_a_legend_for_another_field_stays() -> None:
 @pytest.mark.parametrize(
     "composed",
     [
-        lambda: lines() + lines(),
+        lambda: lines() + alt.Chart(sales()).mark_rule().encode(y="mean(sales):Q"),
         lambda: lines().facet(column="store:N"),
         lambda: lines().encode(column="store:N"),
         lambda: alt.hconcat(lines(), lines()),
     ],
-    ids=["layer", "facet", "facet encoding", "concat"],
+    ids=["layer of lines and a rule", "facet", "facet encoding", "concat"],
 )
 def test_a_composed_chart_is_refused_with_the_order_to_compose_in(composed: Any) -> None:
     with pytest.raises(ValueError, match="label the line chart first, then"):
@@ -225,3 +225,47 @@ def test_names_too_many_for_the_height_are_still_reported() -> None:
     problems = gestalt.check(gestalt.label(chart))
 
     assert "overlap" in {p.rule for p in problems}
+
+
+def end_label_colors(labelled: alt.LayerChart) -> dict[str, str]:
+    """Each series' name color, from the scales of the chart's text layers."""
+    colors: dict[str, str] = {}
+    for layer in labelled.to_dict()["layer"]:
+        if layer["mark"]["type"] == "text":
+            scale = layer["encoding"]["color"]["scale"]
+            colors |= dict(zip(scale["domain"], scale["range"], strict=True))
+    return colors
+
+
+def test_a_focus_chart_is_named_in_the_colors_of_its_lines(dark: bool) -> None:
+    labelled = gestalt.label(gestalt.focus(lines(), "region", "East"))
+
+    assert gestalt.check(labelled) == []
+    colors = end_label_colors(labelled)
+    assert set(colors) == set(ENDS)
+    assert len({colors[r] for r in ENDS if r != "East"} | {colors["East"]}) == 2
+
+
+def test_a_focus_chart_keeps_no_legend_for_its_names() -> None:
+    labelled = gestalt.label(gestalt.focus(lines(), "region", ["East", "West"])).to_dict()
+
+    assert [layer["encoding"]["color"].get("legend", "none") for layer in labelled["layer"]] == [
+        "none",  # the gray context is a constant color: it never had a legend
+        None,
+        None,
+        None,
+    ]
+
+
+def test_a_hover_focus_chart_is_refused() -> None:
+    with pytest.raises(ValueError, match="colors must be fixed"):
+        gestalt.label(gestalt.focus(lines(), "region", on="hover"))
+
+
+def test_a_line_chart_that_pans_and_zooms_is_labelled() -> None:
+    # Its selection moves the scales, not the colors.
+    assert gestalt.check(gestalt.label(lines().interactive())) == []
+
+
+def test_a_series_drawn_in_two_layers_is_named_once() -> None:
+    assert gestalt.check(gestalt.label(lines() + lines())) == []
