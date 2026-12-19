@@ -25,4 +25,8 @@ Pages workflow.
 - The 0.1 milestone in `docs/plan.md` sets mike up; until then nothing changes.
 - A reader who lands on the root reads the latest release, not `main`; `/dev/` is one click away
   in the version selector.
-- The Zensical check (#99) must confirm mike works with whichever generator the site uses.
+- mike works with the site as it stands (#99, ADR 0011): in a scratch clone, `mike deploy 0.1
+  latest` built `/0.1/` with its charts and generated files, and `mike set-default latest` wrote
+  the root's redirect. By default mike makes `latest` a symbolic link, so the release workflow
+  either uploads the Pages artifact with links followed or deploys with
+  `--alias-type=redirect`.
