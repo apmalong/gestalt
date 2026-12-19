@@ -152,3 +152,15 @@ _Avoid_: Line label, annotation
 The fixed set of distances gestalt spaces things by. Inside a Group takes one step; between Groups
 at least the next step up.
 _Avoid_: Spacing tokens, grid
+
+## Command line
+
+**Spec**:
+A whole chart written down, its data and its look included, in a form any charting tool can draw
+the same way; what one step of the command line hands to the next.
+_Avoid_: JSON, chart file; a spec issue, which plans a milestone, is a different thing
+
+**Command**:
+One step of gestalt's command line, doing one job. A Form Command makes a Spec from a table; the
+others check a Spec or turn it into an image or a page.
+_Avoid_: Subcommand, tool, script
