@@ -8,13 +8,11 @@ repo_url: https://github.com/apmalong/gestalt
 repo_name: apmalong/gestalt
 edit_uri: ""
 
-# Contributor material stays in the repo. The ADRs and research join Explanation in #94.
+# Contributor material stays in the repo; images/ holds the README's.
 exclude_docs: |
   agents/
   plan.md
   images/
-  adr/
-  research/
 
 theme:
   name: material
@@ -88,6 +86,9 @@ nav:
       - Theme: reference/theme.md
       - FallbackWarning: reference/fallback-warning.md
       - Glossary: reference/glossary.md
+  # scripts/docs_hooks.py adds Design decisions (docs/adr/) and Research (docs/research/).
   - Explanation:
       - explanation/index.md
-  - Gallery: gallery/index.html
+      - Principles: explanation/principles.md
+      - Color: explanation/color.md
+      - Layout check: explanation/layout-check.md

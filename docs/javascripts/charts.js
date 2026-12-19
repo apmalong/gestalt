@@ -14,7 +14,10 @@
       const el = chart.querySelector(".vis");
       if (el.dataset.drawn === shown) continue;
       el.dataset.drawn = shown;
-      const spec = JSON.parse(chart.querySelector(`script[data-background="${shown}"]`).textContent);
+      // A chart drawn on one background only keeps it, whichever the site shows.
+      const script =
+        chart.querySelector(`script[data-background="${shown}"]`) || chart.querySelector("script");
+      const spec = JSON.parse(script.textContent);
       views.get(el)?.finalize();
       views.delete(el);
       vegaEmbed(el, spec, { actions: false, renderer: "svg", tooltip: { theme: shown } })

@@ -217,7 +217,7 @@ gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a te
 
 ## Gallery
 
-**[Open the docs site](https://apmalong.github.io/gestalt/)**: each Form's reference page with its chart live on the background the site's light/dark toggle picks, and its `check()` result. The single-page gallery, with the palettes side by side on light and dark, is at [gallery/](https://apmalong.github.io/gestalt/gallery/). Both are rebuilt from `main` on every merge.
+**[Open the docs site](https://apmalong.github.io/gestalt/)**: each Form's reference page with its chart live on the background the site's light/dark toggle picks, and its `check()` result; the palettes, side by side on light and dark; and what the layout check finds. It is rebuilt from `main` on every merge.
 
 The same chart before and after `gestalt.use_theme()`:
 
@@ -229,7 +229,7 @@ What color-blind readers see of each categorical palette. Vega's default colors 
 
 ![Swatches of Altair's default palette and gestalt's palette under normal vision and simulated protanopia, deuteranopia and tritanopia](docs/images/color-blind.png)
 
-Build the site locally with `uv run mkdocs build --strict` (writes `site/`, the gallery included; the charts load Vega from a CDN), or serve it with `uv run mkdocs serve`. Re-render these images with `python scripts/build_gallery.py --images docs/images` after a change to the theme or palettes.
+Build the site locally with `uv run mkdocs build --strict` (writes `site/`; the charts load Vega from a CDN), or serve it with `uv run mkdocs serve`. Re-render these images with `python scripts/docs_examples.py docs/images` after a change to the theme or palettes.
 
 ## Development
 

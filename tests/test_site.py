@@ -73,14 +73,61 @@ def test_every_name_gestalt_exports_has_a_reference_entry(site: Path, name: str)
 
 
 def charts(page: str) -> list[dict[Background, dict[str, Any]]]:
-    """Each chart on a page: its Vega-Lite spec for each background."""
+    """Each chart on a page: its Vega-Lite spec for each background it is drawn on."""
+    return [specs for specs, _ in marked_charts(page)]
+
+
+def marked_charts(page: str) -> list[tuple[dict[Background, dict[str, Any]], bool]]:
+    """Each chart on a page, with its spec for each background it is drawn on, and whether it
+    fails ``check()`` on purpose."""
     found = []
-    for block in re.findall(r'<div class="gestalt-chart">(.*?)</div>\s*</div>', page, re.S):
+    chart = (
+        r'<div class="gestalt-chart"([^>]*)><div class="vis"></div>'
+        r"((?:<script[^>]*>.*?</script>)*)</div>"
+    )
+    for marks, block in re.findall(chart, page, re.S):
         specs = re.findall(
             r'<script type="application/json" data-background="(\w+)">(.*?)</script>', block, re.S
         )
-        found.append({background: json.loads(spec) for background, spec in specs})
+        drawn = {background: json.loads(spec.replace("<\\/", "</")) for background, spec in specs}
+        found.append((drawn, 'data-fails="on purpose"' in marks))
     return found
+
+
+def test_every_chart_on_the_site_passes_check_but_those_that_fail_on_purpose(site: Path) -> None:
+    wrong, failing = {}, set()
+    for page in sorted(site.glob("**/index.html")):
+        for i, (drawn, fails) in enumerate(marked_charts(page.read_text(encoding="utf-8"))):
+            if fails:
+                failing.add(page.parent.relative_to(site).as_posix())
+            passes = {
+                background: gestalt.check(chart_of(spec), widths=WIDTHS) == []
+                for background, spec in drawn.items()
+            }
+            if (not all(passes.values())) != fails:
+                wrong[f"{page.parent.relative_to(site)} #{i}"] = passes
+
+    assert wrong == {}
+    assert failing == {"explanation/layout-check"}
+
+
+OLD_SECTIONS = {
+    "one-line", "color-blind",
+    "lines", "highlight", "small-multiples", "bars", "dots", "scatter", "slope", "histogram",
+    "bullet",
+    "palettes", "kinds",
+    "labels", "legend", "panels",
+}  # fmt: skip
+"""The sections of the single-page gallery the site replaced, which old links point at."""
+
+
+def test_every_old_gallery_section_moves_to_a_page_that_exists(site: Path) -> None:
+    script = (ROOT / "docs" / "javascripts" / "old-links.js").read_text(encoding="utf-8")
+    moved = dict(re.findall(r'^\s+"?([\w-]+)"?: "([\w/-]+)",$', script, re.M))
+
+    assert set(moved) == OLD_SECTIONS
+    assert [page for page in moved.values() if not (site / page / "index.html").exists()] == []
+    assert "../" in (site / "gallery" / "index.html").read_text(encoding="utf-8")
 
 
 def chart_of(spec: dict[str, Any]) -> alt.TopLevelMixin:
