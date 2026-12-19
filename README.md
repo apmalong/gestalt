@@ -90,7 +90,7 @@ gestalt.slope(years, x="year", y="Sales index", series="region")
 gestalt.slope(years, x="year", y="Sales index", series="region", highlight="West")
 ```
 
-Each line is named with its value at both ends, "East 112" at the left and "131 East" at the right, so names, numbers and slopes read at once with no value axis, gridline or legend; the two points head their columns above the plot. Numbers take thousands separators and only the decimals the data uses. Names that would collide move apart, as end names do in `lines`. Lines and names are in ink, so any number of series can be compared; `highlight=` puts series in Focus, in the categorical colors over the rest in Context gray. `x` must hold exactly two points, otherwise `ValueError` points to `lines()`, and each series needs a value at both.
+Each line is named with its value at both ends, "East 112" at the left and "131 East" at the right, so names, numbers and slopes read at once with no value axis, gridline or legend; the two points head their columns above the plot. Numbers take thousands separators and only the decimals the data uses. End labels that would collide move apart, as they do in `lines`, and a thin leader ties each name at that end to its point, so no name is read as its neighbour's. Lines and names are in ink, so any number of series can be compared; `highlight=` puts series in Focus, in the categorical colors over the rest in Context gray. `x` must hold exactly two points, otherwise `ValueError` points to `lines()`, and each series needs a value at both.
 
 ## Bullet graphs
 

@@ -30,7 +30,7 @@ def with_end_labels(
     away and back; a name beside its line does not. Each name sits ``LABEL_GAP`` px right of its
     series' last point, vertically centred on it (the line-feature case of cartographic name
     placement; docs/research/layout.md section 7), and hangs outside the plot. Names that would
-    collide move apart (``moves``). Each is drawn in its line's color (``colors``, by series),
+    collide move apart (``_moves``). Each is drawn in its line's color (``colors``, by series),
     made darker on light or lighter on dark until it reads as text: 4.5:1 against the background
     (ADR 0005).
     """
@@ -57,14 +57,19 @@ def with_end_labels(
     return _layered(drawn, names)
 
 
-def nudge(names: alt.Chart, drawn: list[alt.Chart], series: str) -> None:
+def nudge(names: alt.Chart, drawn: list[alt.Chart], series: str) -> dict[str, float]:
     """Move the ``names``, a text layer naming each series, apart wherever they would collide
-    (``moves``), measured over the ``drawn`` layers in the theme the chart will carry, whose font
-    sets the names' heights."""
-    shifts = moves(themed(_layered(drawn, names)).to_dict(), series)
+    (``_moves``), measured over the ``drawn`` layers in the theme the chart will carry, whose font
+    sets the names' heights. Returns each series' move in px, by its name as Vega writes it."""
+    shifts = _moves(themed(_layered(drawn, names)).to_dict(), series)
     if any(shifts.values()):
-        # A Vega expression, evaluated for each name: its move in px, by its series.
-        names.mark.dy = alt.ExprRef(f"({json.dumps(shifts)})[datum[{json.dumps(series)}]] || 0")
+        names.mark.dy = alt.ExprRef(shift(shifts, series))
+    return shifts
+
+
+def shift(shifts: dict[str, float], series: str) -> str:
+    """A Vega expression, evaluated for each datum: its series' move in px, 0 if none."""
+    return f"({json.dumps(shifts)})[datum[{json.dumps(series)}]] || 0"
 
 
 def _layered(drawn: list[alt.Chart], names: alt.Chart) -> alt.LayerChart:
@@ -73,7 +78,7 @@ def _layered(drawn: list[alt.Chart], names: alt.Chart) -> alt.LayerChart:
     return layered
 
 
-def moves(spec: dict[str, Any], series: str) -> dict[str, float]:
+def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:
     """How far to move each series' name, in px, so that no two names collide: vertically only,
     keeping their order, by the least total distance, ``LABEL_GAP`` apart and within the plot.
 

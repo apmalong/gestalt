@@ -123,12 +123,8 @@ def lines(
         return verified(finished(points, title), "lines() draws only lines that pass check()")
     chart, context = points, []
     if highlight is not None:
-        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
-        gray = points.mark_line(strokeWidth=CONTEXT_STROKE).encode(
-            color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal")
-        )
-        context = [gray.transform_filter(f"!({in_focus})")]
-        chart = points.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
+        under, chart = focus_layers(points, focus, series)
+        context = [under]
     color = alt.Color(
         series, type="nominal", scale=alt.Scale(domain=focus, range=list(colors.values()))
     )
@@ -142,6 +138,20 @@ def lines(
         fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
+
+
+def focus_layers(drawn: alt.Chart, focus: list[Any], series: str) -> tuple[alt.Chart, alt.Chart]:
+    """The lines of ``drawn`` split in two layers, to draw in this order: the series outside
+    ``focus`` in Context gray, ``CONTEXT_STROKE`` wide, and the series in it ``FOCUS_STROKE``
+    wide, for the caller to color. Layers, not one conditional color, so a line in Focus never
+    passes under a gray one (Few, *Now You See It*, 2009; ADR 0003)."""
+    in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+    context = (
+        drawn.mark_line(strokeWidth=CONTEXT_STROKE)
+        .encode(color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal"))
+        .transform_filter(f"!({in_focus})")
+    )
+    return context, drawn.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)
 
 
 def _palette() -> tuple[str, ...]:

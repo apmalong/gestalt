@@ -17,8 +17,8 @@ from gestalt.fields import (
     require_one_row_per,
 )
 from gestalt.form import finished, too_many_colors, verified
-from gestalt.label import LABEL_GAP, nudge, readable
-from gestalt.lines import CONTEXT_STROKE, FOCUS_STROKE, HEIGHT
+from gestalt.label import LABEL_GAP, nudge, readable, shift
+from gestalt.lines import HEIGHT, focus_layers
 from gestalt.palettes import BACKGROUND_COLORS, CONTEXT_GRAY, categorical
 from gestalt.theme import INK, SPACING, active_background
 
@@ -27,6 +27,10 @@ _POINT = "gestalt_point"
 _LEFT, _RIGHT = "gestalt_left", "gestalt_right"
 """The data columns holding each series' name at the left end ("East 112") and the right
 ("131 East")."""
+
+LEADER_RUN = SPACING[2]
+"""How far names sit beside their points when an end needs leaders, in px: a step up the
+Spacing scale, so each leader slants enough to be read as one line (gestalt's own)."""
 
 
 def slope(
@@ -42,9 +46,11 @@ def slope(
     Tufte, *Beautiful Evidence* (2006): each series is one line between two columns, named with
     its value at both ends, "East 112" at the left and "131 East" at the right, so the reader
     reads the names, the numbers and the slopes at once and needs no axis, gridline or legend.
-    The two points head their columns above the plot. Numbers take thousands separators and the
-    decimals the data uses, no more. Names that would collide move apart, as ``lines`` moves its
-    end names (``label.nudge``). ``x`` holds exactly two points: dates and numbers in their
+    The two points head their columns above the plot, as Tufte's do (gestalt's own: drawn as a
+    top axis without its line or ticks). Numbers take thousands separators and the decimals the
+    data uses, no more (gestalt's own). End labels that would collide move apart, as ``lines``
+    moves its own (``label.nudge``); then every name at that end is tied to its point by a
+    leader (``_leaders``). ``x`` holds exactly two points: dates and numbers in their
     order, a categorical in its own, anything else as the data gives them; more is refused in
     favour of ``lines()``. Each series has one row at each point.
 
@@ -94,33 +100,30 @@ def slope(
                 "title": None,
             },
         },
-        "y": {"field": y, "type": "quantitative", "scale": {"zero": False}, "axis": None},
+        # Padding so the names at the highest and lowest points fit without moving.
+        "y": {
+            "field": y,
+            "type": "quantitative",
+            "scale": {"zero": False, "nice": False, "padding": SPACING[1]},
+            "axis": None,
+        },
     }
     base = alt.Chart(shown).encode(**position, detail=alt.Detail(series, type="nominal"))
     if focus is None:
         drawn = [base.mark_line(color=ink)]
         colors = dict.fromkeys(names, ink)
     else:
-        in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
         palette = dict(zip(focus, categorical(background == "dark").colors, strict=False))
-        context = (
-            base.mark_line(strokeWidth=CONTEXT_STROKE, color=CONTEXT_GRAY)
-            .encode(color=alt.value(CONTEXT_GRAY))
-            .transform_filter(f"!({in_focus})")
-        )
-        strong = (
-            base.mark_line(strokeWidth=FOCUS_STROKE)
-            .encode(
-                color=alt.Color(
-                    series,
-                    type="nominal",
-                    scale=alt.Scale(domain=focus, range=list(palette.values())),
-                    legend=None,
-                )
+        context, focus_layer = focus_layers(base, focus, series)
+        focus_layer = focus_layer.encode(
+            color=alt.Color(
+                series,
+                type="nominal",
+                scale=alt.Scale(domain=focus, range=list(palette.values())),
+                legend=None,
             )
-            .transform_filter(in_focus)
         )
-        drawn = [context, strong]
+        drawn = [context, focus_layer]
         colors = {name: palette.get(name, CONTEXT_GRAY) for name in names}
     color = {
         "field": series,
@@ -128,7 +131,7 @@ def slope(
         "scale": {"domain": names, "range": [readable(c, paper) for c in colors.values()]},
         "legend": None,
     }
-    ends = []
+    ends, leaders = [], []
     ends_at: list[tuple[str, str, Literal["left", "right"], float]] = [
         (headings[0], _LEFT, "right", -LABEL_GAP),
         (headings[1], _RIGHT, "left", LABEL_GAP),
@@ -139,10 +142,14 @@ def slope(
         end.encoding = alt.FacetedEncoding.from_dict(
             {**position, "text": {"field": text, "type": "nominal"}, "color": color}
         )
-        nudge(end, drawn, series)
+        moved = nudge(end, drawn, series)
         ends.append(end)
+        if any(moved.values()):
+            # Room for the leaders to slant, so each reads as tying one name to one point.
+            end.mark.dx = LEADER_RUN if dx > 0 else -LEADER_RUN
+            leaders.append(_leaders(end, moved, series, end.mark.dx, y))
     chart: alt.LayerChart = (
-        alt.layer(*drawn, *ends)
+        alt.layer(*drawn, *leaders, *ends)
         .resolve_scale(color="independent")
         .properties(width="container", height=HEIGHT)
     )
@@ -152,18 +159,44 @@ def slope(
     )
 
 
+def _leaders(
+    names: alt.Chart, moved: dict[str, float], series: str, dx: float, y: str
+) -> alt.Chart:
+    """A thin line from each point at this end to its name, in the name's color, so every name
+    touches what it names. Imhof, "Positioning names on maps" (1975): a name that cannot sit
+    beside its feature is tied to it by a leader. Every name at the end takes one, not only the
+    ``moved``: a name left in place beside a moved neighbour's point, or one sharing its value,
+    is as near that point as its own (gestalt's own)."""
+    offset = shift(moved, series)
+    leader = names.copy()
+    leader.mark = alt.MarkDef(type="rule", strokeWidth=1, x2Offset=dx, y2Offset=alt.ExprRef(offset))
+    encoding = names.encoding.to_dict()
+    leader.encoding = alt.FacetedEncoding.from_dict(
+        {
+            "x": encoding["x"],
+            "y": encoding["y"],
+            "x2": {"field": encoding["x"]["field"]},
+            "y2": {"field": y},
+            "color": encoding["color"],
+        }
+    )
+    return leader
+
+
 def _points(column: pd.Series) -> list[Any]:
     """The points ``x`` holds, left to right: a categorical's in its own order, dates and numbers
-    sorted, anything else as the data gives them."""
-    if isinstance(column.dtype, pd.CategoricalDtype):
-        return categories(column)
+    sorted, anything else as the data gives them. Categories the data does not use are no
+    points."""
     found = list(column.dropna().drop_duplicates())
+    if isinstance(column.dtype, pd.CategoricalDtype):
+        return [point for point in categories(column) if point in found]
     return sorted(found) if field_type(column) != "nominal" else found
 
 
 def _heading(point: Any) -> str:
     """A point as its column's heading: a whole number without decimals, a date at the start of
-    a year as the year, any other date as the day."""
+    a year as the year, any other date as the day (gestalt's own: the shortest heading that
+    still names the point)."""
     if isinstance(point, pd.Timestamp):
         return str(point.year) if (point.month, point.day) == (1, 1) else point.strftime("%Y-%m-%d")
     if isinstance(point, float) and point.is_integer():
@@ -173,7 +206,8 @@ def _heading(point: Any) -> str:
 
 def _numbers(values: pd.Series) -> pd.Series:
     """Each value with thousands separators and the fewest decimals that write every value of
-    the column exactly, trailing zeros dropped: 1,250, 3.5 and 12.75."""
+    the column exactly, trailing zeros dropped: 1,250, 3.5 and 12.75 (gestalt's own: every digit
+    the data holds, and none it does not)."""
     decimals = next(
         (d for d in range(7) if all(abs(v * 10**d - round(v * 10**d)) < 1e-6 for v in values)),
         6,

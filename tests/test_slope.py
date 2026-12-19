@@ -73,6 +73,16 @@ def test_numbers_take_thousands_separators_and_only_the_decimals_the_data_uses()
     assert names(chart) == ["1,400 Rent", "12.75 Bread", "Bread 3.5", "Rent 1,250"]
 
 
+def test_an_ordered_categorical_keeps_its_own_order_and_counts_only_the_points_it_holds() -> None:
+    gestalt.use_theme()
+    order = pd.CategoricalDtype(["after", "unused", "before"], ordered=True)
+    terms = SALES.assign(year=SALES["year"].map({2020: "before", 2025: "after"}).astype(order))
+
+    chart = gestalt.slope(terms, x="year", y="sales", series="region")
+
+    assert chart.to_dict()["layer"][0]["encoding"]["x"]["sort"] == ["after", "before"]
+
+
 def test_names_that_would_collide_move_apart_and_pass() -> None:
     gestalt.use_theme()
     close = pd.DataFrame(
@@ -100,6 +110,32 @@ def test_a_highlight_puts_series_in_focus_over_the_rest_in_context_gray() -> Non
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
+def test_names_crowded_at_an_end_are_tied_to_their_points_by_leaders_and_pass() -> None:
+    gestalt.use_theme()
+    # Eight regions, three tied at 50 and the rest close by on the right: the names must move.
+    start = [10, 20, 30, 40, 60, 70, 80, 90]
+    end = [50, 50, 50, 52, 47, 55, 45, 58]
+    crowded = pd.DataFrame(
+        {"year": year, "region": f"R{i}", "sales": value}
+        for i, pair in enumerate(zip(start, end, strict=True))
+        for year, value in zip([2020, 2025], pair, strict=True)
+    )
+
+    chart = gestalt.slope(crowded, x="year", y="sales", series="region")
+
+    (leaders,) = [layer for layer in chart.to_dict()["layer"] if layer["mark"]["type"] == "rule"]
+    assert leaders["encoding"]["y2"] == {"field": "sales"}
+    assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def test_names_with_room_take_no_leaders() -> None:
+    gestalt.use_theme()
+
+    chart = gestalt.slope(SALES, x="year", y="sales", series="region")
+
+    assert [layer for layer in chart.to_dict()["layer"] if layer["mark"]["type"] == "rule"] == []
+
+
 @pytest.mark.parametrize(
     ("data", "message"),
     [
@@ -119,7 +155,7 @@ def test_a_highlight_puts_series_in_focus_over_the_rest_in_context_gray() -> Non
             "slope() draws 'sales' as a quantity: its column holds str; convert it to numbers.",
         ),
     ],
-    ids=["three-points", "missing-point", "names"],
+    ids=["three-points", "missing-point", "non-numeric"],
 )
 def test_data_slope_cannot_draw_is_refused_with_the_rule_it_breaks(
     data: pd.DataFrame, message: str
@@ -140,7 +176,11 @@ def test_a_focus_of_more_series_than_colors_is_refused() -> None:
         }
     )
 
-    with pytest.raises(ValueError, match="highlight fewer"):
+    message = (
+        "slope() tells series apart by color: 6 series is more than the 5 colors of the light "
+        "palette; highlight fewer."
+    )
+    with pytest.raises(ValueError, match=re.escape(message)):
         gestalt.slope(
             many, x="year", y="sales", series="region", highlight=[f"R{i}" for i in range(6)]
         )
