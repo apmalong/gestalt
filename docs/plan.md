@@ -34,8 +34,10 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    **Gallery redesign** (done, #76), before milestone 8: the gallery reads as a documentation
    site, with a sidebar in four parts (Start, Forms, Color, Layout check), each chart shown once
    under a light/dark toggle, and each Form example as the one line of code that draws it.
-8. **Minimal forms:** `slope` (Tufte), `scatter` and `histogram`, with range-frame axes where
-   Tufte uses them, checked for the range frame.
+8. **Minimal forms:** `scatter` (open circles, a range frame on both axes), `slope` (Tufte's
+   slopegraph: two points, each series named with its value at both ends, no axes) and
+   `histogram` (Freedman–Diaconis bins, a range frame on x). `check()` gains the range frame
+   (ADR 0009).
 9. **CLI:** `gestalt <form> data.csv --x ... -o chart.svg`: reads CSV and Parquet, writes SVG, PNG,
    HTML or JSON through the same Forms; warnings on stderr, a nonzero exit on refusal.
 10. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by

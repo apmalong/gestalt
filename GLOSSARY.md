@@ -74,6 +74,20 @@ Names down the side, each with a dot at its value on one common scale, after Cle
 several series, one dot per series on each name's row.
 _Avoid_: Lollipop chart, strip plot
 
+**Slopegraph**:
+Series compared between exactly two points, such as two years: one line each, named with its
+value at both ends, with no axes, after Tufte.
+_Avoid_: Slope chart, bump chart (a bump chart ranks over many points)
+
+**Scatter plot**:
+Points placed by two quantities, one on each axis, to show how they vary together.
+_Avoid_: Scatter chart, bubble chart (a bubble chart sizes its points by a third quantity)
+
+**Histogram**:
+How the values of one quantity are distributed: bars over touching ranges of equal width, each
+as tall as the number of values in its range.
+_Avoid_: Bar chart (a bar chart's bars stand for named things, apart)
+
 **Small multiples**:
 The same chart drawn once per series, in compact Panels on shared scales, so the series compare
 by position; lines drawn small this way are what Tufte calls sparklines, and bars over time
@@ -85,7 +99,7 @@ _Avoid_: Sparkline, facets, trellis, mini charts
 **Check**:
 A test of a palette against the color rules (contrast, color-blind separation, lightness order and
 arm balance), or of a chart against the layout rules (overlap, proximity, alignment, gutter, label
-contrast, legend order, shared scales and panel height). Every Form checks the chart it builds.
+contrast, legend order, shared scales, panel height and range frame). Every Form checks the chart it builds.
 
 **Lightness order**:
 The rule that a ramp's stops move steadily away from the background in lightness, outward from its
@@ -124,6 +138,11 @@ _Avoid_: Margin, padding, gap
 What a chart draws that is not data but takes up room around it: axis labels, ticks, axis lines,
 titles and headers.
 _Avoid_: Chrome, decoration
+
+**Range frame**:
+An axis line drawn only from the data's lowest value to its highest, so the frame itself shows
+the data's extent, after Tufte.
+_Avoid_: Axis domain, trimmed axis
 
 **End label**:
 The name of a series written just past the last point of its line, in place of a legend entry.
