@@ -7,8 +7,10 @@ so each chart is drawn for both backgrounds and the site's toggle swaps them.
 A block that raises fails the strict build.
 
 The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
-from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and, until it is retired
-(#94), the single-page gallery at ``gallery/``.
+from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and the Explanation pages'
+figures, each where its page asks for it with ``<!-- figure: name -->``. They list the ADRs and
+the research notes in the nav from their folders, and keep the old gallery's address, which sends
+its links on through ``javascripts/old-links.js``.
 """
 
 import ast
@@ -20,7 +22,7 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import patch
 from weakref import WeakKeyDictionary
 
@@ -35,11 +37,19 @@ from mkdocs.structure.pages import Page
 
 import gestalt
 from gestalt import layout
-from gestalt.palettes import BACKGROUND_COLORS, Background, highlight
+from gestalt.check import check
+from gestalt.palettes import (
+    BACKGROUND_COLORS,
+    Background,
+    categorical,
+    diverging,
+    highlight,
+    sequential,
+)
 from gestalt.theme import INK, SPACING
 
 sys.path.insert(0, str(Path(__file__).parent))
-import build_gallery  # noqa: E402
+import docs_examples as examples  # noqa: E402
 
 THEMES: dict[Background, str] = {"light": gestalt.THEME_NAME, "dark": gestalt.DARK_THEME_NAME}
 """The Altair theme each session runs under, by the background it draws on."""
@@ -67,20 +77,45 @@ THUMBNAIL_WIDTH = 360
 Material's grid, which holds two across on a desktop. gestalt's own."""
 FORMS_GRID = "<!-- forms -->"
 """Where the home page takes its grid of Forms."""
+ALTAIR_THEMES: dict[Background, str] = {"light": "default", "dark": "dark"}
+"""Altair's own themes, by the background they draw on: what a chart looks like before gestalt."""
+
+
+class Drawing(NamedTuple):
+    """A chart drawn on one background, as the site shows it."""
+
+    spec: dict[str, Any]
+    """Its Vega-Lite spec, sized to its container."""
+    verdict: str
+    """Its ``check()`` result, as HTML."""
+
+
+Drawings = dict[Background, Drawing]
+"""A chart drawn on each background it is shown on."""
+FIGURE = re.compile(r"<!-- figure: ([a-z-]+) -->")
+"""Where a page asks for one of ``FIGURES``."""
+NAV_FOLDERS = {"Design decisions": "adr", "Research": "research"}
+"""The Explanation sections the nav lists from a folder of ``docs/``, every page in it in order."""
 
 
 def on_config(config: MkDocsConfig) -> MkDocsConfig:
-    """Run every ``python`` block through ``run_block``."""
+    """Run every ``python`` block through ``run_block``, and list the ADRs and research notes
+    under Explanation."""
     fences = config.mdx_configs.setdefault("pymdownx.superfences", {})
     fences.setdefault("custom_fences", []).append(
         {"name": "python", "class": "python", "format": python_fence}
     )
+    docs = Path(config.docs_dir)
+    explanation = next(s["Explanation"] for s in config.nav or [] if "Explanation" in s)
+    for title, folder in NAV_FOLDERS.items():
+        pages = sorted(f"{folder}/{page.name}" for page in (docs / folder).glob("*.md"))
+        explanation.append({title: pages})
     return config
 
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:
     """Add the generated stylesheet, the Glossary page, the Forms' thumbnails and the single-page
-    gallery to the site."""
+    gallery's old address to the site."""
     files.append(File.generated(config, "stylesheets/gestalt.css", content=stylesheet()))
     files.append(File.generated(config, "reference/glossary.md", content=glossary()))
     for form in FORMS:
@@ -88,13 +123,26 @@ def on_files(files: Files, config: MkDocsConfig) -> Files:
         for background in THEMES:
             png = thumbnail(code, background)
             files.append(File.generated(config, f"thumbnails/{form}-{background}.png", content=png))
-    files.append(File.generated(config, "gallery/index.html", content=build_gallery.build()))
+    files.append(File.generated(config, "gallery/index.html", content=OLD_GALLERY))
     return files
 
 
+OLD_GALLERY = """<!DOCTYPE html>
+<meta charset="utf-8">
+<title>gestalt</title>
+<script>location.replace("../" + location.hash);</script>
+<p>The gallery is now the <a href="../">docs site</a>.</p>
+"""
+"""The page at the old gallery's address: it sends each link on to the home page, whose
+``javascripts/old-links.js`` takes a link to one of the gallery's sections to its new page."""
+
+
 def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
-    """Put the grid of Forms where the home page asks for it."""
-    return markdown.replace(FORMS_GRID, forms_grid()) if page.is_homepage else markdown
+    """Put the grid of Forms where the home page asks for it, and each figure where its page
+    asks for it."""
+    if page.is_homepage:
+        markdown = markdown.replace(FORMS_GRID, forms_grid())
+    return FIGURE.sub(lambda found: FIGURES[found.group(1)](), markdown)
 
 
 def forms_grid() -> str:
@@ -157,7 +205,7 @@ def python_fence(
 
 def _starting_globals() -> dict[str, Any]:
     """What every page's blocks start with: ``gestalt``, and the example data by name."""
-    return {"gestalt": gestalt, **build_gallery.frames()}
+    return {"gestalt": gestalt, **examples.frames()}
 
 
 def run_block(code: str, sessions: Sessions) -> str:
@@ -183,7 +231,12 @@ def run_block(code: str, sessions: Sessions) -> str:
             printed = "\n".join(out)
     shown = f'<pre class="output"><code>{html.escape(printed)}</code></pre>' if printed else ""
     if all(isinstance(result, alt.TopLevelMixin) for result in results.values()):
-        shown += chart_html(results)
+        shown += chart_html(
+            {
+                background: drawing(_made(chart), THEMES[background])
+                for background, chart in results.items()
+            }
+        )
     return shown
 
 
@@ -195,7 +248,7 @@ def _run_on(code: str, scope: dict[str, Any], background: Background) -> Any:
 
 def _spec(chart: Any, background: Background) -> dict[str, Any]:
     """The Vega-Lite spec of a chart built under the background's theme, sized to its container."""
-    spec: dict[str, Any] = build_gallery.spec(_made(chart), THEMES[background])
+    spec: dict[str, Any] = examples.spec(_made(chart), THEMES[background])
     return spec
 
 
@@ -233,24 +286,154 @@ def _theme(background: Background) -> Iterator[None]:
         enable("default")
 
 
-def chart_html(charts: dict[Background, Any]) -> str:
-    """A chart on the site: its spec for each background, drawn by ``javascripts/charts.js`` on
-    the one the site shows, and its ``check()`` result on each."""
+def chart_html(drawings: Drawings, fails: bool = False) -> str:
+    """A chart on the site, drawn by ``javascripts/charts.js``: on the background the site shows
+    if it is drawn on both, else on its one background, with its ``check()`` result. A chart that
+    ``fails`` ``check()`` on purpose, to show what the check finds, says so."""
     specs = "".join(
         f'<script type="application/json" data-background="{background}">'
-        f"{json.dumps(_spec(chart, background))}</script>"
-        for background, chart in charts.items()
+        f"{_escaped(json.dumps(spec))}</script>"
+        for background, (spec, _) in drawings.items()
     )
+    toggled = len(drawings) > 1
     verdicts = "".join(
-        f'<div class="verdict-on" data-background="{background}">'
-        f"{build_gallery.layout_verdict(_made(chart), THEMES[background])}</div>"
-        for background, chart in charts.items()
+        f'<div class="verdict-on"{_shown_on(background) if toggled else ""}>{verdict}</div>'
+        for background, (_, verdict) in drawings.items()
     )
-    return f'<div class="gestalt-chart"><div class="vis"></div>{specs}</div>{verdicts}'
+    on_purpose = ' data-fails="on purpose"' if fails else ""
+    return f'<div class="gestalt-chart"{on_purpose}><div class="vis"></div>{specs}</div>{verdicts}'
+
+
+def _escaped(spec: str) -> str:
+    """A spec's JSON, safe inside a script element: no ``</`` can end it early."""
+    return spec.replace("</", r"<\/")
+
+
+def _shown_on(background: Background) -> str:
+    """The attribute that shows a ``check()`` result only while the site shows ``background``."""
+    return f' data-background="{background}"'
+
+
+def drawing(make: Callable[[], Any], theme: str) -> Drawing:
+    """The chart ``make`` builds under the named theme, with its ``check()`` result."""
+    return Drawing(examples.spec(make, theme), examples.layout_verdict(make, theme))
+
+
+def drawings(
+    make: Callable[[], Any],
+    themes: dict[Background, str] = THEMES,
+    on: tuple[Background, ...] = ("light", "dark"),
+) -> Drawings:
+    """The chart ``make`` builds, drawn on each background ``on`` under its theme in ``themes``."""
+    return {background: drawing(make, themes[background]) for background in on}
+
+
+def fails_then_passes(fails: Callable[[], Any], passes: Callable[[], Any]) -> str:
+    """A chart that fails ``check()`` on purpose beside one that passes, each on the background
+    the site shows."""
+    return pair(chart_html(drawings(fails), fails=True), chart_html(drawings(passes)))
+
+
+def pair(left: str, right: str, captions: tuple[str, str] = ("", "")) -> str:
+    """Two figures side by side, each over its caption; one above the other on a phone."""
+    cells = "".join(
+        f"<figure>{figure}"
+        + (f"<figcaption>{caption}</figcaption>" if caption else "")
+        + "</figure>"
+        for figure, caption in zip((left, right), captions, strict=True)
+    )
+    return f'<div class="pair">{cells}</div>'
+
+
+def before_and_after() -> str:
+    """The same chart under Altair's default theme and under gestalt's."""
+    return pair(
+        chart_html(drawings(examples.line_chart, ALTAIR_THEMES)),
+        chart_html(drawings(examples.line_chart)),
+        ("Altair's default", "gestalt"),
+    )
+
+
+def color_blind_table() -> str:
+    """Each categorical palette as seen with normal vision and three simulated color-vision
+    deficiencies, with its closest pair's ΔE2000."""
+    head = "".join(
+        f"<th>{vision}</th>"
+        for vision in ("Palette", "Normal vision", "Protan", "Deutan", "Tritan")
+    )
+    rows = []
+    for palette, label in [(examples.TABLEAU10, "Altair's default"), (categorical(), "gestalt")]:
+        cells = "".join(
+            f"<td>{examples.swatches([examples.simulate(c, vision) for c in palette.colors])}"
+            f"<br>closest pair ΔE {examples.min_separation(palette.colors, vision):.1f}</td>"
+            for vision in (None, "protan", "deutan", "tritan")
+        )
+        rows.append(f"<tr><th>{html.escape(label)}</th>{cells}</tr>")
+    return _scrolling(
+        f"<table><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
+def palette_table() -> str:
+    """Each palette gestalt ships, and Vega's default, on its own background with its ``check()``
+    result."""
+    rows = []
+    for palette in (
+        categorical(),
+        sequential(),
+        diverging(),
+        categorical(dark=True),
+        sequential(dark=True),
+        diverging(dark=True),
+        examples.TABLEAU10,
+    ):
+        problems = check(palette)
+        verdict = "passes every check" if not problems else f"{len(problems)} problems"
+        rows.append(
+            f"<tr><td>{html.escape(palette.name)}<br><small>{palette.kind} · "
+            f"{palette.background}</small></td>"
+            f"<td>{examples.swatches(palette.colors, BACKGROUND_COLORS[palette.background])}</td>"
+            f"<td>{verdict}<br><small>{html.escape(palette.source)}</small></td></tr>"
+        )
+    head = "<tr><th>Palette</th><th>Colors</th><th>check()</th></tr>"
+    return _scrolling(f"<table><thead>{head}</thead><tbody>{''.join(rows)}</tbody></table>")
+
+
+def _scrolling(table: str) -> str:
+    """A table that scrolls sideways inside the page when it is wider, as Material wraps the
+    tables it renders from Markdown."""
+    return f'<div class="md-typeset__scrollwrap"><div class="md-typeset__table">{table}</div></div>'
+
+
+def kinds() -> str:
+    """One chart of each kind of color, on light and on dark side by side."""
+    return "".join(
+        f"<h3>{html.escape(title)}</h3><p>{html.escape(note)}.</p>"
+        + pair(
+            chart_html(drawings(make, on=("light",))),
+            chart_html(drawings(make, on=("dark",))),
+            ("light", "dark"),
+        )
+        for title, note, make in examples.KINDS
+    )
+
+
+FIGURES: dict[str, Callable[[], str]] = {
+    "before-and-after": before_and_after,
+    "color-blind": color_blind_table,
+    "palettes": palette_table,
+    "kinds": kinds,
+    "labels": lambda: fails_then_passes(examples.names_by_hand, examples.names_by_lines),
+    "legend": lambda: fails_then_passes(examples.alphabetical_legend, examples.line_chart),
+    "panels": lambda: fails_then_passes(
+        lambda: examples.small_multiples(spacing=0), lambda: examples.small_multiples(spacing=None)
+    ),
+}
+"""The figures the Explanation pages ask for, by name."""
 
 
 def _made(chart: Any) -> Callable[[], Any]:
-    """A chart already built, in the shape ``build_gallery`` takes: a function that makes it."""
+    """A chart already built, in the shape ``docs_examples`` takes: a function that makes it."""
     return lambda: chart
 
 
@@ -258,8 +441,9 @@ def stylesheet() -> str:
     """The site in gestalt's own colors: its backgrounds and ink, links in the Highlight, and each
     chart's ``check()`` result shown for the background the site shows. The header loses its
     shadow for a hairline, Material's lighter text takes the ink at its own opacities (54, 32 and
-    7%), and charts sit ``SPACING[2]`` px from the text around them, the step
-    between groups (ADR 0004); the rest is Material's. gestalt's own choices."""
+    7%), swatches are 16px squares 2px apart, pairs of charts stack below 600px, and charts sit
+    ``SPACING[2]`` px from the text around them, the step between groups (ADR 0004); the rest is
+    Material's. gestalt's own choices."""
     schemes: dict[Background, str] = {"light": "default", "dark": "slate"}
     palettes = "".join(
         f'[data-md-color-scheme="{scheme}"]{{'
@@ -273,7 +457,8 @@ def stylesheet() -> str:
         f"--md-primary-bg-color:{INK[background]};"
         f"--md-accent-fg-color:{highlight(background == 'dark')};"
         f"--md-typeset-a-color:{highlight(background == 'dark')};}}"
-        f'[data-md-color-scheme="{scheme}"] .verdict-on:not([data-background="{background}"])'
+        f'[data-md-color-scheme="{scheme}"] .verdict-on[data-background]'
+        f':not([data-background="{background}"])'
         "{display:none}"
         for background, scheme in schemes.items()
     )
@@ -282,6 +467,11 @@ def stylesheet() -> str:
         + ".md-header{box-shadow:none;border-bottom:1px solid var(--md-default-fg-color--lightest)}"
         + f".gestalt-chart{{margin:{SPACING[2]}px 0}}.gestalt-chart .vis{{width:100%}}"
         + ".grid.cards img{width:100%;height:auto}"
+        + f".pair{{display:grid;grid-template-columns:1fr 1fr;gap:{SPACING[2]}px}}"
+        + ".pair figure{margin:0;min-width:0;text-align:left}.gestalt-chart .vis{overflow-x:auto}"
+        + "@media(max-width:600px){.pair{grid-template-columns:1fr}}"
+        + ".sw{display:inline-flex;gap:2px;padding:4px;border-radius:4px;margin-bottom:4px}"
+        + ".sw i{display:inline-block;width:16px;height:16px;border-radius:2px}"
         + ".output code{white-space:pre-wrap}"
         + ".verdict{font-size:.7rem;color:var(--md-default-fg-color--light)}"
     )

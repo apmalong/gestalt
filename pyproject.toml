@@ -40,9 +40,5 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
-[tool.ruff.lint.per-file-ignores]
-# The gallery page is an HTML template in one f-string; its lines are HTML, not Python.
-"scripts/build_gallery.py" = ["E501"]
-
 [tool.mypy]
 strict = true
