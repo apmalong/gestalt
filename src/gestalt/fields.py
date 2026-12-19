@@ -33,6 +33,24 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
             )
 
 
+def require_small_multiples(form: str, series: str | None, small_multiples: bool) -> None:
+    """Refuse a ``series`` without ``small_multiples=True``, for a Form that draws a series only
+    as small multiples."""
+    if series is not None and not small_multiples:
+        raise ValueError(
+            f"{form}() draws a series as small multiples: series={series!r} was given alone; "
+            "pass small_multiples=True."
+        )
+
+
+def require_series(form: str, highlight: object, series: str | None) -> None:
+    """Refuse a ``highlight`` without a ``series``, for a Form whose Focus is a series."""
+    if highlight is not None and series is None:
+        raise ValueError(
+            f"{form}() puts a series in Focus: highlight= was given without series=; pass series=."
+        )
+
+
 def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
     """Refuse data with several rows for one value of ``keys``: a Form draws the data as given."""
     repeats = int(data.duplicated(keys).sum())

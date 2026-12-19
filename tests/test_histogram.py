@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 import gestalt
+from gestalt.histogram import MAX_BINS
 from gestalt.layout import FRAME
 from gestalt.palettes import CONTEXT_GRAY, highlight
 
@@ -29,7 +30,36 @@ def test_bins_follow_freedman_diaconis_rounded_to_a_nice_step() -> None:
 
     chart = gestalt.histogram(values, x="minutes")
 
-    assert bins(chart) == [(0, 20, 19), (20, 40, 20), (40, 60, 20), (60, 80, 20), (80, 100, 21)]
+    assert bins(chart) == [
+        (0, 20, 19),
+        (20, 40, 20),
+        (40, 60, 20),
+        (60, 80, 20),
+        (80, 100, 20),
+        (100, 120, 1),
+    ]
+
+
+def test_whole_numbers_take_bins_at_least_one_wide_so_the_bars_touch() -> None:
+    gestalt.use_theme()
+    # Freedman-Diaconis gives 0.2 here: bins narrower than the data's unit, with gaps between.
+    values = pd.DataFrame({"stars": [1, 2, 2, 2, 3, 3, 3, 3, 4] * 50})
+
+    assert bins(gestalt.histogram(values, x="stars")) == [
+        (1, 2, 50),
+        (2, 3, 150),
+        (3, 4, 200),
+        (4, 5, 50),
+    ]
+
+
+def test_an_outlier_widens_the_bins_rather_than_drawing_bars_too_thin_to_see() -> None:
+    gestalt.use_theme()
+    values = pd.DataFrame({"ms": [*range(1000), 100_000]})
+
+    drawn = bins(gestalt.histogram(values, x="ms"))
+
+    assert (drawn[-1][1] - drawn[0][0]) / (drawn[0][1] - drawn[0][0]) <= MAX_BINS
 
 
 TRIPS = pd.DataFrame(
@@ -125,8 +155,34 @@ def test_a_series_draws_small_multiples_on_shared_bins_in_gray_unless_in_focus()
             {"data": pd.DataFrame({"minutes": [5, 5, 5]})},
             "histogram() shows how values spread: 'minutes' holds one value; pass at least two.",
         ),
+        (
+            {"data": pd.DataFrame({"minutes": [None, None]}, dtype=float)},
+            "histogram() shows how values spread: 'minutes' holds no values; pass at least two.",
+        ),
+        (
+            {"data": pd.DataFrame({"minutes": [1.0, 2.0, float("inf")]})},
+            "histogram() counts finite values: 'minutes' holds an infinity; drop it from the data.",
+        ),
+        (
+            {
+                "data": TRIPS.assign(line=pd.Categorical(TRIPS["line"], ["Red", "Blue", "Gold"])),
+                "series": "line",
+                "small_multiples": True,
+                "highlight": "Gold",
+            },
+            "histogram() highlights values of 'line': 'Gold' is not one of them; pick from Red, "
+            "Blue.",
+        ),
     ],
-    ids=["non-numeric", "series-alone", "highlight-alone", "one-value"],
+    ids=[
+        "non-numeric",
+        "series-alone",
+        "highlight-alone",
+        "one-value",
+        "no-values",
+        "infinity",
+        "unused-category",
+    ],
 )
 def test_data_a_histogram_cannot_draw_is_refused_with_the_rule_it_breaks(
     kwargs: dict[str, Any], message: str

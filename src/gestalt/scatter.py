@@ -13,6 +13,7 @@ from gestalt.fields import (
     highlighted,
     require_columns,
     require_numbers,
+    require_series,
 )
 from gestalt.form import (
     SMALL_MULTIPLES_INSTEAD,
@@ -80,10 +81,7 @@ def scatter(
                 f"scatter() places points by two quantities: {field!r} holds dates; use lines()."
             )
     require_numbers("scatter", data, [x, y])
-    if highlight is not None and series is None:
-        raise ValueError(
-            "scatter() puts a series in Focus: highlight= was given without series=; pass series=."
-        )
+    require_series("scatter", highlight, series)
     background = active_background()
     ink, strong = INK[background], highlight_color(background == "dark")
 

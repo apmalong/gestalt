@@ -15,6 +15,7 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_one_row_per,
+    require_small_multiples,
 )
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
@@ -77,11 +78,7 @@ def bars(
     gray. The chart carries the gestalt theme for the background ``use_theme()`` chose.
     """
     require_columns("bars", data, [x, y] if series is None else [x, y, series])
-    if series is not None and not small_multiples:
-        raise ValueError(
-            f"bars() draws a series as small multiples: series={series!r} was given alone; "
-            "pass small_multiples=True."
-        )
+    require_small_multiples("bars", series, small_multiples)
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)
     require_one_row_per("bars", data, [named] if series is None else [named, series])

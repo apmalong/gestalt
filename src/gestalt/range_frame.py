@@ -15,18 +15,20 @@ keeps a range frame's ticks sparse). gestalt's own number."""
 
 
 def framed_axis(
-    field: str, low: float, high: float, title: str, labelled: bool = True
+    field: str, low: float, high: float, title: str, labelled: bool = True, fixed: bool = False
 ) -> dict[str, Any]:
     """A quantity along one axis whose data runs from ``low`` to ``high``: a scale spanning the
     data, padded ``SPACING[1]`` px so the outermost marks clear the frame, and no axis line,
     since the range frame draws it. The padding widens the scale past the data, so labels
     outside the data's range are left blank (ADR 0009); the theme draws no tick marks. Labelled,
-    with ``title``, only if ``labelled``."""
+    with ``title``, only if ``labelled``. A ``fixed`` scale runs from ``low`` to ``high`` itself,
+    for marks that do not reach them all in every panel (a histogram's shared bins)."""
+    scale = {"domain": [low, high]} if fixed else {}
     outside = f"datum.value < {low!r} || datum.value > {high!r}"
     return {
         "field": field,
         "type": "quantitative",
-        "scale": {"zero": False, "nice": False, "padding": SPACING[1]},
+        "scale": {"zero": False, "nice": False, "padding": SPACING[1]} | scale,
         "axis": {
             "domain": False,
             "grid": False,
@@ -40,19 +42,20 @@ def framed_axis(
 
 def frame(
     data: pd.DataFrame,
-    low: str,
-    high: str,
+    start: str,
+    end: str,
     axis: Literal["x", "y"],
     ink: str,
     suffix: str = "",
 ) -> alt.Chart:
-    """The range frame along ``axis``: a rule in ink from the smallest value of the ``low``
-    field to the largest of the ``high`` field, at the plot's bottom (x) or left (y) edge, named
-    for ``check()`` (ADR 0009). ``suffix`` tells apart the frames of several panels."""
+    """The range frame along ``axis``: a rule in ink from the smallest value of the ``start``
+    field to the largest of the ``end`` field (one field for points, each bar's two ends for
+    bars), at the plot's bottom (x) or left (y) edge, named for ``check()`` (ADR 0009).
+    ``suffix`` tells apart the frames of several panels."""
     across = {"y": alt.value("height")} if axis == "x" else {"x": alt.value(0)}
     ends = {
-        axis: {"field": low, "aggregate": "min", "type": "quantitative"},
-        f"{axis}2": {"field": high, "aggregate": "max"},
+        axis: {"field": start, "aggregate": "min", "type": "quantitative"},
+        f"{axis}2": {"field": end, "aggregate": "max"},
     }
     rule: alt.Chart = (
         alt.Chart(data)
