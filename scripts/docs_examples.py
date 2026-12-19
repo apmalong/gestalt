@@ -5,8 +5,8 @@
 The data is synthetic and seeded, so every build draws the same charts. The docs site
 (``mkdocs.yml``, ``scripts/docs_hooks.py``) gives its examples the data frames in ``DATA`` by name,
 and draws the Explanation pages' figures from the charts and palettes here. GitHub shows no
-JavaScript in a README, so the README's images are a few of the same charts rendered to PNG with
-vl-convert.
+JavaScript in a README, so the README's before/after images are one of the same charts rendered
+to PNG with vl-convert.
 """
 
 import argparse
@@ -30,9 +30,7 @@ import gestalt
 from gestalt import layout
 from gestalt.form import WIDTHS
 from gestalt.palettes import (
-    BACKGROUND_COLORS,
     Palette,
-    categorical,
 )
 from gestalt.theme import INK, active_background
 
@@ -535,37 +533,12 @@ KINDS: list[tuple[str, str, Callable[[], Any]]] = [
 ]
 
 
-def color_blind_swatches() -> alt.Chart:
-    """Tableau10 and gestalt's categorical palette, as seen under each simulated vision."""
-    rows = []
-    for palette, label in [(TABLEAU10, "Altair default"), (categorical(), "gestalt")]:
-        for vision in (None, "protan", "deutan", "tritan"):
-            for i, color in enumerate(palette.colors):
-                seen = simulate(color, vision)
-                rows.append({"palette": label, "vision": vision or "normal", "i": i, "c": seen})
-    chart: alt.Chart = (
-        alt.Chart(pd.DataFrame(rows))
-        .mark_rect(stroke=BACKGROUND_COLORS["light"], strokeWidth=2)
-        .encode(
-            x=alt.X("i:O", axis=None),
-            y=alt.Y("palette:N", title=None, sort=["Altair default", "gestalt"]),
-            color=alt.Color("c:N", scale=None),
-            column=alt.Column(
-                "vision:N", title=None, sort=["normal", "protan", "deutan", "tritan"]
-            ),
-        )
-        .properties(width=150, height=60)
-    )
-    return chart
-
-
 def write_images(folder: Path) -> list[Path]:
-    """Render the README's static images: before, after and the color-blind swatches."""
+    """Render the README's static images: the same chart before and after gestalt's theme."""
     folder.mkdir(parents=True, exist_ok=True)
     images = {
         "before.png": spec(lambda: line_chart().properties(width=560), "default"),
         "after.png": spec(lambda: line_chart().properties(width=560), gestalt.THEME_NAME),
-        "color-blind.png": spec(color_blind_swatches, gestalt.THEME_NAME),
     }
     written = []
     for name, chart_spec in images.items():
