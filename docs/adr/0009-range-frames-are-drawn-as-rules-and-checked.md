@@ -24,6 +24,10 @@ from claiming an extent the data does not have.
 - `slope` has no axes and so no frame. `lines` and `dots` keep their axes for now; a later
   ticket may frame them.
 - A frame is drawn only where the data's extent is the message: the y axis of a histogram
-  counts from zero, marked by the zero rule as in `bars`.
+  counts from zero.
+- A histogram's bars reach the edges of their bins, not the data's minimum and maximum, so its
+  frame runs from the first bin's start to the last bin's end: the extent the marks draw, which
+  is what `check()` measures. Its count axis starts at zero at the plot's bottom edge, so the
+  frame lies along zero and is the bars' zero rule too; a second, full-width rule would hide it.
 - Labels at the minimum and maximum, which Tufte also uses, would crowd the nice ticks on a
   phone and are left out.

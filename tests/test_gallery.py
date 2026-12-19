@@ -23,6 +23,7 @@ CONTENTS = {
         "Dots",
         "Scatter plots",
         "Slopegraphs",
+        "Histograms",
         "Bullet graphs",
     ],
     "Color": ["Every palette, on its own background", "Each kind of color, light and dark"],

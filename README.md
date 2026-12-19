@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines`, `bars`, `dots`, `scatter`, `slope` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `bars`, `dots`, `scatter`, `slope`, `histogram` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first (except for `histogram`, which counts the rows itself). Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -91,6 +91,19 @@ gestalt.slope(years, x="year", y="Sales index", series="region", highlight="West
 ```
 
 Each line is named with its value at both ends, "East 112" at the left and "131 East" at the right, so names, numbers and slopes read at once with no value axis, gridline or legend; the two points head their columns above the plot. Numbers take thousands separators and only the decimals the data uses. End labels that would collide move apart, as they do in `lines`, and a thin leader ties each name at that end to its point, so no name is read as its neighbour's. Lines and names are in ink, so any number of series can be compared; `highlight=` puts series in Focus, in the categorical colors over the rest in Context gray. `x` must hold exactly two points, otherwise `ValueError` points to `lines()`, and each series needs a value at both.
+
+## Histograms
+
+How the values of one quantity spread:
+
+```python
+gestalt.histogram(trips, x="Trip (min)")
+gestalt.histogram(trips, x="Trip (min)", series="line", small_multiples=True, highlight="Blue")
+```
+
+Each row is one value, so a histogram takes the data unaggregated. Bars over touching bins count the rows in each, from zero (Cleveland & McGill, "Graphical perception", 1984). The bin width follows the Freedman–Diaconis rule (1981), twice the interquartile range over the cube root of the number of values, rounded to the nearest 1, 2 or 5 times a power of ten, so the edges fall on round numbers; there is no parameter for it. Whole numbers take bins at least 1 wide, and a far outlier widens the bins rather than drawing more than 64. When the middle half of the values is one value, Sturges' rule ("The choice of a class interval", 1926) is used instead. The x axis is a range frame from the first bin's start to the last bin's end (ADR 0009), and it lies along zero, so it is also the bars' baseline. Missing values are left out; a column of one value, or an infinity, raises `ValueError`.
+
+A `series` is drawn only as small multiples, since histograms laid over each other hide each other: `small_multiples=True` stacks one titled panel per series on shared bins and scales, in Context gray, with `highlight=` putting series in Focus. A `series` without `small_multiples=True`, or `highlight=` without a `series`, raises `ValueError`.
 
 ## Bullet graphs
 

@@ -9,6 +9,7 @@ from gestalt.bullet import bullet
 from gestalt.check import Problem, check
 from gestalt.dots import dots
 from gestalt.form import FallbackWarning
+from gestalt.histogram import histogram
 from gestalt.lines import lines
 from gestalt.scatter import scatter
 from gestalt.slope import slope
@@ -23,6 +24,7 @@ __all__ = [
     "bullet",
     "check",
     "dots",
+    "histogram",
     "lines",
     "scatter",
     "slope",

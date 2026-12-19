@@ -1,7 +1,7 @@
 """The scatter Form: points placed by two quantities, framed by Tufte's range frame (ADR 0009)."""
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Any
 
 import altair as alt
 import pandas as pd
@@ -13,6 +13,7 @@ from gestalt.fields import (
     highlighted,
     require_columns,
     require_numbers,
+    require_series,
 )
 from gestalt.form import (
     SMALL_MULTIPLES_INSTEAD,
@@ -21,8 +22,8 @@ from gestalt.form import (
     too_many_colors,
     verified,
 )
-from gestalt.layout import frame_name
 from gestalt.palettes import highlight as highlight_color
+from gestalt.range_frame import frame, framed_axis
 from gestalt.series import in_focus, series_color
 from gestalt.small_multiples import stacked
 from gestalt.theme import INK, SPACING, active_background
@@ -37,10 +38,6 @@ HEIGHT = 300
 PANEL_HEIGHT = 150
 """The plot's height in px in each of several small multiples: half of ``HEIGHT``, so a few
 stack within a screen. gestalt's own choice."""
-TICK_COUNT = 5
-"""About how many ticks an axis takes: few, since the range frame already shows the data's
-extent and a scatter plot is read for its shape (Tufte, *The Visual Display of Quantitative
-Information*, 2nd ed., 2001, p. 130, keeps a range frame's ticks sparse). gestalt's own number."""
 
 _REFUSAL = "scatter() draws only scatter plots that pass check()"
 
@@ -84,10 +81,7 @@ def scatter(
                 f"scatter() places points by two quantities: {field!r} holds dates; use lines()."
             )
     require_numbers("scatter", data, [x, y])
-    if highlight is not None and series is None:
-        raise ValueError(
-            "scatter() puts a series in Focus: highlight= was given without series=; pass series=."
-        )
+    require_series("scatter", highlight, series)
     background = active_background()
     ink, strong = INK[background], highlight_color(background == "dark")
 
@@ -103,9 +97,9 @@ def scatter(
         drawn = (
             alt.Chart(rows)
             .mark_point(shape="circle", filled=False, size=POINT_SIZE, opacity=1, color=strong)
-            .encode(x=_placed(rows[x], labelled), y=_placed(rows[y], True), **color)
+            .encode(x=_placed(rows, x, labelled), y=_placed(rows, y, True), **color)
         )
-        frames = [_frame(rows, x, "x", ink, suffix), _frame(rows, y, "y", ink, suffix)]
+        frames = [frame(rows, x, x, "x", ink, suffix), frame(rows, y, y, "y", ink, suffix)]
         chart: alt.LayerChart = alt.layer(drawn, *frames).properties(
             width="container", height=height
         )
@@ -145,42 +139,7 @@ def scatter(
     return verified(finished(panel(data, {"color": color}, HEIGHT), title), _REFUSAL)
 
 
-def _placed(values: pd.Series, labelled: bool) -> dict[str, Any]:
-    """A quantity along one axis: a scale spanning the data, padded so the outermost points
-    clear the frame, and no axis line, since the range frame draws it. The padding widens the
-    scale past the data, so labels outside the data's range are left blank (ADR 0009); the theme
-    draws no tick marks. Labelled only if ``labelled``."""
-    low, high = float(values.min()), float(values.max())
-    outside = f"datum.value < {low!r} || datum.value > {high!r}"
-    return {
-        "field": str(values.name),
-        "type": "quantitative",
-        "scale": {"zero": False, "nice": False, "padding": SPACING[1]},
-        "axis": {
-            "domain": False,
-            "grid": False,
-            "tickCount": TICK_COUNT,
-            "labelExpr": f"{outside} ? '' : datum.label",
-            "labels": labelled,
-            "title": str(values.name) if labelled else None,
-        },
-    }
-
-
-def _frame(
-    data: pd.DataFrame, field: str, axis: Literal["x", "y"], ink: str, suffix: str = ""
-) -> alt.Chart:
-    """The range frame along ``axis``: a rule in ink from the smallest value of ``field`` to the
-    largest, at the plot's bottom (x) or left (y) edge, named for ``check()`` (ADR 0009)."""
-    across = {"y": alt.value("height")} if axis == "x" else {"x": alt.value(0)}
-    ends = {
-        axis: {"field": field, "aggregate": "min", "type": "quantitative"},
-        f"{axis}2": {"field": field, "aggregate": "max"},
-    }
-    frame: alt.Chart = (
-        alt.Chart(data)
-        .mark_rule(color=ink)
-        .encode(**ends, **across)
-        .properties(name=frame_name(axis, suffix))
-    )
-    return frame
+def _placed(rows: pd.DataFrame, field: str, labelled: bool) -> dict[str, Any]:
+    """``field`` along one axis, framed to the extent of ``rows``."""
+    values = rows[field]
+    return framed_axis(field, float(values.min()), float(values.max()), field, labelled)
