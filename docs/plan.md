@@ -50,8 +50,8 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
 11. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
    unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
    tutorial and the README install it by that name. The docs site becomes versioned with mike:
-   `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). It stays on
-   MkDocs until Zensical runs its hooks (ADR 0011).
+   `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
+   follows ADR 0011.
 12. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
    importance (Few); aspect ratio compared with arc-length banking, as a warning (Talbot et al.).
    Starts with its own design session, which decides enclosure. Panels of different sizes still
