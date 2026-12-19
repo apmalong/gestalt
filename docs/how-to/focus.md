@@ -20,7 +20,7 @@ Pass a list. The series in Focus take the categorical colors, in the order their
 gestalt.lines(sales, x="month", y="Sales index", series="region", highlight=["West", "East"])
 ```
 
-## Bars, dots and points
+## Bars and dots
 
 Every Form but `bullet` takes `highlight=`. `bars` and `dots` with no series name the bars or rows themselves; the other Forms need `series=`, and refuse `highlight=` without it. `last_month` holds the five regions' sales index in one month:
 

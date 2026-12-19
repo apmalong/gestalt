@@ -27,6 +27,7 @@ theme:
         name: Switch to the light background
   features:
     - navigation.sections
+    - navigation.indexes
     - navigation.footer
     - content.code.copy
 
