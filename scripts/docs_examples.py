@@ -28,6 +28,7 @@ from coloraide import Color
 
 import gestalt
 from gestalt import layout
+from gestalt.form import WIDTHS
 from gestalt.palettes import (
     BACKGROUND_COLORS,
     Palette,
@@ -55,7 +56,7 @@ TABLEAU10 = Palette(
 )
 VISIONS = {"protan": "machado", "deutan": "machado", "tritan": "brettel"}
 REGIONS = ["North", "South", "East", "West", "Central"]
-LAYOUT_WIDTHS = [390, 1280]  # a phone and a desktop
+LAYOUT_WIDTHS = list(WIDTHS)  # a phone and a desktop, as the Forms check
 
 
 # --- sample data -----------------------------------------------------------------------------
@@ -100,12 +101,11 @@ def anomaly_by_month() -> list[dict[str, Any]]:
 
 def survey_answers() -> list[dict[str, Any]]:
     rng = random.Random(5)
-    levels = ["Very poor", "Poor", "Fair", "Good", "Very good"]
     rows = []
     for feature in ["Search", "Checkout", "Reviews", "Delivery", "Returns", "Support"]:
         weights = [rng.uniform(0.2, 1) * (1 + i * rng.uniform(0, 0.8)) for i in range(5)]
         total = sum(weights)
-        for level, w in zip(levels, weights, strict=True):
+        for level, w in zip(LEVELS, weights, strict=True):
             rows.append({"feature": feature, "answer": level, "share": round(w / total, 3)})
     return rows
 
@@ -527,12 +527,12 @@ def swatches(colors: tuple[str, ...] | list[str], bg: str | None = None) -> str:
     return f'<div class="sw"{style}>{cells}</div>'
 
 
-KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
-    "lines": ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
-    "heat": ("Sequential", "Visits by hour: viridis, low values near the background", heatmap),
-    "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
-    "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
-}
+KINDS: list[tuple[str, str, Callable[[], Any]]] = [
+    ("Categorical", "Five regions, one Okabe–Ito color each", line_chart),
+    ("Sequential", "Visits by hour: viridis, low values near the background", heatmap),
+    ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
+    ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
+]
 
 
 def color_blind_swatches() -> alt.Chart:

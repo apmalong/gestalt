@@ -12,10 +12,11 @@ import altair as alt
 import pytest
 
 import gestalt
+from gestalt.form import WIDTHS as FORM_WIDTHS
 from gestalt.palettes import BACKGROUND_COLORS, Background
 
 ROOT = Path(__file__).parents[1]
-WIDTHS = [390, 1280]
+WIDTHS = list(FORM_WIDTHS)
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
 FORMS = sorted(
     name
@@ -127,7 +128,8 @@ def test_every_old_gallery_section_moves_to_a_page_that_exists(site: Path) -> No
 
     assert set(moved) == OLD_SECTIONS
     assert [page for page in moved.values() if not (site / page / "index.html").exists()] == []
-    assert "../" in (site / "gallery" / "index.html").read_text(encoding="utf-8")
+    gallery = (site / "gallery" / "index.html").read_text(encoding="utf-8")
+    assert 'location.replace("../" + location.hash)' in gallery
 
 
 def chart_of(spec: dict[str, Any]) -> alt.TopLevelMixin:
