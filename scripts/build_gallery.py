@@ -375,6 +375,9 @@ VERDICTS: dict[str, Verdict] = {
     "panel height": lambda items, measured, needed: (
         f"{items[0]} is only {measured:g}px tall (needs {needed:g}px)"
     ),
+    "range frame": lambda items, measured, needed: (
+        f"the {items[0]} misses the data's extent by {measured:g}px (allows {needed:g}px)"
+    ),
 }
 
 
@@ -424,6 +427,17 @@ def store_sales() -> pd.DataFrame:
     )
 
 
+def car_weights() -> pd.DataFrame:
+    """Thirty cars' weight and fuel economy, ten from each of three makers."""
+    rows = []
+    for m, maker in enumerate(["Aster", "Borealis", "Corvo"]):
+        for i in range(10):
+            weight = 1.2 + 0.35 * m + 0.17 * i + 0.08 * math.sin(3 * i + m)
+            mpg = 52 - 9 * weight + 2.5 * math.cos(2 * i + 5 * m) - 1.5 * m
+            rows.append({"maker": maker, "Weight (t)": round(weight, 2), "mpg": round(mpg, 1)})
+    return pd.DataFrame(rows)
+
+
 def two_stores() -> pd.DataFrame:
     """``stores`` for Leeds and York only."""
     sales = store_sales()
@@ -437,6 +451,7 @@ DATA: dict[str, Callable[[], pd.DataFrame]] = {
     "stores": store_sales,
     "two_stores": two_stores,
     "ratings": city_ratings,
+    "cars": car_weights,
     "kpis": kpis,
 }
 """The data frames the Form examples draw, by the name their line of code uses."""
@@ -463,6 +478,7 @@ EXAMPLES: dict[str, str] = {
     ),
     "bars": 'gestalt.bars(last_month, x="Sales index", y="region", highlight="East")',
     "dots": 'gestalt.dots(ratings, x="rating", y="city", series="year")',
+    "scatter": 'gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker")',
     "bullet": (
         'gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])'
     ),
@@ -816,6 +832,16 @@ first; dates along x draw vertical bars in date order (ADR 0008). Every bar star
 one scale that spans the data, rows by their median, and a legend in the order the first row's
 dots sit.</p>
 {toggled("dots")}""",
+        ),
+        Section(
+            "Forms",
+            "scatter",
+            "Scatter plots",
+            f"""<p><code>gestalt.scatter()</code>: open circles, so points that overlap stay
+visible (Cleveland), each series in its categorical color and named by a legend above. Each
+axis is a range frame: its line runs only from the data's lowest value to its highest, so the
+frame shows the data's extent (Tufte; ADR 0009), and <code>check()</code> holds it to that.</p>
+{toggled("scatter")}""",
         ),
         Section(
             "Forms",

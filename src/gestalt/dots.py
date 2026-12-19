@@ -23,8 +23,9 @@ from gestalt.form import (
     too_many_colors,
     verified,
 )
-from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
+from gestalt.series import in_focus, series_color
 from gestalt.small_multiples import stacked
 from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
 
@@ -35,9 +36,6 @@ guide lines behind them; the size is gestalt's own."""
 ROW_STEP = SPACING[2] + SPACING[1]
 """Height of each name's row, in px: as tall as a bar's band (``bars``), so dots and bars of the
 same names line up."""
-
-_FOCUS = "gestalt_focus"
-"""The data column that marks each dot in Focus."""
 
 
 def dots(
@@ -86,10 +84,7 @@ def dots(
         if highlight is None
         else highlighted("dots", highlight, categories(data[colored]), colored)
     )
-    if focus is not None:
-        data = data.assign(**{_FOCUS: data[colored].isin(focus)}).sort_values(_FOCUS, kind="stable")
-    single = alt.condition(f"datum.{_FOCUS}", alt.value(strong), alt.value(CONTEXT_GRAY))
-    one_color: dict[str, Any] = {} if focus is None else {"color": single}
+    data, one_color = in_focus(data, colored, focus)
 
     def panel(frame: pd.DataFrame, last: bool, color: dict[str, Any]) -> alt.LayerChart:
         """The dots of ``frame``, the x axis labelled only on the ``last`` panel."""
@@ -152,16 +147,7 @@ def dots(
         raise ValueError(refusal)
     if refusal is not None:
         return fallen_back(finished(multiples(), title), refusal, SMALL_MULTIPLES_INSTEAD)
-    palette = dict(zip(colored_series, categorical(background == "dark").colors, strict=False))
-    legend = alt.Legend(
-        orient="top", direction="horizontal", title=None, values=colored_series, labelColor=ink
-    )
-    color = alt.Color(
-        series,
-        type="nominal",
-        scale=alt.Scale(domain=order, range=[palette.get(s, CONTEXT_GRAY) for s in order]),
-        legend=legend,
-    )
+    color = series_color(series, order, colored_series)
     return verified(
         finished(panel(data, True, {"color": color}), title),
         "dots() draws only dot plots that pass check()",

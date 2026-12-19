@@ -25,6 +25,7 @@ Rule = Literal[
     "legend order",
     "shared scales",
     "panel height",
+    "range frame",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -32,6 +33,7 @@ MIN_TEXT_CONTRAST = 4.5  # WCAG 2.1, success criterion 1.4.3 (contrast of text),
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
 MIN_PROXIMITY = 1.5  # Gestalt proximity, for labels and for gutters (ADR 0004)
 MAX_MISALIGNMENT = 1.0  # px between edges that Panels should share: gestalt's own (ADR 0004)
+MAX_FRAME_GAP = 1.0  # px between a range frame's end and the data's: gestalt's own (ADR 0009)
 MIN_PANEL_HEIGHT = 24  # px; Heer, Kong & Agrawala, "Sizing the horizon" (2009)
 MAX_ARM_IMBALANCE = 5.0  # CIELAB L* between mirrored stops of a diverging ramp (ADR 0001)
 
@@ -132,7 +134,23 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
             problems.append(
                 _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
             )
-    return problems + _panel_problems(root, width)
+    return problems + _panel_problems(root, width) + _range_frames(root, width)
+
+
+def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
+    """Range frame: a range frame runs from the data's lowest value to its highest, within 1px
+    at each end, so the frame shows the data's extent and no other: Tufte, *The Visual Display
+    of Quantitative Information* (2nd ed., 2001), pp. 130-132. A chart drawing none is not held
+    to it (ADR 0009). The 1px is gestalt's own choice, as for panel alignment.
+    """
+    problems = []
+    for frame in layout.frames(root):
+        miss = max(abs(frame.start - frame.data_start), abs(frame.end - frame.data_end))
+        if miss > MAX_FRAME_GAP:
+            problems.append(
+                _problem("range frame", (f"{frame.axis} frame",), _px(miss), MAX_FRAME_GAP, width)
+            )
+    return list(dict.fromkeys(problems))  # a rule drawn once per row is one frame
 
 
 def _legend_order(root: dict[str, Any]) -> list[Problem]:
