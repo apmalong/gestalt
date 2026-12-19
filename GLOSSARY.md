@@ -76,7 +76,7 @@ _Avoid_: Lollipop chart, strip plot
 
 **Slopegraph**:
 Series compared between exactly two points, such as two years: one line each, named with its
-value at both ends, with no axes, after Tufte.
+value at both ends, the two points heading their columns, with no value axis, after Tufte.
 _Avoid_: Slope chart, bump chart (a bump chart ranks over many points)
 
 **Scatter plot**:

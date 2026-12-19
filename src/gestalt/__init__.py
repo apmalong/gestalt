@@ -11,6 +11,7 @@ from gestalt.dots import dots
 from gestalt.form import FallbackWarning
 from gestalt.lines import lines
 from gestalt.scatter import scatter
+from gestalt.slope import slope
 from gestalt.theme import DARK_THEME_NAME, THEME_NAME, theme_config, use_theme
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "dots",
     "lines",
     "scatter",
+    "slope",
     "theme_config",
     "use_theme",
 ]

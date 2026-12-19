@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines`, `bars`, `dots`, `scatter` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `bars`, `dots`, `scatter`, `slope` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -80,6 +80,17 @@ gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker", highlight="Corvo"
 Points are open circles, so points that overlap stay visible through each other (Cleveland, *The Elements of Graphing Data*, 1985). Each axis is a range frame: its line runs only from the data's lowest value to its highest, so the frame itself shows the data's extent, and the scale spans the data rather than zero, its ticks inside the data's range (Tufte, *The Visual Display of Quantitative Information*, pp. 130–132; ADR 0009). Dates raise `ValueError` pointing to `lines()`.
 
 With a `series`, each series takes the next categorical color, and a legend above the plot names them in the order of the data; points carry no labels (Wilke labels a scatter plot's groups, not its points). More series than the palette has colors are drawn as small multiples instead, with a `FallbackWarning`; `small_multiples=True` asks for them, one titled panel per series, stacked, each framed to its own points. `highlight=` names the series in Focus and needs a `series`; a Focus of more series than colors raises `ValueError`.
+
+## Slopegraphs
+
+Each series compared between two points, one line apiece (Tufte, *Beautiful Evidence*, 2006):
+
+```python
+gestalt.slope(years, x="year", y="Sales index", series="region")
+gestalt.slope(years, x="year", y="Sales index", series="region", highlight="West")
+```
+
+Each line is named with its value at both ends, "East 112" at the left and "131 East" at the right, so names, numbers and slopes read at once with no value axis, gridline or legend; the two points head their columns above the plot. Numbers take thousands separators and only the decimals the data uses. End labels that would collide move apart, as they do in `lines`, and a thin leader ties each name at that end to its point, so no name is read as its neighbour's. Lines and names are in ink, so any number of series can be compared; `highlight=` puts series in Focus, in the categorical colors over the rest in Context gray. `x` must hold exactly two points, otherwise `ValueError` points to `lines()`, and each series needs a value at both.
 
 ## Bullet graphs
 

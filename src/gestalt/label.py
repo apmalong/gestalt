@@ -47,18 +47,29 @@ def with_end_labels(
                 "type": "nominal",
                 "scale": {
                     "domain": list(colors),
-                    "range": [_readable(c, background) for c in colors.values()],
+                    "range": [readable(c, background) for c in colors.values()],
                 },
                 "legend": None,
             },
         }
     )
-    # Measured in the theme the chart will carry: its font sets the names' heights.
-    moves = _moves(themed(_layered(drawn, names)).to_dict(), series)
-    if any(moves.values()):
-        # A Vega expression, evaluated for each name: its move in px, by its series.
-        names.mark.dy = alt.ExprRef(f"({json.dumps(moves)})[datum[{json.dumps(series)}]] || 0")
+    nudge(names, drawn, series)
     return _layered(drawn, names)
+
+
+def nudge(names: alt.Chart, drawn: list[alt.Chart], series: str) -> dict[str, float]:
+    """Move the ``names``, a text layer naming each series, apart wherever they would collide
+    (``_moves``), measured over the ``drawn`` layers in the theme the chart will carry, whose font
+    sets the names' heights. Returns each series' move in px, by its name as Vega writes it."""
+    shifts = _moves(themed(_layered(drawn, names)).to_dict(), series)
+    if any(shifts.values()):
+        names.mark.dy = alt.ExprRef(shift(shifts, series))
+    return shifts
+
+
+def shift(shifts: dict[str, float], series: str) -> str:
+    """A Vega expression, evaluated for each datum: its series' move in px, 0 if none."""
+    return f"({json.dumps(shifts)})[datum[{json.dumps(series)}]] || 0"
 
 
 def _layered(drawn: list[alt.Chart], names: alt.Chart) -> alt.LayerChart:
@@ -93,7 +104,7 @@ def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:
     return {name: round(new - old, 1) for (old, _, _, name), new in zip(found, placed, strict=True)}
 
 
-def _readable(color: str, background: str) -> str:
+def readable(color: str, background: str) -> str:
     """``color`` with its lightness moved away from ``background`` just far enough to stand
     4.5:1 against it as text; a color that already does is returned as it is (ADR 0005)."""
     if Color(color).contrast(background, method="wcag21") >= MIN_TEXT_CONTRAST:
