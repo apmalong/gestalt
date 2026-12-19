@@ -47,8 +47,8 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    refuse, then the CLI: `gestalt <form> data.csv --x ... -o chart.svg`, reading CSV and Parquet,
    writing SVG, PNG, HTML or JSON through the same Forms; warnings on stderr, a nonzero exit on
    refusal.
-11. **Release 0.1:** gestalt on PyPI under a distribution name of its own, since `gestalt` is
-   taken there by an unrelated project (the import name stays `gestalt`); the tutorial and the
+11. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
+   unrelated project (the import name stays `gestalt`), and publish gestalt under it; the tutorial and the
    README install it by that name. The docs site moves to Zensical first if #99 finds it can,
    then becomes versioned with mike: `/0.1/`, `/latest/` and `/dev/`, the root redirecting to
    `/latest/` (ADR 0010).

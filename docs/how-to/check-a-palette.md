@@ -5,6 +5,7 @@
 Make a `Palette` from its name, kind, colors, the background it is for, and its source, then check it:
 
 ```python
+import gestalt
 from gestalt.palettes import Palette
 
 mine = Palette(

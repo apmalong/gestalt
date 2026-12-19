@@ -37,7 +37,7 @@ The same chart under Altair's default theme and under gestalt's:
 |---|---|
 | ![A line chart of five regions in Altair's default theme, with a chart frame, gridlines and Vega's default colors](docs/images/before.png) | ![The same chart in gestalt's theme: no frame or gridlines, gray axes, and Okabe–Ito colors](docs/images/after.png) |
 
-The [tutorial](https://apmalong.github.io/gestalt/tutorials/first-chart/) builds this chart step by step. The [reference](https://apmalong.github.io/gestalt/reference/lines/) has a page for each Form, and [Explanation](https://apmalong.github.io/gestalt/explanation/) covers the palettes, the layout check and the design decisions.
+The [tutorial](https://apmalong.github.io/gestalt/tutorials/first-chart/) builds this chart step by step. The [reference](https://apmalong.github.io/gestalt/reference/lines/) has a page for each Form, and Explanation covers the [palettes](https://apmalong.github.io/gestalt/explanation/color/), the [layout check](https://apmalong.github.io/gestalt/explanation/layout-check/) and the [design decisions](https://apmalong.github.io/gestalt/explanation/).
 
 gestalt's diverging palettes come from ColorBrewer, under the Apache License 2.0: see `THIRD_PARTY_NOTICES.md`.
 

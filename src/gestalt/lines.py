@@ -52,7 +52,10 @@ def lines(
     the Numbers*, 2nd ed., 2012).
 
     Each line is named at its right end, in place of a legend (Wilke, *Fundamentals of Data
-    Visualization*, 2019, ch. 20), and the chart is checked at a phone's and a desktop's width.
+    Visualization*, 2019, ch. 20): the End label sits ``LABEL_GAP`` (4px) past the last point, in
+    its line's hue at text contrast (ADR 0005). End labels of lines that end close together move
+    apart, vertically only and in the order of their lines, by the least total distance. The
+    chart is checked at a phone's and a desktop's width.
     When the names cannot all be placed legibly, it is drawn with a legend instead, in the order
     the lines end (Huestegge & Philipp, "Effects of spatial compatibility on integration
     processes in graph comprehension", 2011), and a ``FallbackWarning`` says so (ADR 0006). The
