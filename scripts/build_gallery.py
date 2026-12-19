@@ -438,6 +438,16 @@ def car_weights() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def region_years() -> pd.DataFrame:
+    """Each region's sales index in 2020 and 2025: two cross, two finish close together."""
+    rows = {"North": (64, 81), "East": (112, 131), "South": (96, 88), "West": (140, 98)}
+    return pd.DataFrame(
+        {"year": year, "region": region, "Sales index": values[i]}
+        for region, values in rows.items()
+        for i, year in enumerate([2020, 2025])
+    )
+
+
 def two_stores() -> pd.DataFrame:
     """``stores`` for Leeds and York only."""
     sales = store_sales()
@@ -452,6 +462,7 @@ DATA: dict[str, Callable[[], pd.DataFrame]] = {
     "two_stores": two_stores,
     "ratings": city_ratings,
     "cars": car_weights,
+    "years": region_years,
     "kpis": kpis,
 }
 """The data frames the Form examples draw, by the name their line of code uses."""
@@ -479,6 +490,7 @@ EXAMPLES: dict[str, str] = {
     "bars": 'gestalt.bars(last_month, x="Sales index", y="region", highlight="East")',
     "dots": 'gestalt.dots(ratings, x="rating", y="city", series="year")',
     "scatter": 'gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker")',
+    "slope": 'gestalt.slope(years, x="year", y="Sales index", series="region")',
     "bullet": (
         'gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])'
     ),
@@ -845,6 +857,15 @@ frame shows the data's extent (Tufte; ADR 0009), and <code>check()</code> holds 
         ),
         Section(
             "Forms",
+            "slope",
+            "Slopegraphs",
+            f"""<p><code>gestalt.slope()</code>: Tufte's slopegraph, each region one line between
+two years, named with its value at both ends, so names, numbers and slopes read at once with no
+axis or legend. Names that would collide move apart.</p>
+{toggled("slope")}""",
+        ),
+        Section(
+            "Forms",
             "bullet",
             "Bullet graphs",
             f"""<p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative
@@ -916,7 +937,7 @@ Vega-Lite's default spacing passes.</p>
 <meta name="claude:search" content="A gallery of charts made with gestalt, a Python package that \
 gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
 Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
-shows lines, bars, dot plots, bullet graphs and small multiples, with a light and dark toggle, \
+shows lines, bars, dot plots, scatter plots, slopegraphs, bullet graphs and small multiples, with a light and dark toggle, \
 the layout check, and hover tooltips.">
 <script>
 // The theme before the page draws, so it does not flash: the reader's last choice, else their system's.
