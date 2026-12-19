@@ -74,6 +74,12 @@ nav:
       - tutorials/first-chart.md
   - How-to guides:
       - how-to/index.md
+      - how-to/focus.md
+      - how-to/small-multiples.md
+      - how-to/compose.md
+      - how-to/check-a-chart.md
+      - how-to/dark-theme.md
+      - how-to/refusals.md
   - Reference:
       - Forms:
           - lines: reference/lines.md
