@@ -448,6 +448,24 @@ def region_years() -> pd.DataFrame:
     )
 
 
+def trip_times() -> pd.DataFrame:
+    """Three hundred and sixty bus trips' durations, in minutes: most near half an hour."""
+    return pd.DataFrame(
+        {
+            "Trip (min)": round(
+                18
+                + 6 * line
+                + 9 * math.sin(i * 1.7 + line) ** 2
+                + 7 * math.cos(i * 0.37) * (i % 5 == 0)
+                + (i % 11) * 0.8,
+                1,
+            )
+        }
+        for line in range(3)
+        for i in range(120)
+    )
+
+
 def two_stores() -> pd.DataFrame:
     """``stores`` for Leeds and York only."""
     sales = store_sales()
@@ -463,6 +481,7 @@ DATA: dict[str, Callable[[], pd.DataFrame]] = {
     "ratings": city_ratings,
     "cars": car_weights,
     "years": region_years,
+    "trips": trip_times,
     "kpis": kpis,
 }
 """The data frames the Form examples draw, by the name their line of code uses."""
@@ -491,6 +510,7 @@ EXAMPLES: dict[str, str] = {
     "dots": 'gestalt.dots(ratings, x="rating", y="city", series="year")',
     "scatter": 'gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker")',
     "slope": 'gestalt.slope(years, x="year", y="Sales index", series="region")',
+    "histogram": 'gestalt.histogram(trips, x="Trip (min)")',
     "bullet": (
         'gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])'
     ),
@@ -866,6 +886,16 @@ axis or legend. Names that would collide move apart.</p>
         ),
         Section(
             "Forms",
+            "histogram",
+            "Histograms",
+            f"""<p><code>gestalt.histogram()</code>: how trip times spread, in touching bins whose
+width follows the Freedman&ndash;Diaconis rule, rounded to a round number. The x axis is a range
+frame from the first bin to the last, and it lies along zero, so it is the bars' baseline too.
+</p>
+{toggled("histogram")}""",
+        ),
+        Section(
+            "Forms",
             "bullet",
             "Bullet graphs",
             f"""<p><code>gestalt.bullet()</code>: one measure, a target tick and gray qualitative
@@ -937,7 +967,7 @@ Vega-Lite's default spacing passes.</p>
 <meta name="claude:search" content="A gallery of charts made with gestalt, a Python package that \
 gives Altair and Vega-Lite charts research-based defaults. It compares the same chart under \
 Altair's default theme and under gestalt, shows what color-blind readers see of each palette, and \
-shows lines, bars, dot plots, scatter plots, slopegraphs, bullet graphs and small multiples, with a light and dark toggle, \
+shows lines, bars, dot plots, scatter plots, slopegraphs, histograms, bullet graphs and small multiples, with a light and dark toggle, \
 the layout check, and hover tooltips.">
 <script>
 // The theme before the page draws, so it does not flash: the reader's last choice, else their system's.
