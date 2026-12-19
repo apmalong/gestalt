@@ -66,7 +66,7 @@ def chart_of(spec: dict[str, Any]) -> alt.TopLevelMixin:
 
 
 @pytest.mark.parametrize("form", FORMS)
-def test_each_form_has_a_reference_page_whose_chart_passes_on_light_and_dark(
+def test_each_form_has_a_reference_page_with_its_signature_and_a_chart_passing_on_both(
     site: Path, form: str
 ) -> None:
     assert form in gestalt.__all__
@@ -74,6 +74,7 @@ def test_each_form_has_a_reference_page_whose_chart_passes_on_light_and_dark(
 
     found = charts(page)
 
+    assert 'class="doc-signature' in page, f"no signature on the {form} page"
     assert found, f"no chart on the {form} page"
     for specs in found:
         assert set(specs) == {"light", "dark"}

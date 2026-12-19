@@ -3,8 +3,7 @@
 Every ``python`` block on the site runs at build time through markdown-exec, its code shown
 above what it gives: what it prints, and, when its last line is a chart, the chart, live. Each
 page runs its blocks in order, in two sessions: one under the light theme and one under the dark,
-so each chart is drawn for both backgrounds and the site's toggle swaps them. In the dark session
-``use_theme()`` keeps the dark theme, so a page that turns the theme on still follows the toggle.
+so each chart is drawn for both backgrounds and the site's toggle swaps them.
 A block that raises fails the strict build.
 
 The hooks also write the stylesheet that gives the site gestalt's own colors, and, until it is
@@ -17,9 +16,10 @@ import json
 import sys
 import warnings
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 from weakref import WeakKeyDictionary
 
 import altair as alt
@@ -31,7 +31,7 @@ from mkdocs.structure.files import File, Files
 
 import gestalt
 from gestalt.palettes import BACKGROUND_COLORS, Background, highlight
-from gestalt.theme import INK
+from gestalt.theme import INK, SPACING
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_gallery  # noqa: E402
@@ -39,10 +39,10 @@ import build_gallery  # noqa: E402
 THEMES: dict[Background, str] = {"light": gestalt.THEME_NAME, "dark": gestalt.DARK_THEME_NAME}
 """The Altair theme each session runs under, by the background it draws on."""
 
-Session = dict[Background, dict[str, Any]]
+Sessions = dict[Background, dict[str, Any]]
 """A page's two sessions: the globals its blocks have built so far, by background."""
 
-_sessions: "WeakKeyDictionary[Markdown, Session]" = WeakKeyDictionary()
+_sessions: "WeakKeyDictionary[Markdown, Sessions]" = WeakKeyDictionary()
 
 
 def on_config(config: MkDocsConfig) -> MkDocsConfig:
@@ -67,7 +67,7 @@ def python_fence(
     """A ``python`` block: its code, then what running it gives. The code is shown as a ``py``
     block, which highlights the same, since a ``python`` block would come back here and run
     again."""
-    sessions = _sessions.setdefault(md, {background: dict(_data()) for background in THEMES})
+    sessions = _sessions.setdefault(md, {background: _starting_globals() for background in THEMES})
 
     def run(code: str, **__: Any) -> str:
         return run_block(code, sessions)
@@ -78,27 +78,30 @@ def python_fence(
     return rendered
 
 
-def _data() -> dict[str, Any]:
+def _starting_globals() -> dict[str, Any]:
     """What every page's blocks start with: ``gestalt``, and the example data by name."""
     return {"gestalt": gestalt, **build_gallery.frames()}
 
 
-def run_block(code: str, sessions: Session) -> str:
+def run_block(code: str, sessions: Sessions) -> str:
     """Run ``code`` in each background's session and return what it gives, as HTML: what it
-    printed (in the light session), then its last line's chart, if it is one."""
+    printed and the warnings it raised (in the light session), then its last line's chart, if it
+    is one."""
     printed, results = "", {}
     for background, scope in sessions.items():
         out: list[str] = []
 
-        def printed_to(*args: Any, out: list[str] = out, **_: Any) -> None:
+        def print_into_out(*args: Any, out: list[str] = out, **_: Any) -> None:
             out.append(" ".join(map(str, args)))
 
-        scope["print"] = printed_to
+        scope["print"] = print_into_out
         try:
-            with _theme(background):
+            with _theme(background), warnings.catch_warnings(record=True) as raised:
+                warnings.simplefilter("always")
                 results[background] = _execute(code, scope)
         except Exception as error:
             raise ExecutionError(f"{type(error).__name__}: {error}") from error
+        out.extend(f"{w.category.__name__}: {w.message}" for w in raised)
         if background == "light":
             printed = "\n".join(out)
     shown = f"<pre><code>{html.escape(printed)}</code></pre>" if printed else ""
@@ -113,26 +116,32 @@ def _execute(code: str, scope: dict[str, Any]) -> Any:
     last = tree.body[-1] if tree.body else None
     if isinstance(last, ast.Expr):
         tree.body.pop()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", gestalt.FallbackWarning)
-        exec(compile(tree, "<docs>", "exec"), scope)
-        if not isinstance(last, ast.Expr):
-            return None
-        return eval(compile(ast.Expression(last.value), "<docs>", "eval"), scope)
+    exec(compile(tree, "<docs>", "exec"), scope)
+    if not isinstance(last, ast.Expr):
+        return None
+    return eval(compile(ast.Expression(last.value), "<docs>", "eval"), scope)
 
 
 @contextmanager
 def _theme(background: Background) -> Iterator[None]:
-    """Run under the background's theme; in the dark session, ``use_theme()`` keeps it dark."""
-    use_theme = gestalt.use_theme
-    alt.theme.enable(THEMES[background])
-    if background == "dark":
-        gestalt.use_theme = lambda dark=False: use_theme(dark=True)
+    """Run under the background's theme. In the dark session, enabling the light gestalt theme
+    enables the dark one, however the block asks (``gestalt.use_theme()``, ``use_theme`` imported
+    from either module, or ``alt.theme.enable``), so a page that turns the theme on still follows
+    the site's toggle."""
+    enable = alt.theme.enable
+
+    def enable_dark(name: str | None = None, **options: Any) -> Any:
+        return enable(THEMES["dark"] if name == THEMES["light"] else name, **options)
+
+    redirected = (
+        patch.object(alt.theme, "enable", enable_dark) if background == "dark" else nullcontext()
+    )
+    enable(THEMES[background])
     try:
-        yield
+        with redirected:
+            yield
     finally:
-        gestalt.use_theme = use_theme
-        alt.theme.enable("default")
+        enable("default")
 
 
 def chart_html(charts: dict[Background, Any]) -> str:
@@ -144,9 +153,8 @@ def chart_html(charts: dict[Background, Any]) -> str:
         for background, chart in charts.items()
     )
     verdicts = "".join(
-        build_gallery.layout_verdict(_made(chart), THEMES[background]).replace(
-            'class="verdict', f'data-background="{background}" class="verdict', 1
-        )
+        f'<div class="verdict-on" data-background="{background}">'
+        f"{build_gallery.layout_verdict(_made(chart), THEMES[background])}</div>"
         for background, chart in charts.items()
     )
     return f'<div class="gestalt-chart"><div class="vis"></div>{specs}</div>{verdicts}'
@@ -159,24 +167,30 @@ def _made(chart: Any) -> Callable[[], Any]:
 
 def stylesheet() -> str:
     """The site in gestalt's own colors: its backgrounds and ink, links in the Highlight, and each
-    chart's ``check()`` result shown for the background the site shows."""
+    chart's ``check()`` result shown for the background the site shows. The header loses its
+    shadow for a hairline, Material's lighter text takes the ink at its own opacities (54, 32 and
+    7%), and charts sit ``SPACING[2]`` px from the text around them, the step
+    between groups (ADR 0004); the rest is Material's. gestalt's own choices."""
     schemes: dict[Background, str] = {"light": "default", "dark": "slate"}
     palettes = "".join(
         f'[data-md-color-scheme="{scheme}"]{{'
         f"--md-default-bg-color:{BACKGROUND_COLORS[background]};"
         f"--md-default-fg-color:{INK[background]};"
+        f"--md-default-fg-color--light:{INK[background]}8a;"
+        f"--md-default-fg-color--lighter:{INK[background]}52;"
+        f"--md-default-fg-color--lightest:{INK[background]}12;"
         f"--md-typeset-color:{INK[background]};"
         f"--md-primary-fg-color:{BACKGROUND_COLORS[background]};"
         f"--md-primary-bg-color:{INK[background]};"
         f"--md-accent-fg-color:{highlight(background == 'dark')};"
         f"--md-typeset-a-color:{highlight(background == 'dark')};}}"
-        f'[data-md-color-scheme="{scheme}"] .verdict:not([data-background="{background}"])'
+        f'[data-md-color-scheme="{scheme}"] .verdict-on:not([data-background="{background}"])'
         "{display:none}"
         for background, scheme in schemes.items()
     )
     return (
         palettes
         + ".md-header{box-shadow:none;border-bottom:1px solid var(--md-default-fg-color--lightest)}"
-        + ".gestalt-chart{margin:16px 0}.gestalt-chart .vis{width:100%}"
+        + f".gestalt-chart{{margin:{SPACING[2]}px 0}}.gestalt-chart .vis{{width:100%}}"
         + ".verdict{font-size:.7rem;color:var(--md-default-fg-color--light)}"
     )
