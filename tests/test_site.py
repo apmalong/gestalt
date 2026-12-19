@@ -40,14 +40,17 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
-def test_the_nav_holds_the_four_diataxis_sections(site: Path) -> None:
+def test_the_nav_holds_the_four_diataxis_sections_each_named_once(site: Path) -> None:
     home = (site / "index.html").read_text(encoding="utf-8")
     primary = home[home.index('md-nav--primary"') :]
 
-    label = r'<label class="md-nav__link" for="__nav_\d+"[^>]*>\s*<span[^>]*>\s*([^<]+?)\s*<'
-    tops = re.findall(label, primary)
+    named = re.findall(r'<span class="md-ellipsis">\s*([^<]+?)\s*<', primary)
+    tops = re.findall(
+        r'md-nav__item--section[^"]*">.*?<span class="md-ellipsis">\s*([^<]+?)\s*<', primary, re.S
+    )
 
     assert [t for t in tops if t in SECTIONS] == SECTIONS
+    assert {section: named.count(section) for section in SECTIONS} == dict.fromkeys(SECTIONS, 1)
 
 
 @pytest.mark.parametrize("form", FORMS)
@@ -109,7 +112,7 @@ def test_every_chart_on_the_site_passes_check_but_those_that_fail_on_purpose(sit
                 wrong[f"{page.parent.relative_to(site)} #{i}"] = passes
 
     assert wrong == {}
-    assert failing == {"explanation/layout-check", "tutorials/first-chart"}
+    assert failing == {"explanation/layout-check", "tutorials/first-chart", "how-to/check-a-chart"}
 
 
 OLD_SECTIONS = {
