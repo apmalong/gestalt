@@ -38,6 +38,8 @@ uv run ruff check --no-cache .
 uv run ruff format --check .
 uv run mypy src tests scripts
 uv run pytest
+uv run mkdocs build --strict
 ```
 On Windows, call `.venv/Scripts/python.exe -m pytest` directly: a timeout around `uv run`
-orphans pytest and hangs.
+orphans pytest and hangs. The strict docs build runs every example on the site
+(`mkdocs.yml`, `scripts/docs_hooks.py`) and fails on a broken link or a failing example.
