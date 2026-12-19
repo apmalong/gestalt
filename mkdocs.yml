@@ -1,0 +1,80 @@
+# gestalt's documentation site (spec #91): Diátaxis sections, built by MkDocs with the Material
+# theme. Every python block runs at build time (scripts/docs_hooks.py); build it with
+#   uv run mkdocs build --strict
+site_name: gestalt
+site_description: Principled data visualization on Altair / Vega-Lite.
+site_url: https://apmalong.github.io/gestalt/
+repo_url: https://github.com/apmalong/gestalt
+repo_name: apmalong/gestalt
+edit_uri: ""
+
+# Contributor material stays in the repo. The ADRs and research join Explanation in #94.
+exclude_docs: |
+  agents/
+  plan.md
+  images/
+  adr/
+  research/
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to the dark background
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to the light background
+  features:
+    - navigation.sections
+    - navigation.footer
+    - content.code.copy
+
+hooks:
+  - scripts/docs_hooks.py
+
+plugins:
+  - search
+  - markdown-exec
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_root_heading: true
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            docstring_style: null
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - toc:
+      permalink: true
+
+extra_css:
+  - stylesheets/gestalt.css
+
+extra_javascript:
+  - https://cdn.jsdelivr.net/npm/vega@5.33.1/build/vega.min.js
+  - https://cdn.jsdelivr.net/npm/vega-lite@5.20.1/build/vega-lite.min.js
+  - https://cdn.jsdelivr.net/npm/vega-embed@6.29.0/build/vega-embed.min.js
+  - javascripts/charts.js
+  - javascripts/old-links.js
+
+nav:
+  - Home: index.md
+  - Tutorials:
+      - tutorials/index.md
+  - How-to guides:
+      - how-to/index.md
+  - Reference:
+      - lines: reference/lines.md
+  - Explanation:
+      - explanation/index.md
+  - Gallery: gallery/index.html

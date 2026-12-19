@@ -34,13 +34,20 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    **Gallery redesign** (done, #76), before milestone 8: the gallery reads as a documentation
    site, with a sidebar in four parts (Start, Forms, Color, Layout check), each chart shown once
    under a light/dark toggle, and each Form example as the one line of code that draws it.
-8. **Minimal forms:** `scatter` (open circles, a range frame on both axes), `slope` (Tufte's
+8. **Minimal forms** (done, #83): `scatter` (open circles, a range frame on both axes), `slope` (Tufte's
    slopegraph: two points, each series named with its value at both ends, no axes) and
    `histogram` (Freedman–Diaconis bins, a range frame on x). `check()` gains the range frame
    (ADR 0009).
-9. **CLI:** `gestalt <form> data.csv --x ... -o chart.svg`: reads CSV and Parquet, writes SVG, PNG,
-   HTML or JSON through the same Forms; warnings on stderr, a nonzero exit on refusal.
-10. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
+9. **Docs site** (#91): a documentation site for people who use gestalt, in Diátaxis's four
+   sections (tutorials, how-to guides, reference, explanation), built by MkDocs with the Material
+   theme. Every example on the site runs at build time and draws its chart live on light and dark;
+   each Form's reference page carries its chart and `check()` result. It replaces the single-page
+   gallery and the README's per-Form sections. `mkdocs build --strict` is a gate.
+10. **API usability and the CLI:** starts with its own design session on how the Forms read and
+   refuse, then the CLI: `gestalt <form> data.csv --x ... -o chart.svg`, reading CSV and Parquet,
+   writing SVG, PNG, HTML or JSON through the same Forms; warnings on stderr, a nonzero exit on
+   refusal.
+11. **Composition:** several charts together, side by side, overlaid or nested (Munzner), placed by
    importance (Few); aspect ratio compared with arc-length banking, as a warning (Talbot et al.).
    Starts with its own design session, which decides enclosure. Panels of different sizes still
    fail panel alignment (ADR 0004).
@@ -48,6 +55,6 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
 Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, and Focus that
 follows the reader's pointer.
 
-Research behind milestones 3-10: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
-updates the gallery with the `check()` result of what it adds; from milestone 8 on, a Form's
-example goes in the Forms part as its line of code (`EXAMPLES` in `scripts/build_gallery.py`).
+Research behind milestones 3-11: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
+shows the `check()` result of what it adds; from milestone 9 on, a Form's example goes on its
+reference page on the docs site (`docs/reference/`), where it runs at build time.

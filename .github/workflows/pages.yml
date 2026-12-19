@@ -1,5 +1,5 @@
 name: Pages
-# Builds the gallery (scripts/build_gallery.py) from main and deploys it to GitHub Pages.
+# Builds the documentation site (mkdocs.yml) from main and deploys it to GitHub Pages.
 # The repository's Pages source must be "GitHub Actions" (owner setting).
 on:
   push:
@@ -25,11 +25,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: uv sync --frozen
-      - name: Build the gallery
-        run: uv run python scripts/build_gallery.py
+      - name: Build the site
+        run: uv run mkdocs build --strict
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: build/gallery
+          path: site
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

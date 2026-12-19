@@ -217,7 +217,7 @@ gestalt's own charts pass these rules on light and dark, at 390 and 1280px; a te
 
 ## Gallery
 
-**[Open the live gallery](https://apmalong.github.io/gestalt/)**: every Form, grouped in a sidebar (Start, Forms, Color, Layout check), each chart shown once on the background a light/dark toggle picks, with its `check()` result; the palettes, side by side on light and dark. It is rebuilt from `main` on every merge.
+**[Open the docs site](https://apmalong.github.io/gestalt/)**: each Form's reference page with its chart live on the background the site's light/dark toggle picks, and its `check()` result. The single-page gallery, with the palettes side by side on light and dark, is at [gallery/](https://apmalong.github.io/gestalt/gallery/). Both are rebuilt from `main` on every merge.
 
 The same chart before and after `gestalt.use_theme()`:
 
@@ -229,7 +229,7 @@ What color-blind readers see of each categorical palette. Vega's default colors 
 
 ![Swatches of Altair's default palette and gestalt's palette under normal vision and simulated protanopia, deuteranopia and tritanopia](docs/images/color-blind.png)
 
-Build the gallery locally with `python scripts/build_gallery.py` (writes `build/gallery/index.html`; the charts load Vega from a CDN). Re-render these images with `python scripts/build_gallery.py --images docs/images` after a change to the theme or palettes.
+Build the site locally with `uv run mkdocs build --strict` (writes `site/`, the gallery included; the charts load Vega from a CDN), or serve it with `uv run mkdocs serve`. Re-render these images with `python scripts/build_gallery.py --images docs/images` after a change to the theme or palettes.
 
 ## Development
 
@@ -238,4 +238,5 @@ uv sync
 uv run pytest
 uv run ruff check --no-cache . && uv run ruff format --check .
 uv run mypy src tests scripts
+uv run mkdocs build --strict
 ```

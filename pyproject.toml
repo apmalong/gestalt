@@ -19,11 +19,15 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "markdown-exec>=1.14.1",
+    "mkdocs-material>=9.8.3",
+    "mkdocstrings[python]>=1.0.8",
     "mypy>=2.5.0",
     "pandas>=3.1.2",
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+    "types-markdown>=3.11.4.20261217",
 ]
 
 [tool.pytest.ini_options]
