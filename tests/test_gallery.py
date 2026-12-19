@@ -1,31 +1,17 @@
 import importlib.util
 import json
 import re
-import warnings
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-import gestalt
-
 GALLERY_SCRIPT = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
 
 # The sidebar's parts, and their sections, in order (spec #76, Q4).
 CONTENTS = {
     "Start": ["One line of code changes the whole chart", "What color-blind readers see"],
-    "Forms": [
-        "Lines",
-        "Highlight",
-        "Small multiples",
-        "Bars",
-        "Dots",
-        "Scatter plots",
-        "Slopegraphs",
-        "Histograms",
-        "Bullet graphs",
-    ],
     "Color": ["Every palette, on its own background", "Each kind of color, light and dark"],
     "Layout check": [
         "Labels that collide",
@@ -47,7 +33,6 @@ class Page(HTMLParser):
         self._href = ""
         self._section = ""
         self._current = ""
-        self._code = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = {k: v or "" for k, v in attrs}
@@ -63,13 +48,9 @@ class Page(HTMLParser):
             self._in = "title"
         elif "data-light" in found or "data-spec" in found:
             self.charts.append(found | {"section": self._current})
-        elif tag == "pre" and "code" in found.get("class", "").split():
-            self._code = True
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "pre":
-            self._code = False
-        elif tag == "nav":
+        if tag == "nav":
             self._in = None
         elif tag in ("h4", "a") and self._in in ("nav-group", "nav-link"):
             self._in = "nav"
@@ -77,9 +58,6 @@ class Page(HTMLParser):
             self._in, self._section = None, ""
 
     def handle_data(self, data: str) -> None:
-        if self._code:  # the code shown under the chart before it, as written
-            self.charts[-1]["code"] = self.charts[-1].get("code", "") + data
-            return
         text = data.strip()
         if not text:
             return
@@ -148,28 +126,3 @@ def test_every_chart_carries_its_light_and_its_dark_version_but_the_side_by_side
     for chart in toggled:
         light, dark = specs[chart["data-light"]], specs[chart["data-dark"]]
         assert background(light) != background(dark)
-
-
-def test_each_form_example_shows_the_line_of_code_that_draws_it(
-    gallery: Any, built: tuple[Page, dict[str, Any]]
-) -> None:
-    page, specs = built
-    data = {name: make() for name, make in gallery.DATA.items()}
-    forms = {href[1:] for part, links in page.groups if part == "Forms" for _, href in links}
-
-    examples = [chart for chart in page.charts if chart["section"] in forms]
-    assert examples and all("code" in chart for chart in examples)
-    assert not [chart for chart in page.charts if chart["section"] not in forms and "code" in chart]
-    for chart in examples:
-        for key, theme in (
-            (chart["data-light"], gestalt.THEME_NAME),
-            (chart["data-dark"], gestalt.DARK_THEME_NAME),
-        ):
-
-            def shown(code: str = chart["code"]) -> Any:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", gestalt.FallbackWarning)
-                    # The line as printed, run here rather than by the gallery's own runner.
-                    return eval(code, {"gestalt": gestalt, **data})
-
-            assert gallery.spec(shown, theme) == specs[key], chart["code"]

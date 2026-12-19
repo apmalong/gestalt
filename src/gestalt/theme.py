@@ -25,7 +25,11 @@ type TopLevel = alt.Chart | alt.LayerChart | alt.FacetChart | alt.VConcatChart
 """The charts a Form returns."""
 
 THEME_NAME = "gestalt"
+"""The name gestalt's theme for a light background is registered under in Altair:
+``use_theme()`` enables it."""
 DARK_THEME_NAME = "gestalt-dark"
+"""The name gestalt's theme for a dark background is registered under in Altair:
+``use_theme(dark=True)`` enables it."""
 
 INK: dict[Background, str] = {"light": "#333333", "dark": "#e0e0e0"}
 """Text and the data's default mark color for each background: near-black on light, near-white on

@@ -1,5 +1,6 @@
 """The documentation site, as MkDocs builds it (spec #91, seam 2)."""
 
+import inspect
 import json
 import re
 import subprocess
@@ -16,7 +17,14 @@ from gestalt.palettes import BACKGROUND_COLORS, Background
 ROOT = Path(__file__).parents[1]
 WIDTHS = [390, 1280]
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
-FORMS = ["lines"]
+FORMS = sorted(
+    name
+    for name in gestalt.__all__
+    if inspect.isfunction(export := getattr(gestalt, name))
+    and next(iter(inspect.signature(export).parameters), None) == "data"
+)
+"""Every Form gestalt exports, each a function that takes ``data`` first, so a new Form needs
+its reference page and thumbnail."""
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +47,29 @@ def test_the_nav_holds_the_four_diataxis_sections(site: Path) -> None:
     tops = re.findall(label, primary)
 
     assert [t for t in tops if t in SECTIONS] == SECTIONS
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_the_home_page_links_each_forms_thumbnail_on_light_and_dark_to_its_page(
+    site: Path, form: str
+) -> None:
+    home = (site / "index.html").read_text(encoding="utf-8")
+
+    link = re.search(rf'<a href="reference/{form}/">(.*?)</a>', home, re.S)
+
+    assert link, f"no link to the {form} page"
+    for background in ("light", "dark"):
+        assert f'src="thumbnails/{form}-{background}.png#only-{background}"' in link.group(1)
+        assert (site / "thumbnails" / f"{form}-{background}.png").stat().st_size > 0
+
+
+@pytest.mark.parametrize("name", gestalt.__all__)
+def test_every_name_gestalt_exports_has_a_reference_entry(site: Path, name: str) -> None:
+    pages = "".join(
+        page.read_text(encoding="utf-8") for page in (site / "reference").glob("*/index.html")
+    )
+
+    assert re.search(rf'id="gestalt\.\w+\.{name}"', pages), f"{name} has no reference entry"
 
 
 def charts(page: str) -> list[dict[Background, dict[str, Any]]]:
@@ -69,7 +100,6 @@ def chart_of(spec: dict[str, Any]) -> alt.TopLevelMixin:
 def test_each_form_has_a_reference_page_with_its_signature_and_a_chart_passing_on_both(
     site: Path, form: str
 ) -> None:
-    assert form in gestalt.__all__
     page = (site / "reference" / form / "index.html").read_text(encoding="utf-8")
 
     found = charts(page)
