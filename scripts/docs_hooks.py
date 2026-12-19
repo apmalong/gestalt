@@ -6,8 +6,9 @@ page runs its blocks in order, in two sessions: one under the light theme and on
 so each chart is drawn for both backgrounds and the site's toggle swaps them.
 A block that raises fails the strict build.
 
-The hooks also write the stylesheet that gives the site gestalt's own colors, and, until it is
-retired (#94), the single-page gallery at ``gallery/``.
+The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
+from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and, until it is retired
+(#94), the single-page gallery at ``gallery/``.
 """
 
 import ast
@@ -23,13 +24,16 @@ from unittest.mock import patch
 from weakref import WeakKeyDictionary
 
 import altair as alt
+import vl_convert as vlc
 from markdown import Markdown
 from markdown_exec import ExecutionError, base_format
 from markupsafe import Markup
 from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.structure.files import File, Files
+from mkdocs.structure.pages import Page
 
 import gestalt
+from gestalt import layout
 from gestalt.palettes import BACKGROUND_COLORS, Background, highlight
 from gestalt.theme import INK, SPACING
 
@@ -44,6 +48,37 @@ Sessions = dict[Background, dict[str, Any]]
 
 _sessions: "WeakKeyDictionary[Markdown, Sessions]" = WeakKeyDictionary()
 
+ROOT = Path(__file__).parents[1]
+
+FORMS: dict[str, tuple[str, str]] = {
+    "lines": (
+        "change over time",
+        'gestalt.lines(sales, x="month", y="Sales index", series="region")',
+    ),
+    "bars": (
+        "magnitudes, from zero",
+        'gestalt.bars(last_month, x="Sales index", y="region", highlight="East")',
+    ),
+    "dots": ("values on one scale", 'gestalt.dots(ratings, x="rating", y="city", series="year")'),
+    "scatter": ("two quantities", 'gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker")'),
+    "slope": (
+        "change between two points",
+        'gestalt.slope(years, x="year", y="Sales index", series="region")',
+    ),
+    "histogram": ("how values spread", 'gestalt.histogram(trips, x="Trip (min)")'),
+    "bullet": (
+        "a measure against its target",
+        'gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"])',
+    ),
+}
+"""Each Form on the home page's grid: what it shows, and the line of code that draws its
+thumbnail, the first example on its reference page."""
+THUMBNAIL_WIDTH = 360
+"""A thumbnail's width in px, drawn at twice that for sharp screens: about the width of a card in
+Material's grid, which holds two across on a desktop. gestalt's own."""
+FORMS_GRID = "<!-- forms -->"
+"""Where the home page takes its grid of Forms."""
+
 
 def on_config(config: MkDocsConfig) -> MkDocsConfig:
     """Run every ``python`` block through ``run_block``."""
@@ -57,8 +92,42 @@ def on_config(config: MkDocsConfig) -> MkDocsConfig:
 def on_files(files: Files, config: MkDocsConfig) -> Files:
     """Add the generated stylesheet and the single-page gallery to the site."""
     files.append(File.generated(config, "stylesheets/gestalt.css", content=stylesheet()))
+    glossary = (ROOT / "GLOSSARY.md").read_text(encoding="utf-8").split("\n", 1)[1]
+    files.append(File.generated(config, "reference/glossary.md", content="# Glossary\n" + glossary))
+    for form, (_, code) in FORMS.items():
+        for background in THEMES:
+            png = thumbnail(code, background)
+            files.append(File.generated(config, f"thumbnails/{form}-{background}.png", content=png))
     files.append(File.generated(config, "gallery/index.html", content=build_gallery.build()))
     return files
+
+
+def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
+    """Put the grid of Forms where the home page asks for it."""
+    return markdown.replace(FORMS_GRID, forms_grid()) if page.is_homepage else markdown
+
+
+def forms_grid() -> str:
+    """A card per Form: its thumbnail on the background the site shows, its name and what it
+    shows, each linking to its reference page."""
+    cards = "".join(
+        f"- [![{form}](thumbnails/{form}-light.png#only-light)"
+        f"![{form}](thumbnails/{form}-dark.png#only-dark)](reference/{form}.md)\n"
+        f"  **[{form}](reference/{form}.md)**: {shows}\n"
+        for form, (shows, _) in FORMS.items()
+    )
+    return f'<div class="grid cards" markdown>\n\n{cards}\n</div>'
+
+
+def thumbnail(code: str, background: Background) -> bytes:
+    """The chart ``code`` draws on ``background``, as a PNG ``THUMBNAIL_WIDTH`` px wide."""
+    scope = _starting_globals()
+    with _theme(background), warnings.catch_warnings():
+        warnings.simplefilter("ignore", gestalt.FallbackWarning)
+        chart = _execute(code, scope)
+    spec = layout.at_width(build_gallery.spec(_made(chart), THEMES[background]), THUMBNAIL_WIDTH)
+    png: bytes = vlc.vegalite_to_png(spec, scale=2)
+    return png
 
 
 def python_fence(
@@ -104,7 +173,7 @@ def run_block(code: str, sessions: Sessions) -> str:
         out.extend(f"{w.category.__name__}: {w.message}" for w in raised)
         if background == "light":
             printed = "\n".join(out)
-    shown = f"<pre><code>{html.escape(printed)}</code></pre>" if printed else ""
+    shown = f'<pre class="output"><code>{html.escape(printed)}</code></pre>' if printed else ""
     if all(isinstance(result, alt.TopLevelMixin) for result in results.values()):
         shown += chart_html(results)
     return shown
@@ -192,5 +261,7 @@ def stylesheet() -> str:
         palettes
         + ".md-header{box-shadow:none;border-bottom:1px solid var(--md-default-fg-color--lightest)}"
         + f".gestalt-chart{{margin:{SPACING[2]}px 0}}.gestalt-chart .vis{{width:100%}}"
+        + ".grid.cards img{width:100%;height:auto}"
+        + ".output code{white-space:pre-wrap}"
         + ".verdict{font-size:.7rem;color:var(--md-default-fg-color--light)}"
     )

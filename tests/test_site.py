@@ -16,7 +16,10 @@ from gestalt.palettes import BACKGROUND_COLORS, Background
 ROOT = Path(__file__).parents[1]
 WIDTHS = [390, 1280]
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
-FORMS = ["lines"]
+NOT_FORMS = {"check", "use_theme", "theme_config"}
+"""The functions gestalt exports that are not Forms."""
+FORMS = sorted(name for name in gestalt.__all__ if name.islower() and name not in NOT_FORMS)
+"""Every Form gestalt exports, so a new Form needs its reference page and thumbnail."""
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +42,20 @@ def test_the_nav_holds_the_four_diataxis_sections(site: Path) -> None:
     tops = re.findall(label, primary)
 
     assert [t for t in tops if t in SECTIONS] == SECTIONS
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_the_home_page_links_each_forms_thumbnail_on_light_and_dark_to_its_page(
+    site: Path, form: str
+) -> None:
+    home = (site / "index.html").read_text(encoding="utf-8")
+
+    link = re.search(rf'<a href="reference/{form}/">(.*?)</a>', home, re.S)
+
+    assert link, f"no link to the {form} page"
+    for background in ("light", "dark"):
+        assert f'src="thumbnails/{form}-{background}.png#only-{background}"' in link.group(1)
+        assert (site / "thumbnails" / f"{form}-{background}.png").stat().st_size > 0
 
 
 def charts(page: str) -> list[dict[Background, dict[str, Any]]]:
@@ -69,7 +86,6 @@ def chart_of(spec: dict[str, Any]) -> alt.TopLevelMixin:
 def test_each_form_has_a_reference_page_with_its_signature_and_a_chart_passing_on_both(
     site: Path, form: str
 ) -> None:
-    assert form in gestalt.__all__
     page = (site / "reference" / form / "index.html").read_text(encoding="utf-8")
 
     found = charts(page)

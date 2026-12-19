@@ -51,6 +51,8 @@ plugins:
 
 markdown_extensions:
   - admonition
+  - attr_list
+  - md_in_html
   - pymdownx.superfences
   - pymdownx.highlight
   - pymdownx.inlinehilite
@@ -74,7 +76,18 @@ nav:
   - How-to guides:
       - how-to/index.md
   - Reference:
-      - lines: reference/lines.md
+      - Forms:
+          - lines: reference/lines.md
+          - bars: reference/bars.md
+          - dots: reference/dots.md
+          - scatter: reference/scatter.md
+          - slope: reference/slope.md
+          - histogram: reference/histogram.md
+          - bullet: reference/bullet.md
+      - check: reference/check.md
+      - Theme: reference/theme.md
+      - FallbackWarning: reference/fallback-warning.md
+      - Glossary: reference/glossary.md
   - Explanation:
       - explanation/index.md
   - Gallery: gallery/index.html

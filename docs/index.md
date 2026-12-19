@@ -2,9 +2,7 @@
 
 gestalt builds [Altair](https://altair-viz.github.io/) (Vega-Lite) charts whose defaults follow the research of Edward Tufte, Stephen Few, Colin Ware, Cleveland & McGill and others. Say what chart you want; a gestalt Form builds it from your DataFrame, checks it, and returns an ordinary Altair chart.
 
-```python
-gestalt.lines(sales, x="month", y="Sales index", series="region")
-```
+<!-- forms -->
 
 The site follows [Diátaxis](https://diataxis.fr/):
 
