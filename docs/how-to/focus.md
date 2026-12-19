@@ -22,12 +22,12 @@ gestalt.lines(sales, x="month", y="Sales index", series="region", highlight=["We
 
 ## Bars, dots and points
 
-Every Form but `bullet` takes `highlight=`. With no series, it names the bars, rows or points themselves. `last_month` holds the five regions' sales index in one month:
+Every Form but `bullet` takes `highlight=`. `bars` and `dots` with no series name the bars or rows themselves; the other Forms need `series=`, and refuse `highlight=` without it. `last_month` holds the five regions' sales index in one month:
 
 ```python
 gestalt.bars(last_month, x="Sales index", y="region", highlight="North")
 ```
 
-With a series, `highlight=` names values of the series, as in a line chart.
+With a series, every Form's `highlight=` names values of the series, as in a line chart.
 
 A value that is not in the column is refused, and the message lists the values you can pick from: see [Read a refusal or a FallbackWarning](refusals.md).

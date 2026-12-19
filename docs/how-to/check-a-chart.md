@@ -17,15 +17,15 @@ chart
 ```
 
 ```python
-for problem in gestalt.check(chart):
-    print(problem.rule, problem.items)
+(problem,) = gestalt.check(chart)
+print(problem.rule, problem.items)
 ```
 
 Each `Problem` names its `rule`, what it involves in `items`, what it `measured` against the `threshold`, and the `width` it was measured at. For legend order, `items` is the order the legend should take: the order the lines end, top to bottom.
 
 ## Fix it and check again
 
-Here the fix is the order `check()` gave. Pass it as the color's `sort=`:
+`check()` found one problem. Here the fix is the order it gave. Pass it as the color's `sort=`:
 
 ```python
 chart = chart.encode(color=alt.Color("region", sort=list(problem.items)))

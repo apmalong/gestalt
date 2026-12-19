@@ -1,6 +1,6 @@
 # Draw small multiples
 
-Small multiples draw the same chart once per series, on shared scales, so the panels compare by position (Tufte, *Envisioning Information*, 1990). Use them when there are too many series to tell apart by color, or when each series needs its own look.
+Small multiples draw the same chart once per series, on shared scales, so the panels compare by position (Tufte, *Envisioning Information*, 1990). Use them when there are too many series to tell apart by color.
 
 `sales` holds five regions' monthly sales index over two years, in the columns `month`, `region` and `Sales index`.
 

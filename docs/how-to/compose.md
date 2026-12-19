@@ -59,4 +59,9 @@ print(gestalt.check(stacked, widths=[390, 1280]))
 stacked
 ```
 
-Side by side, with `|`, these two fail `check()`: their panels are of different heights, so their edges do not line up.
+Side by side, with `|`, the same two fail `check()`: their panels are of different heights, so their edges do not line up. Stack them instead:
+
+```python
+side_by_side = without_theme(chart) | without_theme(bars)
+print({problem.rule for problem in gestalt.check(side_by_side, widths=[390, 1280])})
+```

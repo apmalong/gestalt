@@ -1,6 +1,6 @@
 # Read a refusal or a FallbackWarning
 
-A Form checks the chart it builds before it returns it ([ADR 0006](../adr/0006-forms-verify-what-they-build-and-fall-back-with-a-warning.md)). When your data defeats it, the Form either draws another chart that works and warns with a `FallbackWarning`, or refuses with a `ValueError`. Both messages say the same three things: what the Form does, what in your data stops it, and what to change.
+A Form checks the chart it builds before it returns it ([ADR 0006](../adr/0006-forms-verify-what-they-build-and-fall-back-with-a-warning.md)). When your data defeats it, the Form either draws a Fallback, another chart that passes, and warns with a `FallbackWarning`, or refuses with a `ValueError`. Both messages say the same three things: what the Form does, what in your data stops it, and what to change.
 
 `sales` holds five regions' monthly sales index over two years, in the columns `month`, `region` and `Sales index`.
 
@@ -27,7 +27,7 @@ averaged = by_month["Sales index"].mean()
 gestalt.lines(averaged, x="month", y="Sales index", series="region")
 ```
 
-Other refusals name a column that is not in the data, a column that should hold numbers, or a `highlight=` value that is not in the column, and each lists what you can pick from instead:
+Other refusals name a column that should hold numbers, a column that is not in the data, or a `highlight=` value that is not in the column; the last two list what you can pick from:
 
 ```python
 try:
@@ -50,7 +50,12 @@ The warning says why, and how to ask for what was drawn. Pass `small_multiples=T
 gestalt.lines(stores, x="month", y="Sales index", series="store", small_multiples=True)
 ```
 
-Or draw fewer series: filter the data down to the stores the chart is about.
+Or fix the data: keep the stores the chart is about, no more than the palette has colors.
+
+```python
+north = stores[stores["store"].isin(["Leeds", "York", "Hull"])]
+gestalt.lines(north, x="month", y="Sales index", series="store")
+```
 
 ## Fail a test on a FallbackWarning
 
