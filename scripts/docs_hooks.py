@@ -2,9 +2,13 @@
 
 Every ``python`` block on the site runs at build time through markdown-exec, its code shown
 above what it gives: what it prints, and, when its last line is a chart, the chart, live. Each
-page runs its blocks in order, in two sessions: one under the light theme and one under the dark,
-so each chart is drawn for both backgrounds and the site's toggle swaps them.
-A block that raises fails the strict build.
+page runs its blocks in order, in two sessions: one on the light background and one on the dark,
+so each chart is drawn for both and the site's toggle swaps them. A session starts under
+gestalt's theme, or under Altair's own on a page whose front matter says ``starting_theme:
+altair``, and draws each chart under the theme its blocks have left on, as a notebook does.
+A block that raises fails the strict build. A block that says it ``fails="on purpose"`` marks
+its chart as failing ``check()`` to show what the check finds; ``tests/test_site.py`` holds every
+other chart on the site to passing.
 
 The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
 from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and the Explanation pages'
@@ -21,6 +25,7 @@ import sys
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 from unittest.mock import patch
@@ -54,10 +59,24 @@ import docs_examples as examples  # noqa: E402
 THEMES: dict[Background, str] = {"light": gestalt.THEME_NAME, "dark": gestalt.DARK_THEME_NAME}
 """The Altair theme each session runs under, by the background it draws on."""
 
-Sessions = dict[Background, dict[str, Any]]
-"""A page's two sessions: the globals its blocks have built so far, by background."""
+
+@dataclass
+class Session:
+    """A page's blocks so far on one background."""
+
+    scope: dict[str, Any]
+    """The names they have made."""
+    theme: str
+    """The Altair theme they have left on."""
+
+
+Sessions = dict[Background, Session]
+"""A page's two sessions, by background."""
 
 _sessions: "WeakKeyDictionary[Markdown, Sessions]" = WeakKeyDictionary()
+_this_pages_themes: dict[Background, str] = THEMES
+"""The themes the sessions of the page being built start under. ``on_page_markdown`` sets them,
+and the page's first ``python`` block, which MkDocs renders next, reads them."""
 
 ROOT = Path(__file__).parents[1]
 
@@ -79,6 +98,10 @@ FORMS_GRID = "<!-- forms -->"
 """Where the home page takes its grid of Forms."""
 ALTAIR_THEMES: dict[Background, str] = {"light": "default", "dark": "dark"}
 """Altair's own themes, by the background they draw on: what a chart looks like before gestalt."""
+STARTING_THEMES = {"gestalt": THEMES, "altair": ALTAIR_THEMES}
+"""The themes a page's sessions can start under, by the name its front matter gives."""
+ON_DARK = {themes["light"]: themes["dark"] for themes in STARTING_THEMES.values()}
+"""The dark counterpart of each light theme, which a block turns on in the dark session."""
 
 
 class Drawing(NamedTuple):
@@ -138,8 +161,15 @@ OLD_GALLERY = """<!DOCTYPE html>
 
 
 def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
-    """Put the grid of Forms where the home page asks for it, and each figure where its page
-    asks for it."""
+    """Start the page's sessions under the theme its front matter names, and put the grid of
+    Forms where the home page asks for it and each figure where its page asks for it."""
+    global _this_pages_themes
+    starting = page.meta.get("starting_theme", "gestalt")
+    if starting not in STARTING_THEMES:
+        raise ValueError(
+            f"A page's starting_theme is one of {', '.join(STARTING_THEMES)}, not {starting!r}."
+        )
+    _this_pages_themes = STARTING_THEMES[starting]
     if page.is_homepage:
         markdown = markdown.replace(FORMS_GRID, forms_grid())
     return FIGURE.sub(lambda found: FIGURES[found.group(1)](), markdown)
@@ -180,22 +210,38 @@ def thumbnail(code: str, background: Background) -> bytes:
     """The chart ``code`` draws on ``background``, as a PNG ``THUMBNAIL_WIDTH`` px wide."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", gestalt.FallbackWarning)
-        chart = _run_on(code, _starting_globals(), background)
-    spec = layout.at_width(_spec(chart, background), THUMBNAIL_WIDTH)
+        session = Session(_starting_globals(), THEMES[background])
+        chart = _run_on(code, session, background)
+    spec = layout.at_width(examples.spec(_made(chart), session.theme), THUMBNAIL_WIDTH)
     png: bytes = vlc.vegalite_to_png(spec, scale=2)
     return png
 
 
 def python_fence(
-    source: str, language: str, class_name: str, options: dict[str, Any], md: Markdown, **_: Any
+    source: str,
+    language: str,
+    class_name: str,
+    options: dict[str, Any],
+    md: Markdown,
+    attrs: dict[str, str] | None = None,
+    **_: Any,
 ) -> Markup:
     """A ``python`` block: its code, then what running it gives. The code is shown as a ``py``
     block, which highlights the same, since a ``python`` block would come back here and run
-    again."""
-    sessions = _sessions.setdefault(md, {background: _starting_globals() for background in THEMES})
+    again. A block written ``{.python fails="on purpose"}`` shows a chart that fails ``check()``."""
+    sessions = _sessions.setdefault(
+        md,
+        {
+            background: Session(_starting_globals(), _this_pages_themes[background])
+            for background in THEMES
+        },
+    )
+    fails = (attrs or {}).get("fails")
+    if fails not in (None, "on purpose"):
+        raise ValueError(f'A python block fails="on purpose" or says nothing, not {fails!r}.')
 
     def run(code: str, **__: Any) -> str:
-        return run_block(code, sessions)
+        return run_block(code, sessions, fails=fails is not None)
 
     rendered: Markup = base_format(
         language="py", run=run, code=source, md=md, html=True, source="above"
@@ -208,12 +254,14 @@ def _starting_globals() -> dict[str, Any]:
     return {"gestalt": gestalt, **examples.frames()}
 
 
-def run_block(code: str, sessions: Sessions) -> str:
+def run_block(code: str, sessions: Sessions, fails: bool = False) -> str:
     """Run ``code`` in each background's session and return what it gives, as HTML: what it
     printed and the warnings it raised (in the light session), then its last line's chart, if it
-    is one."""
+    is one, drawn under the theme the session has on; a chart that ``fails`` ``check()`` on
+    purpose says so."""
     printed, results = "", {}
-    for background, scope in sessions.items():
+    for background, session in sessions.items():
+        scope = session.scope
         out: list[str] = []
 
         def print_into_out(*args: Any, out: list[str] = out, **_: Any) -> None:
@@ -223,7 +271,7 @@ def run_block(code: str, sessions: Sessions) -> str:
         try:
             with warnings.catch_warnings(record=True) as raised:
                 warnings.simplefilter("always")
-                results[background] = _run_on(code, scope, background)
+                results[background] = _run_on(code, session, background)
         except Exception as error:
             raise ExecutionError(f"{type(error).__name__}: {error}") from error
         out.extend(f"{w.category.__name__}: {w.message}" for w in raised)
@@ -233,23 +281,18 @@ def run_block(code: str, sessions: Sessions) -> str:
     if all(isinstance(result, alt.TopLevelMixin) for result in results.values()):
         shown += chart_html(
             {
-                background: drawing(_made(chart), THEMES[background])
+                background: drawing(_made(chart), sessions[background].theme)
                 for background, chart in results.items()
-            }
+            },
+            fails,
         )
     return shown
 
 
-def _run_on(code: str, scope: dict[str, Any], background: Background) -> Any:
-    """Run ``code`` in ``scope`` under the background's theme and return its last line's value."""
-    with _theme(background):
-        return _execute(code, scope)
-
-
-def _spec(chart: Any, background: Background) -> dict[str, Any]:
-    """The Vega-Lite spec of a chart built under the background's theme, sized to its container."""
-    spec: dict[str, Any] = examples.spec(_made(chart), THEMES[background])
-    return spec
+def _run_on(code: str, session: Session, background: Background) -> Any:
+    """Run ``code`` in the session under the theme it has on and return its last line's value."""
+    with _theme(session, background):
+        return _execute(code, session.scope)
 
 
 def _execute(code: str, scope: dict[str, Any]) -> Any:
@@ -265,24 +308,25 @@ def _execute(code: str, scope: dict[str, Any]) -> Any:
 
 
 @contextmanager
-def _theme(background: Background) -> Iterator[None]:
-    """Run under the background's theme. In the dark session, enabling the light gestalt theme
-    enables the dark one, however the block asks (``gestalt.use_theme()``, ``use_theme`` imported
-    from either module, or ``alt.theme.enable``), so a page that turns the theme on still follows
-    the site's toggle."""
+def _theme(session: Session, background: Background) -> Iterator[None]:
+    """Run under the theme the session has on, and keep the one its block leaves on. In the dark
+    session, enabling a light theme enables its dark counterpart in ``ON_DARK``, however the block
+    asks (``gestalt.use_theme()``, ``use_theme`` imported from either module, or
+    ``alt.theme.enable``), so a page that turns a theme on still follows the site's toggle."""
     enable = alt.theme.enable
 
     def enable_dark(name: str | None = None, **options: Any) -> Any:
-        return enable(THEMES["dark"] if name == THEMES["light"] else name, **options)
+        return enable(ON_DARK.get(name, name) if name else name, **options)
 
     redirected = (
         patch.object(alt.theme, "enable", enable_dark) if background == "dark" else nullcontext()
     )
-    enable(THEMES[background])
+    enable(session.theme)
     try:
         with redirected:
             yield
     finally:
+        session.theme = alt.theme.active
         enable("default")
 
 

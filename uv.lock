@@ -299,6 +299,8 @@ source = { editable = "." }
 dependencies = [
     { name = "altair" },
     { name = "coloraide" },
+    { name = "numpy" },
+    { name = "pandas" },
     { name = "vl-convert-python" },
 ]
 
@@ -308,7 +310,6 @@ dev = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
     { name = "mypy" },
-    { name = "pandas" },
     { name = "pandas-stubs" },
     { name = "pytest" },
     { name = "ruff" },
@@ -319,6 +320,8 @@ dev = [
 requires-dist = [
     { name = "altair", specifier = ">=5.5,<6" },
     { name = "coloraide", specifier = "==8.17.1" },
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pandas", specifier = ">=3.1.2" },
     { name = "vl-convert-python", specifier = "==1.9.0.post1" },
 ]
 
@@ -328,7 +331,6 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.8.3" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mypy", specifier = ">=2.5.0" },
-    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pandas-stubs", specifier = ">=3.1.2.261202" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
