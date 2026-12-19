@@ -15,7 +15,15 @@ GALLERY_SCRIPT = Path(__file__).parents[1] / "scripts" / "build_gallery.py"
 # The sidebar's parts, and their sections, in order (spec #76, Q4).
 CONTENTS = {
     "Start": ["One line of code changes the whole chart", "What color-blind readers see"],
-    "Forms": ["Lines", "Highlight", "Small multiples", "Bars", "Dots", "Bullet graphs"],
+    "Forms": [
+        "Lines",
+        "Highlight",
+        "Small multiples",
+        "Bars",
+        "Dots",
+        "Scatter plots",
+        "Bullet graphs",
+    ],
     "Color": ["Every palette, on its own background", "Each kind of color, light and dark"],
     "Layout check": [
         "Labels that collide",

@@ -4,6 +4,26 @@ import pandas as pd
 from gestalt import check, lines
 
 
+def framed(start: str, end: str) -> alt.LayerChart:
+    """Points from 1 to 9 along x, with a range frame along x from the ``start`` aggregate of
+    the data to the ``end`` one."""
+    data = pd.DataFrame({"a": [1, 2, 5, 9], "b": [3, 1, 4, 2]})
+    scale = alt.Scale(zero=False, nice=False, padding=8)
+    dots = (
+        alt.Chart(data)
+        .mark_point()
+        .encode(x=alt.X("a:Q", scale=scale), y=alt.Y("b:Q", scale=scale))
+    )
+    frame = (
+        alt.Chart(data)
+        .mark_rule()
+        .encode(x=f"{start}(a):Q", x2=f"{end}(a):Q", y=alt.value("height"))
+        .properties(name="gestalt_range_frame_x")
+    )
+    chart: alt.LayerChart = alt.layer(dots, frame).properties(width=300, height=200)
+    return chart
+
+
 def labels(rows: list[dict[str, object]], width: int | str = 200) -> alt.Chart:
     chart = alt.Chart(pd.DataFrame(rows)).mark_text().encode(x="x:Q", y="y:Q", text="name:N")
     sized: alt.Chart = chart.properties(width=width, height=100)
@@ -253,3 +273,15 @@ def test_small_multiples_of_lines_pass_the_panel_rules() -> None:
 
     rules = {p.rule for p in check(chart, widths=(390, 1280))}
     assert not rules & {"shared scales", "panel height"}
+
+
+def test_a_range_frame_spanning_the_data_passes() -> None:
+    assert check(framed("min", "max")) == []
+
+
+def test_a_range_frame_stopping_short_of_the_data_is_a_range_frame_problem() -> None:
+    # The frame ends at the median, 3.5, not at the largest value, 9: 0.69 of the way back.
+    problems = check(framed("min", "median"))
+
+    assert [(p.rule, p.items, p.threshold) for p in problems] == [("range frame", ("x frame",), 1)]
+    assert problems[0].measured > 100

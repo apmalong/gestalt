@@ -520,6 +520,61 @@ def shapes(root: dict[str, Any]) -> list[Shape]:
     return found
 
 
+FRAME = "gestalt_range_frame"
+"""The name of the rules that draw a range frame, followed by ``_x`` or ``_y`` (ADR 0009)."""
+
+
+class Frame(NamedTuple):
+    """A range frame along one axis, and the extent of the data marks it frames, in px."""
+
+    axis: Literal["x", "y"]
+    start: float
+    end: float
+    data_start: float
+    data_end: float
+
+
+def frames(root: dict[str, Any]) -> list[Frame]:
+    """Each range frame the chart draws, with the extent along its axis of the data marks in
+    its own Panel: the centres of points, the vertices of lines and the edges of bars."""
+    panels: dict[tuple[float, float], list[dict[str, Any]]] = {}
+    for mark, x, y in _marks(root):
+        if mark.get("role") == "mark":
+            panels.setdefault((x, y), []).append(mark)
+    found = []
+    for (x, y), marks in panels.items():
+        drawn = [m for m in marks if not str(m.get("name", "")).startswith(FRAME)]
+        for mark in marks:
+            name = str(mark.get("name", ""))
+            if not name.startswith(FRAME) or mark.get("marktype") != "rule":
+                continue
+            axis: Literal["x", "y"] = "y" if name.startswith(f"{FRAME}_y") else "x"
+            offset = x if axis == "x" else y
+            extent = _extent(drawn, axis, offset)
+            if extent is None:
+                continue
+            for item in mark.get("items", []):
+                ends = (item.get(axis, 0), item.get(f"{axis}2", item.get(axis, 0)))
+                found.append(Frame(axis, offset + min(ends), offset + max(ends), *extent))
+    return found
+
+
+def _extent(
+    marks: Sequence[dict[str, Any]], axis: Literal["x", "y"], offset: float
+) -> tuple[float, float] | None:
+    """The smallest and largest position along ``axis`` of the data the marks draw."""
+    size = "width" if axis == "x" else "height"
+    positions = []
+    for mark in marks:
+        kind = _KINDS.get(mark.get("marktype", ""))
+        if kind not in ("point", "line", "bar"):
+            continue
+        for item in mark.get("items", []):
+            at = offset + item.get(axis, 0)
+            positions += [at, at + item.get(size, 0)] if kind == "bar" else [at]
+    return (min(positions), max(positions)) if positions else None
+
+
 def overlaps(found: Sequence[Label]) -> Iterator[tuple[Label, Label, float]]:
     """Each pair of labels whose boxes intersect, with how far they do."""
     for a, b in combinations(found, 2):
