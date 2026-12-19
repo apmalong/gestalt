@@ -1,5 +1,6 @@
 """The documentation site, as MkDocs builds it (spec #91, seam 2)."""
 
+import inspect
 import json
 import re
 import subprocess
@@ -16,10 +17,14 @@ from gestalt.palettes import BACKGROUND_COLORS, Background
 ROOT = Path(__file__).parents[1]
 WIDTHS = [390, 1280]
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
-NOT_FORMS = {"check", "use_theme", "theme_config"}
-"""The functions gestalt exports that are not Forms."""
-FORMS = sorted(name for name in gestalt.__all__ if name.islower() and name not in NOT_FORMS)
-"""Every Form gestalt exports, so a new Form needs its reference page and thumbnail."""
+FORMS = sorted(
+    name
+    for name in gestalt.__all__
+    if inspect.isfunction(export := getattr(gestalt, name))
+    and next(iter(inspect.signature(export).parameters), None) == "data"
+)
+"""Every Form gestalt exports, each a function that takes ``data`` first, so a new Form needs
+its reference page and thumbnail."""
 
 
 @pytest.fixture(scope="module")
@@ -56,6 +61,15 @@ def test_the_home_page_links_each_forms_thumbnail_on_light_and_dark_to_its_page(
     for background in ("light", "dark"):
         assert f'src="thumbnails/{form}-{background}.png#only-{background}"' in link.group(1)
         assert (site / "thumbnails" / f"{form}-{background}.png").stat().st_size > 0
+
+
+@pytest.mark.parametrize("name", gestalt.__all__)
+def test_every_name_gestalt_exports_has_a_reference_entry(site: Path, name: str) -> None:
+    pages = "".join(
+        page.read_text(encoding="utf-8") for page in (site / "reference").glob("*/index.html")
+    )
+
+    assert re.search(rf'id="gestalt\.\w+\.{name}"', pages), f"{name} has no reference entry"
 
 
 def charts(page: str) -> list[dict[Background, dict[str, Any]]]:

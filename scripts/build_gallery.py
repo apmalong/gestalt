@@ -482,7 +482,8 @@ DATA: dict[str, Callable[[], pd.DataFrame]] = {
     "trips": trip_times,
     "kpis": kpis,
 }
-"""The data frames the Form examples draw, by the name their line of code uses."""
+"""The data frames the docs site's examples draw, by the name their code uses
+(``scripts/docs_hooks.py``)."""
 
 
 @cache
@@ -612,9 +613,7 @@ KINDS: dict[str, tuple[str, str, Callable[[], Any]]] = {
     "anomaly": ("Diverging", "Temperature vs mean: neutral middle, matched arms", anomaly_map),
     "survey": ("Ordinal", "Ordered answers sample the sequential ramp evenly", survey_bars),
 }
-GALLERY: dict[str, Callable[[], Any]] = {
-    **{key: make for key, (_, _, make) in KINDS.items()},
-}
+GALLERY: dict[str, Callable[[], Any]] = {key: make for key, (_, _, make) in KINDS.items()}
 """gestalt's own charts, each shown on light and dark with its check() result. Every one must pass
 (tests/test_spacing.py); the layout-check examples that fail on purpose are not here."""
 LAYOUT_EXAMPLES: dict[str, Callable[[], Any]] = {
@@ -848,8 +847,6 @@ h2 a{{color:inherit;text-decoration:none}}h2 a:hover{{text-decoration:underline}
 .verdict{{font-size:14px;margin:8px 0 0}}
 .scroll{{overflow-x:auto}}
 code{{font-size:14px;overflow-wrap:anywhere}}
-pre.code{{margin:8px 0 0;padding:8px 16px;background:var(--panel);border-radius:4px;white-space:pre-wrap}}
-pre.code code{{font-size:13px}}
 footer{{color:var(--muted);font-size:14px;padding:24px 0 48px}}
 @media(max-width:860px){{
 .layout{{display:block}}

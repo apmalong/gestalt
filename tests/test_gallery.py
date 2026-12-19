@@ -33,7 +33,6 @@ class Page(HTMLParser):
         self._href = ""
         self._section = ""
         self._current = ""
-        self._code = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = {k: v or "" for k, v in attrs}
@@ -49,13 +48,9 @@ class Page(HTMLParser):
             self._in = "title"
         elif "data-light" in found or "data-spec" in found:
             self.charts.append(found | {"section": self._current})
-        elif tag == "pre" and "code" in found.get("class", "").split():
-            self._code = True
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "pre":
-            self._code = False
-        elif tag == "nav":
+        if tag == "nav":
             self._in = None
         elif tag in ("h4", "a") and self._in in ("nav-group", "nav-link"):
             self._in = "nav"
@@ -63,9 +58,6 @@ class Page(HTMLParser):
             self._in, self._section = None, ""
 
     def handle_data(self, data: str) -> None:
-        if self._code:  # the code shown under the chart before it, as written
-            self.charts[-1]["code"] = self.charts[-1].get("code", "") + data
-            return
         text = data.strip()
         if not text:
             return
