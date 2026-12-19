@@ -58,7 +58,7 @@ gestalt.use_theme()
 chart
 ```
 
-Nothing in `chart` changed: the theme is applied when a chart is drawn. The lines now take gestalt's colors, which color-blind readers can tell apart, and the grid, axes and text step back so the data comes first. [Principles](../explanation/principles.md) gives the reasons behind each default.
+Nothing in `chart` changed: the theme is applied when a chart is drawn. The lines now take gestalt's colors, which color-blind readers can tell apart, and the grid and the Furniture (axes, labels, titles) step back so the data comes first. [Principles](../explanation/principles.md) gives the reasons behind each default.
 
 On a dark notebook, call `gestalt.use_theme(dark=True)` instead.
 
@@ -82,7 +82,7 @@ chart = gestalt.lines(sales, "month", "sales", "region")
 chart
 ```
 
-Each line is named at its end, so there is no legend to search, and `check()` finds no problems. The result is an ordinary Altair chart: you can keep changing it with Altair's own methods.
+Each line is named at its end by an End label, so there is no legend to search, and `check()` finds no problems. The result is an ordinary Altair chart: you can keep changing it with Altair's own methods.
 
 ## Bring one region forward
 
@@ -98,13 +98,13 @@ North takes the Highlight color, and the other regions step back into Context gr
 
 About one man in twelve of European descent has a red-green color-vision deficiency ([Birch, 2012](https://doi.org/10.1364/JOSAA.29.000313)). Your browser can show you what they see:
 
-1. Save the chart from the last step as a web page with `gestalt.lines(sales, "month", "sales", "region").save("sales.html")`, and open `sales.html` in Chrome or Edge. Or stay on this page: its charts work the same way.
+1. Save the chart without `highlight=` as a web page with `gestalt.lines(sales, "month", "sales", "region").save("sales.html")`, and open `sales.html` in Chrome or Edge. Or stay on this page: its charts work the same way.
 2. Open the developer tools (F12), open the menu **⋮**, then **More tools** and **Rendering**.
 3. Under **Emulate vision deficiencies**, pick **Protanopia**, then **Deuteranopia**, then **Tritanopia**.
 
 The four regions stay distinct under each. In Firefox, the **Accessibility** tab of the developer tools has the same choices under **Simulate**.
 
-You do not need to check this by eye each time: `check()` measures every pair of gestalt's colors under each of these deficiencies before gestalt ships them. With more series, Altair's own colors do not hold up: under protanopia two of its ten become almost the same. [Color](../explanation/color.md) shows the measurements.
+You do not need to check this by eye each time: gestalt ships only palettes that `check()` passes, and `check()` holds every pair of a categorical palette's colors at least 10 apart under each of these deficiencies. With more series, Altair's own colors do not hold up: under protanopia two of its ten become almost the same. [Color](../explanation/color.md) shows the measurements.
 
 ## What you did
 

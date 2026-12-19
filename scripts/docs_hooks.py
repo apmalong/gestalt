@@ -6,8 +6,9 @@ page runs its blocks in order, in two sessions: one on the light background and 
 so each chart is drawn for both and the site's toggle swaps them. A session starts under
 gestalt's theme, or under Altair's own on a page whose front matter says ``starting_theme:
 altair``, and draws each chart under the theme its blocks have left on, as a notebook does.
-A block that raises fails the strict build, and so does a chart that fails ``check()``, unless
-its block says it ``fails="on purpose"``.
+A block that raises fails the strict build. A block that says it ``fails="on purpose"`` marks
+its chart as failing ``check()`` to show what the check finds; ``tests/test_site.py`` holds every
+other chart on the site to passing.
 
 The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
 from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and the Explanation pages'
@@ -73,8 +74,9 @@ Sessions = dict[Background, Session]
 """A page's two sessions, by background."""
 
 _sessions: "WeakKeyDictionary[Markdown, Sessions]" = WeakKeyDictionary()
-_starting_themes: dict[Background, str] = THEMES
-"""The themes the sessions of the page being built start under."""
+_this_pages_themes: dict[Background, str] = THEMES
+"""The themes the sessions of the page being built start under. ``on_page_markdown`` sets them,
+and the page's first ``python`` block, which MkDocs renders next, reads them."""
 
 ROOT = Path(__file__).parents[1]
 
@@ -98,7 +100,7 @@ ALTAIR_THEMES: dict[Background, str] = {"light": "default", "dark": "dark"}
 """Altair's own themes, by the background they draw on: what a chart looks like before gestalt."""
 STARTING_THEMES = {"gestalt": THEMES, "altair": ALTAIR_THEMES}
 """The themes a page's sessions can start under, by the name its front matter gives."""
-ON_DARK = {ALTAIR_THEMES["light"]: ALTAIR_THEMES["dark"], THEMES["light"]: THEMES["dark"]}
+ON_DARK = {themes["light"]: themes["dark"] for themes in STARTING_THEMES.values()}
 """The dark counterpart of each light theme, which a block turns on in the dark session."""
 
 
@@ -161,8 +163,13 @@ OLD_GALLERY = """<!DOCTYPE html>
 def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
     """Start the page's sessions under the theme its front matter names, and put the grid of
     Forms where the home page asks for it and each figure where its page asks for it."""
-    global _starting_themes
-    _starting_themes = STARTING_THEMES[page.meta.get("starting_theme", "gestalt")]
+    global _this_pages_themes
+    starting = page.meta.get("starting_theme", "gestalt")
+    if starting not in STARTING_THEMES:
+        raise ValueError(
+            f"A page's starting_theme is one of {', '.join(STARTING_THEMES)}, not {starting!r}."
+        )
+    _this_pages_themes = STARTING_THEMES[starting]
     if page.is_homepage:
         markdown = markdown.replace(FORMS_GRID, forms_grid())
     return FIGURE.sub(lambda found: FIGURES[found.group(1)](), markdown)
@@ -225,7 +232,7 @@ def python_fence(
     sessions = _sessions.setdefault(
         md,
         {
-            background: Session(_starting_globals(), _starting_themes[background])
+            background: Session(_starting_globals(), _this_pages_themes[background])
             for background in THEMES
         },
     )
