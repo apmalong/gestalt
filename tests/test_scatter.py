@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 import gestalt
+import gestalt.layout
 from gestalt.palettes import CONTEXT_GRAY, categorical, highlight
 
 WIDTHS = [390, 1280]
@@ -160,3 +161,32 @@ def test_small_multiples_draw_one_titled_panel_per_series_on_shared_scales(dark:
     assert [p["title"]["text"] for p in spec["vconcat"]] == ["Japan", "Europe", "USA"]
     assert spec["resolve"]["scale"] == {"x": "shared", "y": "shared"}
     assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def axis_labels(chart: Any, width: int) -> list[float]:
+    """The values of the axis labels the reader sees, drawn at ``width``."""
+    root = gestalt.layout.scene(gestalt.layout.at_width(chart.to_dict(), width))
+    found: list[float] = []
+
+    def walk(mark: dict[str, Any]) -> None:
+        for item in mark.get("items", []):
+            if mark.get("role") == "axis-label" and item.get("text"):
+                found.append(float(str(item["text"]).replace(",", "")))
+            for child in item.get("items", []):
+                walk(child)
+
+    walk(root)
+    return found
+
+
+def test_the_axes_label_only_values_inside_the_data_range() -> None:
+    # Padding widens the scale past 1.15 and 9.85, where Vega would put ticks at 1 and 10.
+    gestalt.use_theme()
+    spread = pd.DataFrame({"a": [1.15, 3.0, 6.5, 9.85], "b": [1.15, 4.0, 2.0, 9.85]})
+
+    chart = gestalt.scatter(spread, x="a", y="b")
+
+    for width in WIDTHS:
+        shown = axis_labels(chart, width)
+        assert shown
+        assert all(1.15 <= value <= 9.85 for value in shown), shown

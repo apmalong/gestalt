@@ -21,22 +21,28 @@ from gestalt.form import (
     too_many_colors,
     verified,
 )
-from gestalt.layout import FRAME
-from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.layout import frame_name
 from gestalt.palettes import highlight as highlight_color
+from gestalt.series import in_focus, series_color
 from gestalt.small_multiples import stacked
 from gestalt.theme import INK, SPACING, active_background
 
 POINT_SIZE = SPACING[1] ** 2
-"""Area of a point, in px²: 8px across, as ``dots`` draws its dots."""
+"""Area of a point, in px²: 8px across, so an open circle reads as a mark rather than a speck.
+Cleveland, *The Elements of Graphing Data* (1985), draws open circles large enough to tell apart
+where they overlap; the size is gestalt's own, the same as ``dots.DOT_SIZE``."""
 HEIGHT = 300
-"""The plot's height in px; its width fills the container. The same as ``lines.HEIGHT``."""
+"""The plot's height in px; its width fills the container. gestalt's own, the same as
+``lines.HEIGHT``, so a scatter plot sits beside a line chart."""
 PANEL_HEIGHT = 150
 """The plot's height in px in each of several small multiples: half of ``HEIGHT``, so a few
 stack within a screen. gestalt's own choice."""
+TICK_COUNT = 5
+"""About how many ticks an axis takes: few, since the range frame already shows the data's
+extent and a scatter plot is read for its shape (Tufte, *The Visual Display of Quantitative
+Information*, 2nd ed., 2001, p. 130, keeps a range frame's ticks sparse). gestalt's own number."""
 
-_FOCUS = "gestalt_focus"
-"""The data column that marks each point in Focus."""
+_REFUSAL = "scatter() draws only scatter plots that pass check()"
 
 
 def scatter(
@@ -55,8 +61,9 @@ def scatter(
     runs only from the data's lowest value to its highest, so the frame itself shows the data's
     extent, and the scale spans the data rather than zero (Tufte, *The Visual Display of
     Quantitative Information*, 2nd ed., 2001, pp. 130-132; ADR 0009). ``SPACING[1]`` px of
-    padding keeps the outermost points clear of the frame. Dates are refused: points over time
-    are a line chart without its line.
+    padding keeps the outermost points clear of the frame, and the axes label only values
+    inside the data's range. Dates are refused: points over time are a line chart without its
+    line.
 
     With a ``series``, each series takes its categorical color, named by a legend above the
     plot in the order the data gives them. Points carry no labels: Wilke, *Fundamentals of Data
@@ -85,47 +92,44 @@ def scatter(
     ink, strong = INK[background], highlight_color(background == "dark")
 
     def panel(
-        frame: pd.DataFrame, color: dict[str, Any], height: int, last: bool = True, name: str = ""
+        rows: pd.DataFrame,
+        color: dict[str, Any],
+        height: int,
+        labelled: bool = True,
+        suffix: str = "",
     ) -> alt.LayerChart:
-        """The points of ``frame`` with their range frames, the x axis labelled if ``last``; one
-        of several panels names its frames apart with ``name``, since Vega-Lite draws marks of
-        one name as one."""
+        """The points of ``rows`` with their range frames, the x axis labelled if
+        ``labelled``; ``suffix`` tells apart the frames of several panels."""
         drawn = (
-            alt.Chart(frame)
+            alt.Chart(rows)
             .mark_point(shape="circle", filled=False, size=POINT_SIZE, opacity=1, color=strong)
-            .encode(x=_placed(x, last), y=_placed(y, True), **color)
+            .encode(x=_placed(rows[x], labelled), y=_placed(rows[y], True), **color)
         )
-        chart: alt.LayerChart = alt.layer(
-            drawn, _frame(frame, x, "x", ink, name), _frame(frame, y, "y", ink, name)
-        ).properties(width="container", height=height)
+        frames = [_frame(rows, x, "x", ink, suffix), _frame(rows, y, "y", ink, suffix)]
+        chart: alt.LayerChart = alt.layer(drawn, *frames).properties(
+            width="container", height=height
+        )
         return chart
 
     if series is None:
-        return verified(
-            finished(panel(data, {}, HEIGHT), title),
-            "scatter() draws only scatter plots that pass check()",
-        )
+        return verified(finished(panel(data, {}, HEIGHT), title), _REFUSAL)
     groups = categories(data[series])
     focus = None if highlight is None else highlighted("scatter", highlight, groups, series)
-    if focus is not None:
-        data = data.assign(**{_FOCUS: data[series].isin(focus)}).sort_values(_FOCUS, kind="stable")
-    single = alt.condition(f"datum.{_FOCUS}", alt.value(strong), alt.value(CONTEXT_GRAY))
-    one_color: dict[str, Any] = {} if focus is None else {"color": single}
+    data, one_color = in_focus(data, series, focus)
 
     def multiples() -> alt.VConcatChart:
         """One titled panel per series, stacked."""
-        return stacked(
-            [
-                panel(
-                    data[data[series] == group],
-                    one_color,
-                    PANEL_HEIGHT,
-                    i == len(groups) - 1,
-                    f"_{i}",
-                ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
-                for i, group in enumerate(groups)
-            ]
-        )
+        panels = [
+            panel(
+                data[data[series] == group],
+                one_color,
+                PANEL_HEIGHT,
+                labelled=i == len(groups) - 1,
+                suffix=f"_{i}",
+            ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
+            for i, group in enumerate(groups)
+        ]
+        return stacked(panels)
 
     if small_multiples:
         return verified(
@@ -137,36 +141,28 @@ def scatter(
         raise ValueError(refusal)
     if refusal is not None:
         return fallen_back(finished(multiples(), title), refusal, SMALL_MULTIPLES_INSTEAD)
-    palette = dict(zip(colored, categorical(background == "dark").colors, strict=False))
-    legend = alt.Legend(
-        orient="top", direction="horizontal", title=None, values=colored, labelColor=ink
-    )
-    color = alt.Color(
-        series,
-        type="nominal",
-        scale=alt.Scale(domain=groups, range=[palette.get(g, CONTEXT_GRAY) for g in groups]),
-        legend=legend,
-    )
-    return verified(
-        finished(panel(data, {"color": color}, HEIGHT), title),
-        "scatter() draws only scatter plots that pass check()",
-    )
+    color = series_color(series, groups, colored)
+    return verified(finished(panel(data, {"color": color}, HEIGHT), title), _REFUSAL)
 
 
-def _placed(field: str, labelled: bool) -> dict[str, Any]:
+def _placed(values: pd.Series, labelled: bool) -> dict[str, Any]:
     """A quantity along one axis: a scale spanning the data, padded so the outermost points
-    clear the frame, and no axis line, since the range frame draws it. Vega's nice ticks fall
-    inside the data's range, since the scale is not rounded out (ADR 0009). Labelled only if
-    ``labelled``."""
+    clear the frame, and no axis line, since the range frame draws it. The padding widens the
+    scale past the data, so labels outside the data's range are left blank (ADR 0009); the theme
+    draws no tick marks. Labelled only if ``labelled``."""
+    low, high = float(values.min()), float(values.max())
+    outside = f"datum.value < {low!r} || datum.value > {high!r}"
     return {
-        "field": field,
+        "field": str(values.name),
         "type": "quantitative",
         "scale": {"zero": False, "nice": False, "padding": SPACING[1]},
         "axis": {
             "domain": False,
             "grid": False,
+            "tickCount": TICK_COUNT,
+            "labelExpr": f"{outside} ? '' : datum.label",
             "labels": labelled,
-            "title": field if labelled else None,
+            "title": str(values.name) if labelled else None,
         },
     }
 
@@ -175,14 +171,16 @@ def _frame(
     data: pd.DataFrame, field: str, axis: Literal["x", "y"], ink: str, suffix: str = ""
 ) -> alt.Chart:
     """The range frame along ``axis``: a rule in ink from the smallest value of ``field`` to the
-    largest, at the plot's bottom (x) or left (y) edge, named for ``check()`` (ADR 0009), with
-    ``suffix`` after the axis."""
+    largest, at the plot's bottom (x) or left (y) edge, named for ``check()`` (ADR 0009)."""
     across = {"y": alt.value("height")} if axis == "x" else {"x": alt.value(0)}
-    ends = {axis: f"min({field}):Q", f"{axis}2": f"max({field})"}
+    ends = {
+        axis: {"field": field, "aggregate": "min", "type": "quantitative"},
+        f"{axis}2": {"field": field, "aggregate": "max"},
+    }
     frame: alt.Chart = (
         alt.Chart(data)
         .mark_rule(color=ink)
         .encode(**ends, **across)
-        .properties(name=f"{FRAME}_{axis}{suffix}")
+        .properties(name=frame_name(axis, suffix))
     )
     return frame

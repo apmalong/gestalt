@@ -285,3 +285,10 @@ def test_a_range_frame_stopping_short_of_the_data_is_a_range_frame_problem() -> 
 
     assert [(p.rule, p.items, p.threshold) for p in problems] == [("range frame", ("x frame",), 1)]
     assert problems[0].measured > 100
+
+
+def test_a_range_frame_running_past_the_data_is_a_range_frame_problem() -> None:
+    # The frame runs to the sum, 17, far past the largest value, 9.
+    problems = check(framed("min", "sum"))
+
+    assert [(p.rule, p.items) for p in problems] == [("range frame", ("x frame",))]

@@ -524,6 +524,22 @@ FRAME = "gestalt_range_frame"
 """The name of the rules that draw a range frame, followed by ``_x`` or ``_y`` (ADR 0009)."""
 
 
+def frame_name(axis: Literal["x", "y"], suffix: str = "") -> str:
+    """The name of a range frame's rules along ``axis``; ``suffix`` tells apart the frames of
+    several panels, since Vega-Lite draws marks of one name as one."""
+    return f"{FRAME}_{axis}{suffix}"
+
+
+def frame_axis(name: str) -> Literal["x", "y"] | None:
+    """The axis a mark named ``name`` frames, or ``None`` if it is no range frame. Vega-Lite adds
+    ``_marks`` to a mark's name."""
+    if name.startswith(frame_name("x")):
+        return "x"
+    if name.startswith(frame_name("y")):
+        return "y"
+    return None
+
+
 class Frame(NamedTuple):
     """A range frame along one axis, and the extent of the data marks it frames, in px."""
 
@@ -543,12 +559,11 @@ def frames(root: dict[str, Any]) -> list[Frame]:
             panels.setdefault((x, y), []).append(mark)
     found = []
     for (x, y), marks in panels.items():
-        drawn = [m for m in marks if not str(m.get("name", "")).startswith(FRAME)]
+        drawn = [m for m in marks if frame_axis(str(m.get("name", ""))) is None]
         for mark in marks:
-            name = str(mark.get("name", ""))
-            if not name.startswith(FRAME) or mark.get("marktype") != "rule":
+            axis = frame_axis(str(mark.get("name", "")))
+            if axis is None or mark.get("marktype") != "rule":
                 continue
-            axis: Literal["x", "y"] = "y" if name.startswith(f"{FRAME}_y") else "x"
             offset = x if axis == "x" else y
             extent = _extent(drawn, axis, offset)
             if extent is None:

@@ -22,7 +22,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines`, `bars`, `dots` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
+Each Form (`lines`, `bars`, `dots`, `scatter` and `bullet` so far) takes a pandas DataFrame and the names of its columns. Field types come from the column types, axis titles from the column names, and each row is one point, so aggregate first. Before it returns, a Form draws the chart (with `vl-convert-python`) and runs `check()` on it at 390 and 1280px. When the data defeats the Form, it draws a Fallback that passes and warns with a `gestalt.FallbackWarning` saying why; when nothing passes, it raises `ValueError` with the same reason (ADR 0006). The chart carries its theme, so it looks the same in a notebook, a saved file or a web page. Edit the result with Altair as you like, but `check()` it again: gestalt only vouches for what a Form returns.
 
 ## Lines
 
@@ -66,6 +66,20 @@ gestalt.dots(ratings, x="rating", y="city", series="year", highlight="2027")
 Names run down y, each with a light dotted guide line to its dots, and the x axis spans the data rather than zero, since a dot's message is its position, not a length. Dates raise `ValueError` pointing to `lines()`, and names on x "swap x and y" (ADR 0008). Rows sort by value, largest first, or with a `series` by their median across it (Cleveland, *Visualizing Data*, 1993); an ordered categorical keeps its own order.
 
 With a `series`, each series takes the next categorical color and a legend above the plot lists them in the order their dots sit on the first row, left to right. More series than the palette has colors are drawn as small multiples instead, with a `FallbackWarning` ending "pass small_multiples=True to ask for this"; `small_multiples=True` asks for them, stacked as for bars. `highlight=` names series when there is a series, otherwise names; a Focus of more series than colors raises `ValueError`.
+
+## Scatter plots
+
+Points placed by two quantities, one on each axis:
+
+```python
+gestalt.scatter(cars, x="Weight (t)", y="mpg")
+gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker")
+gestalt.scatter(cars, x="Weight (t)", y="mpg", series="maker", highlight="Corvo")
+```
+
+Points are open circles, so points that overlap stay visible through each other (Cleveland, *The Elements of Graphing Data*, 1985). Each axis is a range frame: its line runs only from the data's lowest value to its highest, so the frame itself shows the data's extent, and the scale spans the data rather than zero, its ticks inside the data's range (Tufte, *The Visual Display of Quantitative Information*, pp. 130–132; ADR 0009). Dates raise `ValueError` pointing to `lines()`.
+
+With a `series`, each series takes the next categorical color, and a legend above the plot names them in the order of the data; points carry no labels (Wilke labels a scatter plot's groups, not its points). More series than the palette has colors are drawn as small multiples instead, with a `FallbackWarning`; `small_multiples=True` asks for them, one titled panel per series, stacked, each framed to its own points. `highlight=` names the series in Focus and needs a `series`; a Focus of more series than colors raises `ValueError`.
 
 ## Bullet graphs
 
@@ -143,6 +157,7 @@ for problem in check(mine):
 - **Label contrast:** every text label the chart draws for its data stands at least 4.5:1 against the background, the WCAG minimum for text (ADR 0005).
 - **Shared scales:** the panels of a facet share their x and y scales, so they compare by position: "constancy of design puts the emphasis on changes in data, not changes in data frames" (Tufte, 1990). A facet that resolves a scale as independent fails; `problem.items` names the channel. It is read from the spec, so it is reported once, with `width` `None`. A concatenation of different charts is not held to it.
 - **Panel height:** every panel's plot is at least 24px tall, the smallest at which readers still estimate a line's values well (Heer, Kong & Agrawala, 2009, measured line charts; holding every panel to it is gestalt's extrapolation). `measured` is the panel's height in px. Heights don't change with the width, so it is reported once, with `width` `None`.
+- **Range frame:** a range frame, an axis line drawn only across the data, runs from its panel's lowest data value to its highest within 1px at each end, so it shows the data's extent and no other (Tufte, 1983/2001, pp. 130–132; ADR 0009). `problem.items` names the frame (`x frame` or `y frame`) and `measured` is the larger miss, in px. gestalt draws its frames as rules named `gestalt_range_frame_x` or `_y`; a chart that draws none is not held to it.
 
 `check()` pairs each label with the mark it names through the field values Vega-Lite writes into every item's description for screen readers: a label names a line when it carries that line's series (the fields that stay the same along it, such as `region`), and a bar, point or rule when it agrees with it on every field they share. Fields are matched by the titles Vega-Lite gives them, so name the series field the same way in the lines and the labels. This works with `aria=False` too, since `check()` measures a copy of the chart with descriptions on. A label that names no mark, such as a note, is held only to overlap, against every label and mark. Lines, bars, points and rules are measured, and legends for the order of their entries; areas, arcs, axis labels and titles are not.
 

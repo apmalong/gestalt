@@ -145,12 +145,12 @@ def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
     """
     problems = []
     for frame in layout.frames(root):
-        off = max(abs(frame.start - frame.data_start), abs(frame.end - frame.data_end))
-        if off > MAX_FRAME_GAP:
+        miss = max(abs(frame.start - frame.data_start), abs(frame.end - frame.data_end))
+        if miss > MAX_FRAME_GAP:
             problems.append(
-                _problem("range frame", (f"{frame.axis} frame",), _px(off), MAX_FRAME_GAP, width)
+                _problem("range frame", (f"{frame.axis} frame",), _px(miss), MAX_FRAME_GAP, width)
             )
-    return problems
+    return list(dict.fromkeys(problems))  # a rule drawn once per row is one frame
 
 
 def _legend_order(root: dict[str, Any]) -> list[Problem]:
