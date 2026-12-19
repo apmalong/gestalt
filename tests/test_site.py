@@ -109,7 +109,7 @@ def test_every_chart_on_the_site_passes_check_but_those_that_fail_on_purpose(sit
                 wrong[f"{page.parent.relative_to(site)} #{i}"] = passes
 
     assert wrong == {}
-    assert failing == {"explanation/layout-check"}
+    assert failing == {"explanation/layout-check", "tutorials/first-chart"}
 
 
 OLD_SECTIONS = {

@@ -71,6 +71,7 @@ nav:
   - Home: index.md
   - Tutorials:
       - tutorials/index.md
+      - tutorials/first-chart.md
   - How-to guides:
       - how-to/index.md
   - Reference:
