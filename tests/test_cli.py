@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pytest
 
 import gestalt
 from gestalt.cli import forms
@@ -30,11 +31,15 @@ West,3,12
 LATEST = "region,sales\nEast,13\nWest,12\n"
 
 
-def gestalt_command(*args: str, stdin: str = SALES) -> subprocess.CompletedProcess[str]:
+def gestalt_command(*args: str, stdin: str | bytes = SALES) -> subprocess.CompletedProcess[str]:
     """``gestalt`` run with ``args``, reading ``stdin`` as UTF-8; its output decoded as UTF-8."""
     assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
     ran = subprocess.run(
-        [COMMAND, *args], input=stdin.encode(), capture_output=True, timeout=120, check=False
+        [COMMAND, *args],
+        input=stdin.encode() if isinstance(stdin, str) else stdin,
+        capture_output=True,
+        timeout=120,
+        check=False,
     )
     return subprocess.CompletedProcess(
         ran.args, ran.returncode, ran.stdout.decode(), ran.stderr.decode()
@@ -141,3 +146,45 @@ def test_a_column_of_iso_dates_is_read_as_dates() -> None:
     table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
     gestalt.use_theme()
     assert spec(drawn.stdout) == gestalt.lines(table, "month", "sales").to_dict()
+
+
+def test_a_switch_turns_a_parameter_on() -> None:
+    args = ("bars", "--x", "sales", "--y", "region", "--series", "quarter", "--small-multiples")
+    drawn = gestalt_command(*args)
+
+    assert drawn.returncode == 0
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(SALES))
+    expected = gestalt.bars(table, "sales", "region", series="quarter", small_multiples=True)
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_the_spec_holds_its_data_and_fetches_nothing() -> None:
+    drawn = spec(gestalt_command("bars", "--x", "sales", "--y", "region", stdin=LATEST).stdout)
+
+    assert '"url"' not in json.dumps(drawn)
+    rows = [row for dataset in drawn["datasets"].values() for row in dataset]
+    assert {"region": "East", "sales": 13} in rows
+
+
+@pytest.mark.parametrize(
+    ("stdin", "refusal"),
+    [
+        (b"", "gestalt reads a CSV table on stdin: stdin was empty; pipe a table in."),
+        (
+            b"region,sales\nEast,1,2\n",
+            "gestalt reads a CSV table on stdin: a row holds more fields than the header names; "
+            "fix the table.",
+        ),
+        (
+            "region,sales\nZürich,1\n".encode("latin-1"),
+            "gestalt reads a CSV table on stdin in UTF-8: it holds bytes that are not UTF-8; save "
+            "the table as UTF-8.",
+        ),
+    ],
+    ids=["empty", "ragged", "not utf-8"],
+)
+def test_a_table_that_cannot_be_read_is_refused(stdin: bytes, refusal: str) -> None:
+    refused = gestalt_command("bars", "--x", "sales", "--y", "region", stdin=stdin)
+
+    assert (refused.returncode, refused.stdout, refused.stderr) == (1, "", refusal + "\n")
