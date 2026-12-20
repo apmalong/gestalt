@@ -1,7 +1,10 @@
 """The documentation site, as MkDocs builds it (spec #91, seam 2)."""
 
+import base64
+import html
 import inspect
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,12 +13,17 @@ from typing import Any
 
 import altair as alt
 import pytest
+from markdown_exec import ExecutionError
 
 import gestalt
 from gestalt.form import WIDTHS as FORM_WIDTHS
 from gestalt.palettes import BACKGROUND_COLORS, Background
 
 ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import docs_hooks  # noqa: E402
+from docs_hooks import HELP_COLUMNS  # noqa: E402
+
 WIDTHS = list(FORM_WIDTHS)
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
 FORMS = sorted(
@@ -163,3 +171,43 @@ def test_each_form_has_a_reference_page_with_its_signature_and_a_chart_passing_o
         for background, spec in specs.items():
             assert spec["config"]["background"] == BACKGROUND_COLORS[background]
             assert gestalt.check(chart_of(spec), widths=WIDTHS) == []
+
+
+COMMANDS = ["", *FORMS, "check", "render"]
+"""``gestalt`` itself, then each of its Commands."""
+
+
+def page_text(page: Path) -> str:
+    """What a built page reads as: its HTML without tags, entities turned back to characters."""
+    return html.unescape(re.sub(r"<[^>]+>", "", page.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=lambda command: command or "gestalt")
+def test_the_command_line_reference_holds_each_commands_help(site: Path, command: str) -> None:
+    gestalt_command = Path(sys.executable).parent / "gestalt"
+    helped = subprocess.run(
+        [str(gestalt_command), *([command] if command else []), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "COLUMNS": str(HELP_COLUMNS)},
+    )
+
+    page = page_text(site / "reference" / "cli" / "index.html")
+
+    assert helped.stdout.replace("\r\n", "\n").strip() in page
+
+
+def test_the_pipeline_how_to_shows_the_svg_its_pipeline_renders(site: Path) -> None:
+    page = (site / "how-to" / "pipeline" / "index.html").read_text(encoding="utf-8")
+
+    shown = re.findall(r'<img [^>]*src="data:image/svg\+xml;base64,([^"]+)"', page)
+
+    assert shown, "no rendered chart on the pipeline page"
+    svg = base64.b64decode(shown[0]).decode()
+    assert svg.startswith("<svg") and ' width="640"' in svg.split(">", 1)[0]
+
+
+def test_a_pipeline_that_fails_fails_the_build() -> None:
+    with pytest.raises(ExecutionError, match="exit 2"):
+        docs_hooks.run_pipeline("gestalt lines --x month < sales.csv")

@@ -10,6 +10,13 @@ A block that raises fails the strict build. A block that says it ``fails="on pur
 its chart as failing ``check()`` to show what the check finds; ``tests/test_site.py`` holds every
 other chart on the site to passing.
 
+A ``pipeline`` block runs its lines as a shell would, each ``gestalt`` Command fed the one
+before it, in a folder holding the example data as CSV files (``sales.csv``, ``last_month.csv``
+…): it shows what the last Command writes on stderr, and the image it writes to an ``.svg`` or
+``.png`` file. A Command that exits other than 0 fails the strict build, but in a block that
+says it ``fails="on purpose"``, which must. The Command line reference lists each Command's
+``--help``, where its page asks for it with ``<!-- commands -->``.
+
 The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
 from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and the Explanation pages'
 figures, each where its page asks for it with ``<!-- figure: name -->``. They list the ADRs and
@@ -17,11 +24,17 @@ the research notes in the nav from their folders, and keep the old gallery's add
 its links on through ``javascripts/old-links.js``.
 """
 
+import argparse
 import ast
+import base64
 import html
 import json
+import os
 import re
+import shlex
+import subprocess
 import sys
+import tempfile
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
@@ -41,7 +54,7 @@ from mkdocs.structure.files import File, Files
 from mkdocs.structure.pages import Page
 
 import gestalt
-from gestalt import layout
+from gestalt import cli, layout
 from gestalt.check import check
 from gestalt.palettes import (
     BACKGROUND_COLORS,
@@ -121,13 +134,26 @@ NAV_FOLDERS = {"Design decisions": "adr", "Research": "research"}
 """The Explanation sections the nav lists from a folder of ``docs/``, every page in it in order."""
 
 
+COMMANDS = "<!-- commands -->"
+"""Where the Command line reference takes each Command's ``--help``."""
+HELP_COLUMNS = 80
+"""The width, in characters, the ``--help`` on the site is wrapped at: a terminal's own."""
+GESTALT = Path(sys.executable).parent
+"""The folder of the Python running the build, beside which ``gestalt`` is installed."""
+
+
 def on_config(config: MkDocsConfig) -> MkDocsConfig:
-    """Run every ``python`` block through ``run_block``, and list the ADRs and research notes
-    under Explanation."""
+    """Run every ``python`` block through ``run_block`` and every ``pipeline`` block through
+    ``run_pipeline``, with the ``gestalt`` installed beside the build's Python found first, and
+    list the ADRs and research notes under Explanation."""
     fences = config.mdx_configs.setdefault("pymdownx.superfences", {})
-    fences.setdefault("custom_fences", []).append(
-        {"name": "python", "class": "python", "format": python_fence}
+    fences.setdefault("custom_fences", []).extend(
+        [
+            {"name": "python", "class": "python", "format": python_fence},
+            {"name": "pipeline", "class": "pipeline", "format": pipeline_fence},
+        ]
     )
+    os.environ["PATH"] = os.pathsep.join([str(GESTALT), os.environ.get("PATH", "")])
     docs = Path(config.docs_dir)
     explanation = next(s["Explanation"] for s in config.nav or [] if "Explanation" in s)
     for title, folder in NAV_FOLDERS.items():
@@ -172,6 +198,7 @@ def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
     _this_pages_themes = STARTING_THEMES[starting]
     if page.is_homepage:
         markdown = markdown.replace(FORMS_GRID, forms_grid())
+    markdown = markdown.replace(COMMANDS, commands_help())
     return FIGURE.sub(lambda found: FIGURES[found.group(1)](), markdown)
 
 
@@ -185,6 +212,19 @@ def forms_grid() -> str:
         for form, shows in FORMS.items()
     )
     return f'<div class="grid cards" markdown>\n\n{cards}\n</div>'
+
+
+def commands_help() -> str:
+    """A section per Command, ``gestalt`` itself first: its ``--help``, ``HELP_COLUMNS`` wide."""
+    parser = cli.parser()
+    # argparse keeps its sub-commands on the action that adds them; it has no public list.
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    helps = {"gestalt": parser, **{f"gestalt {name}": sub for name, sub in action.choices.items()}}
+    with patch.dict(os.environ, {"COLUMNS": str(HELP_COLUMNS)}):
+        return "".join(
+            f"## {name}\n\n```text\n{command.format_help().strip()}\n```\n\n"
+            for name, command in helps.items()
+        )
 
 
 def glossary() -> str:
@@ -247,6 +287,94 @@ def python_fence(
         language="py", run=run, code=source, md=md, html=True, source="above"
     )
     return rendered
+
+
+def pipeline_fence(
+    source: str,
+    language: str,
+    class_name: str,
+    options: dict[str, Any],
+    md: Markdown,
+    attrs: dict[str, str] | None = None,
+    **_: Any,
+) -> Markup:
+    """A ``pipeline`` block: its lines, shown as ``sh``, then what running them gives. A block
+    written ``{.pipeline fails="on purpose"}`` shows a Command that refuses."""
+    fails = (attrs or {}).get("fails")
+    if fails not in (None, "on purpose"):
+        raise ValueError(f'A pipeline block fails="on purpose" or says nothing, not {fails!r}.')
+
+    def run(code: str, **__: Any) -> str:
+        return run_pipeline(code, fails=fails is not None)
+
+    rendered: Markup = base_format(
+        language="sh", run=run, code=source, md=md, html=True, source="above"
+    )
+    return rendered
+
+
+IMAGES = {".svg": "image/svg+xml", ".png": "image/png"}
+"""The files a pipeline writes that its block shows, by their media type."""
+
+
+def run_pipeline(code: str, fails: bool = False) -> str:
+    """Run each line of ``code`` as a shell would, in a folder holding the example data as CSV,
+    and return what the lines give, as HTML: what the last Command of each wrote on stderr, then
+    the image it wrote to an ``IMAGES`` file. A Command that exits other than 0 raises, unless
+    the block ``fails`` on purpose, where one must."""
+    shown, failed = "", False
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        for frame_name, frame in examples.frames().items():
+            frame.to_csv(folder / f"{frame_name}.csv", index=False, date_format="%Y-%m-%d")
+        joined = re.sub(r"\\\n\s*", " ", code)  # a line ending in a backslash goes on
+        for line in (line for line in joined.splitlines() if line.strip()):
+            code_given, stderr, target = _run_line(line, folder)
+            if code_given != 0 and not fails:
+                raise ExecutionError(f"{line}: exit {code_given}: {stderr.strip()}")
+            failed = failed or code_given != 0
+            if stderr:
+                shown += f'<pre class="output"><code>{html.escape(stderr.strip())}</code></pre>'
+            if code_given == 0 and target is not None and target.suffix in IMAGES:
+                data = base64.b64encode(target.read_bytes()).decode()
+                shown += (
+                    f'<img alt="{target.name}" src="data:{IMAGES[target.suffix]};base64,{data}">'
+                )
+    if fails and not failed:
+        raise ExecutionError(
+            'A pipeline block that fails="on purpose" has a Command that exited 0.'
+        )
+    return shown
+
+
+def _run_line(line: str, folder: Path) -> tuple[int, str, Path | None]:
+    """Run one line of Commands joined by ``|``, reading the file after ``<`` and writing the
+    file after ``>``, in ``folder``: the exit code of the first Command that failed, else 0;
+    what that Command (or the last) wrote on stderr; and the file written, if any."""
+    stages: list[list[str]] = [[]]
+    source = target = None
+    tokens = iter(shlex.split(line))
+    for token in tokens:
+        if token == "|":
+            stages.append([])
+        elif token in ("<", ">"):
+            named = folder / next(tokens)
+            source, target = (named, target) if token == "<" else (source, named)
+        else:
+            stages[-1].append(token)
+    if any(stage[:1] != ["gestalt"] for stage in stages):
+        raise ValueError(f"A pipeline block runs only gestalt Commands, not: {line}")
+    data = b"" if source is None else source.read_bytes()
+    for stage in stages:
+        command = [str(GESTALT / "gestalt"), *stage[1:]]
+        ran = subprocess.run(command, input=data, capture_output=True, cwd=folder, timeout=120)
+        stderr = ran.stderr.decode().replace("\r\n", "\n")
+        if ran.returncode != 0:
+            return ran.returncode, stderr, None
+        data = ran.stdout
+    if target is not None:
+        target.write_bytes(data)
+    return 0, stderr, target
 
 
 def _starting_globals() -> dict[str, Any]:

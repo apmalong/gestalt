@@ -82,6 +82,7 @@ nav:
       - how-to/check-a-palette.md
       - how-to/dark-theme.md
       - how-to/refusals.md
+      - how-to/pipeline.md
   - Reference:
       - Forms:
           - lines: reference/lines.md
@@ -92,6 +93,7 @@ nav:
           - histogram: reference/histogram.md
           - bullet: reference/bullet.md
       - check: reference/check.md
+      - Command line: reference/cli.md
       - Theme: reference/theme.md
       - FallbackWarning: reference/fallback-warning.md
       - Glossary: reference/glossary.md
