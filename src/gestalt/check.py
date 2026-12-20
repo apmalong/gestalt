@@ -27,6 +27,7 @@ Rule = Literal[
     "panel height",
     "range frame",
     "fits its container",
+    "section gap",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -141,7 +142,30 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
             problems.append(
                 _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
             )
-    return problems + _panel_problems(root, width) + _range_frames(root, width)
+    return (
+        problems
+        + _panel_problems(root, width)
+        + _range_frames(root, width)
+        + _section_gaps(layout.views(root), width)
+    )
+
+
+def _section_gaps(views: Sequence[layout.View], width: int | None) -> list[Problem]:
+    """Section gap: in a concatenation whose views hold views of their own, such as a Dashboard
+    with Sections or with a stacked Form among its parts, the space between two views is at least
+    1.5 times the widest space between the views inside any one of them, so each reads as one
+    Group: the proximity ratio of Kubovy, Holcombe & Wagemans (1998), via Wagemans et al. (2012),
+    applied to views as gestalt's extrapolation (ADR 0004, ADR 0013). Views laid out in a grid are
+    not measured. Vega-Lite spaces every concatenation 20px apart by default, so a concatenation
+    of concatenations built by hand needs a wider ``spacing`` at its top.
+    """
+    inside = max((space for view in views for *_, space in layout.gaps(view.views)), default=0.0)
+    problems = [
+        _problem("section gap", (a.name, b.name), round(space / inside, 2), MIN_PROXIMITY, width)
+        for a, b, space in layout.gaps(views)
+        if inside > 0 and space < MIN_PROXIMITY * inside
+    ]
+    return problems + [p for view in views for p in _section_gaps(view.views, width)]
 
 
 def _fit(extent: float, width: int | None) -> list[Problem]:

@@ -194,13 +194,88 @@ def furniture(root: dict[str, Any]) -> list[Furniture]:
         if mark.get("marktype") == "text" and role != "mark":
             found += [Furniture(role, _place(i, x, y)) for i in mark.get("items", []) if _text(i)]
         elif mark.get("marktype") == "rule" and role in ("axis-tick", "axis-domain"):
-            for item in mark.get("items", []):
-                x1, y1 = x + item.get("x", 0), y + item.get("y", 0)
-                x2, y2 = x + item.get("x2", item.get("x", 0)), y + item.get("y2", item.get("y", 0))
-                found.append(
-                    Furniture(role, Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
-                )
+            found += [Furniture(role, _rule_box(item, x, y)) for item in mark.get("items", [])]
     return found
+
+
+def _rule_box(item: dict[str, Any], x: float, y: float) -> Box:
+    """The box a rule item covers, in the coordinates of the whole chart."""
+    x1, y1 = x + item.get("x", 0), y + item.get("y", 0)
+    x2, y2 = x + item.get("x2", item.get("x", 0)), y + item.get("y2", item.get("y", 0))
+    return Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+
+
+@dataclass(frozen=True)
+class View:
+    """One of the charts a concatenation joins, as drawn, in Vega-Lite's own word: its name, the
+    box it draws in (plot areas, axes, labels and titles), and its own views when it is a
+    concatenation too. A view is named by where it sits: ``view 2`` is the second, ``view 2.1``
+    the first inside that one. In a Dashboard, the views are its Parts, numbered as given."""
+
+    name: str
+    box: Box
+    views: tuple["View", ...]
+
+
+def views(root: dict[str, Any]) -> list[View]:
+    """The views of the chart's concatenation, in order; none for a chart that is not one."""
+    top = root.get("items", [])
+    return _views_in(top[0], top[0].get("x", 0), top[0].get("y", 0)) if top else []
+
+
+def gaps(views: Sequence[View]) -> list[tuple[View, View, float]]:
+    """The space between each two neighbouring views of one concatenation, one above the other or
+    side by side; none for views laid out in a grid."""
+    for across in (False, True):
+        ordered = sorted(views, key=lambda v: _start(v.box, across))
+        spaces = [
+            (a, b, _start(b.box, across) - _end(a.box, across))
+            for a, b in zip(ordered, ordered[1:], strict=False)
+        ]
+        if all(space >= 0 for *_, space in spaces):
+            return spaces
+    return []
+
+
+# Vega-Lite's name for the group of one view of a concatenation, holding its index there.
+_VIEW = re.compile(r"(^|_)concat_\d+_group$")
+
+
+def _views_in(group: dict[str, Any], x: float, y: float) -> list[View]:
+    found = []
+    for mark in group.get("items", []):
+        name = mark.get("name", "")
+        if mark.get("marktype") != "group" or not _VIEW.search(name):
+            continue
+        place = ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)", name))
+        for item in mark.get("items", []):
+            ix, iy = x + item.get("x", 0), y + item.get("y", 0)
+            box = _drawn_box({"marktype": "group", "items": [item]}, x, y)
+            found.append(View(f"view {place}", box, tuple(_views_in(item, ix, iy))))
+    return found
+
+
+def _drawn_box(mark: dict[str, Any], x: float, y: float) -> Box:
+    """The box everything in ``mark`` draws in: its plot areas, text and rules."""
+    boxes = []
+    for found, mx, my, _ in _walk(mark, x, y, ()):
+        items = found.get("items", [])
+        if found.get("marktype") == "group":
+            boxes += [
+                Box(mx + g.get("x", 0), my + g.get("y", 0),
+                    mx + g.get("x", 0) + g["width"], my + g.get("y", 0) + g["height"])
+                for g in items if g.get("width") and g.get("height")
+            ]  # fmt: skip
+        elif found.get("marktype") == "text":
+            boxes += [_place(item, mx, my) for item in items if _text(item)]
+        elif found.get("marktype") == "rule":
+            boxes += [_rule_box(item, mx, my) for item in items]
+    if not boxes:
+        return Box(x, y, x, y)
+    return Box(
+        min(b.x1 for b in boxes), min(b.y1 for b in boxes),
+        max(b.x2 for b in boxes), max(b.y2 for b in boxes),
+    )  # fmt: skip
 
 
 def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:

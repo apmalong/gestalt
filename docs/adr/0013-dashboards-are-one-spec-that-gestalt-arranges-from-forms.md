@@ -30,11 +30,19 @@ built by hand with Altair's `|`.
 strongly (Palmer 1992; Bae & Watson 2014, both measured), but a Vega-Lite Spec can give a section
 of a concatenation only a title and spacing, not a fill. Tinting each Panel instead would group
 each Panel on its own, and drawing regions after the fact would make the Spec draw differently in
-other renderers. So a Section is set apart by space, one step up the Spacing scale: 16px between
-parts, 32px between Sections, which `check()` holds to the 1.5x Proximity ratio. Sections nest one
-level deep, the depth the Spacing scale has steps for. Titles differ by size along a cited
+other renderers. So a Section is set apart by space, one step up the Spacing scale: 32px between
+parts, 64px between Sections, which `check()` holds to the 1.5x Proximity ratio. Sections nest one
+level deep: each level doubles the space around it, and a second would need a 128px step the
+Spacing scale does not have. Titles differ by size along a cited
 typographic scale, all in the theme's normal weight: the Dashboard's largest, then a Section's,
 and a part keeps the title its Form gives it.
+
+*Amended in milestone 11 (#137).* This ADR first spaced parts 16px apart and Sections 32px. A
+stacked Form, such as a bullet graph or small multiples of bars, already puts its own rows 16px
+apart, and measured in a Dashboard its rows sat as far apart as the parts (15.5px both), so a
+reader could not tell where it ended. Parts went one step up to 32px and Sections to 64px, a new
+step of the Spacing scale, and the section gap rule holds every concatenation of concatenations to
+the ratio, stacked Forms included.
 
 **What the parts share.** A value keeps one color across the Dashboard: the first part to color it
 fixes its color, later parts follow, and Context gray stays gray (Tufte's constancy of design,

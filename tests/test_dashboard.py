@@ -75,10 +75,51 @@ def test_a_chart_no_form_drew_is_refused() -> None:
 
     with pytest.raises(
         ValueError,
-        match=r"^dashboard\(\) arranges Forms: part 2 is not a chart a Form drew; draw it with a "
-        r"Form\.$",
+        match=r"^dashboard\(\) arranges Forms: part 2 is not a chart a Form or dashboard\(\) drew; "
+        r"draw it with a Form\.$",
     ):
         gestalt.dashboard(trend, by_hand)
+
+
+def test_a_dashboard_passed_as_a_part_is_a_section() -> None:
+    trend = EVERY_FORM["lines"]()
+    regions = gestalt.dashboard(EVERY_FORM["bars"](), EVERY_FORM["bullet"](), title="Regions")
+
+    whole = gestalt.dashboard(trend, regions, title="Sales")
+
+    spec = whole.to_dict()
+    section = spec["vconcat"][1]
+    assert section["title"] == {"text": "Regions", "fontSize": 18}  # a step down from 21
+    assert len(section["vconcat"]) == 2
+    assert all(key not in section for key in ("config", "usermeta", "autosize"))
+    assert (spec["spacing"], section["spacing"]) == (64, 32)  # Sections a step further apart
+    assert gestalt.check(whole, widths=[390, 1280]) == []
+
+
+def test_a_section_titled_with_altair_steps_its_title_down_and_keeps_the_rest() -> None:
+    plain = gestalt.dashboard(EVERY_FORM["bars"]()).properties(title="Regions")
+    subtitled = gestalt.dashboard(EVERY_FORM["dots"]()).properties(
+        title=alt.Title("Goals", subtitle="This quarter")
+    )
+
+    rows = gestalt.dashboard(plain, subtitled).to_dict()["vconcat"]
+
+    assert [row["title"] for row in rows] == [
+        {"text": "Regions", "fontSize": 18},
+        {"text": "Goals", "subtitle": "This quarter", "fontSize": 18},
+    ]
+
+
+def test_a_section_inside_a_section_is_refused() -> None:
+    inner = gestalt.dashboard(EVERY_FORM["bars"]())
+    middle = gestalt.dashboard(EVERY_FORM["lines"](), inner)
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) nests Sections one level deep: part 2 holds a Section of its own; "
+        r"pass that Section's parts here instead\.$",
+    ):
+        gestalt.dashboard(EVERY_FORM["dots"](), middle)
 
 
 def test_a_form_changed_with_altair_is_still_a_form() -> None:

@@ -14,8 +14,9 @@ from gestalt.theme import TopLevel, active_background, themed
 FormName = Literal["lines", "bars", "dots", "scatter", "slope", "histogram", "bullet"]
 """The name each Form tags its Spec with."""
 FORM_TAG = "gestalt"
-"""The key in a Spec's ``usermeta`` under which a Form names itself, so a part of a Dashboard is
-recognised the same way from Python and from the command line (ADR 0013)."""
+"""The key in a Spec's ``usermeta`` under which a Form names itself, and a Dashboard counts its
+Sections, so a part of a Dashboard is recognised the same way from Python and from the command
+line (ADR 0013)."""
 
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
