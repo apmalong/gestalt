@@ -92,6 +92,7 @@ nav:
           - slope: reference/slope.md
           - histogram: reference/histogram.md
           - bullet: reference/bullet.md
+      - dashboard: reference/dashboard.md
       - check: reference/check.md
       - Command line: reference/cli.md
       - Theme: reference/theme.md

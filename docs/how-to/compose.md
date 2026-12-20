@@ -32,9 +32,9 @@ print(gestalt.check(with_base, widths=[390, 1280]))
 with_base
 ```
 
-## Stack two Forms
+## Show two Forms together
 
-Each Form carries its theme, so it looks the same wherever it is shown, and Altair refuses a theme inside a stack of charts:
+Altair's own `&` and `|` refuse a Form, because each Form carries its theme so it looks the same wherever it is shown:
 
 ```python
 bars = gestalt.bars(last_month, x="Sales index", y="region")
@@ -44,24 +44,8 @@ except TypeError as refused:
     print(refused)
 ```
 
-Copy each Form without its theme, stack the copies, and let `use_theme()` theme the whole stack ([#104](https://github.com/apmalong/gestalt/issues/104) tracks removing this step):
+Give the Forms to [`dashboard()`](../reference/dashboard.md) instead, most important first. It stacks them into one chart that carries the theme once, and checks the whole:
 
 ```python
-def without_theme(form_chart):
-    copy = form_chart.copy()
-    copy.config = alt.Undefined
-    return copy
-
-
-gestalt.use_theme()
-stacked = without_theme(chart) & without_theme(bars)
-print(gestalt.check(stacked, widths=[390, 1280]))
-stacked
-```
-
-Side by side, with `|`, the same two fail `check()`: their panels are of different heights, so their edges do not line up. Stack them instead:
-
-```python
-side_by_side = without_theme(chart) | without_theme(bars)
-print({problem.rule for problem in gestalt.check(side_by_side, widths=[390, 1280])})
+gestalt.dashboard(chart, bars)
 ```

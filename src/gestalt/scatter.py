@@ -112,7 +112,7 @@ def scatter(
         return chart
 
     if series is None:
-        return verified(finished(panel(data, {}, HEIGHT), title), _REFUSAL)
+        return verified(finished(panel(data, {}, HEIGHT), title, "scatter"), _REFUSAL)
     groups = categories(data[series])
     focus = None if highlight is None else highlighted("scatter", highlight, groups, series)
     data, one_color = in_focus(data, series, focus)
@@ -133,16 +133,19 @@ def scatter(
 
     if small_multiples:
         return verified(
-            finished(multiples(), title), "scatter() draws only small multiples that pass check()"
+            finished(multiples(), title, "scatter"),
+            "scatter() draws only small multiples that pass check()",
         )
     colored = groups if focus is None else [g for g in groups if g in focus]
     refusal = too_many_colors("scatter", colored, highlighted=focus is not None)
     if refusal is not None and focus is not None:
         raise ValueError(refusal)
     if refusal is not None:
-        return fallen_back(finished(multiples(), title), refusal, SMALL_MULTIPLES_INSTEAD)
+        return fallen_back(
+            finished(multiples(), title, "scatter"), refusal, SMALL_MULTIPLES_INSTEAD
+        )
     color = series_color(series, groups, colored)
-    return verified(finished(panel(data, {"color": color}, HEIGHT), title), _REFUSAL)
+    return verified(finished(panel(data, {"color": color}, HEIGHT), title, "scatter"), _REFUSAL)
 
 
 def _placed(rows: pd.DataFrame, field: str, labelled: bool) -> dict[str, Any]:

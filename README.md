@@ -37,6 +37,8 @@ gestalt.lines(df, x="month", y="sales", series="region")
 
 Each Form (`lines`, `bars`, `dots`, `scatter`, `slope`, `histogram` and `bullet`) takes a pandas DataFrame and the names of its columns. Before it returns, it draws the chart and runs `check()` on it at a phone's and a desktop's width. When the data defeats it, it draws a Fallback that passes and says why with a `FallbackWarning`, or refuses with a `ValueError`.
 
+`gestalt.dashboard(trend, latest, title="Sales")` shows several Forms together as one chart, most important first, and checks the whole.
+
 The same chart under Altair's default theme and under gestalt's:
 
 | Altair default | gestalt |
@@ -60,7 +62,7 @@ A refusal goes to stderr with exit code 1, the same message the Python API gives
 
 ## Status
 
-gestalt is in development and not yet on PyPI. Done: seven Forms, the theme for light and dark backgrounds, `check()`, the docs site and the command line. Next: dashboards that arrange several Forms by importance into one checked Spec ([ADR 0013](docs/adr/0013-dashboards-are-one-spec-that-gestalt-arranges-from-forms.md)), then banking, then a 0.1 release. [`docs/plan.md`](docs/plan.md) holds the order and scope.
+gestalt is in development and not yet on PyPI. Done: seven Forms, the theme for light and dark backgrounds, `check()`, the docs site and the command line. In progress: dashboards that arrange several Forms by importance into one checked Spec ([ADR 0013](docs/adr/0013-dashboards-are-one-spec-that-gestalt-arranges-from-forms.md)). Next: banking, then a 0.1 release. [`docs/plan.md`](docs/plan.md) holds the order and scope.
 
 ## Development
 

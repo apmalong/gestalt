@@ -7,6 +7,7 @@ Importing the package registers the ``gestalt`` theme with Altair; call
 from gestalt.bars import bars
 from gestalt.bullet import bullet
 from gestalt.check import Problem, check
+from gestalt.dashboard import dashboard
 from gestalt.dots import dots
 from gestalt.form import FallbackWarning
 from gestalt.histogram import histogram
@@ -23,6 +24,7 @@ __all__ = [
     "bars",
     "bullet",
     "check",
+    "dashboard",
     "dots",
     "histogram",
     "lines",

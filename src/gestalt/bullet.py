@@ -54,7 +54,8 @@ def bullet(
     bands stay quiet behind the measure. Each row has its own x scale, as in Few's
     specification, because the rows of a bullet graph usually measure different things; so the
     rows are the Panels of a vertical concatenation, in the order of the data, not of a facet,
-    whose Panels share their scales (ADR 0007).
+    whose Panels share their scales (ADR 0007). Each row's width fills the container, as every
+    Form's does, so a bullet graph lines up with the Forms above and below it in a Dashboard.
 
     ``data`` has one row per bullet, so each name in ``y`` must be unique: aggregate first. The
     names are axis labels in ink rather than context gray, because they say what each bullet
@@ -102,7 +103,7 @@ def bullet(
     )
     bullets = [
         alt.layer(band_layer, measure, target_tick, data=data.iloc[[i]]).properties(
-            height=BAND_HEIGHT
+            width="container", height=BAND_HEIGHT
         )
         for i in range(len(data))
     ]
@@ -110,7 +111,7 @@ def bullet(
         x="independent", y="independent"
     )
     return verified(
-        finished(stacked, title),
+        finished(stacked, title, "bullet"),
         "bullet() draws only bullet graphs that pass check()",
     )
 

@@ -159,7 +159,7 @@ def slope(
         .properties(width="container", height=HEIGHT)
     )
     return verified(
-        finished(chart, title),
+        finished(chart, title, "slope"),
         "slope() names each series at both ends, but these names cannot all be placed legibly",
     )
 
