@@ -1,0 +1,123 @@
+"""Dashboards: Forms gestalt arranges into one Spec, in the order of importance given (ADR 0013)."""
+
+import json
+from collections.abc import Callable
+
+import altair as alt
+import pandas as pd
+import pytest
+
+import gestalt
+from gestalt.theme import TopLevel
+
+SALES = pd.DataFrame(
+    {
+        "month": pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-01"] * 2),
+        "region": ["North"] * 3 + ["South"] * 3,
+        "Sales index": [100, 104, 109, 100, 97, 95],
+    }
+)
+LAST_MONTH = pd.DataFrame({"region": ["North", "South"], "Sales index": [109, 95]})
+KPIS = pd.DataFrame(
+    {"kpi": ["Revenue", "Margin"], "actual": [80, 40], "goal": [90, 45]}
+    | {"poor": [50, 20], "fair": [75, 35], "good": [100, 50]}
+)
+
+EVERY_FORM: dict[str, Callable[[], TopLevel]] = {
+    "lines": lambda: gestalt.lines(SALES, x="month", y="Sales index", series="region"),
+    "bars": lambda: gestalt.bars(LAST_MONTH, x="Sales index", y="region"),
+    "dots": lambda: gestalt.dots(LAST_MONTH, x="Sales index", y="region"),
+    "scatter": lambda: gestalt.scatter(SALES, x="Sales index", y="Sales index"),
+    "slope": lambda: gestalt.slope(
+        SALES[SALES.month.dt.month < 3], x="month", y="Sales index", series="region"
+    ),
+    "histogram": lambda: gestalt.histogram(SALES, x="Sales index"),
+    "bullet": lambda: gestalt.bullet(
+        KPIS, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
+    ),
+}
+"""A chart from each Form, drawn from the tables above."""
+
+
+def test_forms_stack_into_one_spec_in_the_order_given() -> None:
+    trend = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+    latest = gestalt.bars(LAST_MONTH, x="Sales index", y="region")
+
+    spec = gestalt.dashboard(trend, latest).to_dict()
+
+    rows = spec["vconcat"]
+    assert ["month" in json.dumps(row) for row in rows] == [True, False]  # lines, then bars
+    assert "config" in spec
+    assert all("config" not in row for row in rows)
+    assert gestalt.check(gestalt.dashboard(trend, latest), widths=[390, 1280]) == []
+
+
+def test_the_title_heads_the_whole_a_step_up_the_typographic_scale() -> None:
+    trend = gestalt.lines(SALES, x="month", y="Sales index", series="region", title="Trend")
+
+    spec = gestalt.dashboard(trend, title="Sales").to_dict()
+
+    assert spec["title"] == {"text": "Sales", "fontSize": 21}
+    assert spec["vconcat"][0]["title"] == "Trend"  # a part keeps its Form's own title
+
+
+def test_no_parts_is_refused() -> None:
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) arranges Forms: it was given none; pass at least one Form\.$",
+    ):
+        gestalt.dashboard()
+
+
+def test_a_chart_no_form_drew_is_refused() -> None:
+    trend = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+    by_hand = alt.Chart(LAST_MONTH).mark_bar().encode(x="Sales index", y="region")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) arranges Forms: part 2 is not a chart a Form drew; draw it with a "
+        r"Form\.$",
+    ):
+        gestalt.dashboard(trend, by_hand)
+
+
+def test_a_form_changed_with_altair_is_still_a_form() -> None:
+    trend = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+
+    taller = trend.properties(height=200)
+
+    assert gestalt.dashboard(taller).to_dict()["vconcat"][0]["height"] == 200
+
+
+@pytest.mark.parametrize("form", sorted(EVERY_FORM))
+def test_every_form_draws_a_part(form: str) -> None:
+    part = EVERY_FORM[form]()
+
+    assert "vconcat" in gestalt.dashboard(part).to_dict()
+
+
+def test_parts_drawn_for_different_backgrounds_are_refused() -> None:
+    light = EVERY_FORM["bars"]()
+    gestalt.use_theme(dark=True)
+    dark = EVERY_FORM["dots"]()
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) draws for one background: part 1 was drawn for light and part 2 "
+        r"for dark; draw every part after the same use_theme\(\)\.$",
+    ):
+        gestalt.dashboard(light, dark)
+
+
+def test_a_dashboard_of_dark_parts_is_dark() -> None:
+    gestalt.use_theme(dark=True)
+
+    spec = gestalt.dashboard(EVERY_FORM["bars"](), EVERY_FORM["dots"]()).to_dict()
+
+    assert spec["config"]["background"] == gestalt.theme_config(dark=True)["config"]["background"]
+
+
+def test_stacked_parts_line_up_whatever_their_form() -> None:
+    parts = [EVERY_FORM[form]() for form in ("lines", "bars", "bullet")]
+
+    assert gestalt.check(gestalt.dashboard(*parts), widths=[390, 1280]) == []

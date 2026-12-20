@@ -1,0 +1,26 @@
+::: gestalt.dashboard.dashboard
+    options:
+      heading_level: 1
+      show_root_full_path: false
+
+## Example
+
+`sales` holds five regions' monthly sales index over two years, in the columns `month`, `region` and `Sales index`. `last_month` holds their sales index in the last month. `kpis` holds four KPIs, each with its actual value, its goal and the tops of its poor, fair and good ranges. The trend comes first, as the part that matters most:
+
+```python
+gestalt.dashboard(
+    gestalt.lines(sales, x="month", y="Sales index", series="region", title="Sales index by month"),
+    gestalt.bars(last_month, x="Sales index", y="region", title="Last month"),
+    gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]),
+    title="Sales",
+)
+```
+
+## Refusals
+
+`dashboard()` arranges only charts a Form drew, all for one background. It refuses, with a `ValueError` that says what to change:
+
+- no parts
+- a part no Form drew, such as a chart built with Altair alone; a Form's chart changed with Altair's own methods is still a part
+- parts drawn for different backgrounds, light and dark
+- a whole that fails `check()` at 390 and 1280px, with what `check()` found

@@ -145,7 +145,8 @@ def histogram(
         counts = _counted(values[x], edges)
         chart = panel(counts, strong, HEIGHT, int(counts[_COUNT].max()), labelled=True)
         return verified(
-            finished(chart, title), "histogram() draws only histograms that pass check()"
+            finished(chart, title, "histogram"),
+            "histogram() draws only histograms that pass check()",
         )
     present = set(values[series])
     groups = [group for group in categories(values[series]) if group in present]
@@ -164,7 +165,8 @@ def histogram(
         for i, (group, counts) in enumerate(zip(groups, counted, strict=True))
     ]
     return verified(
-        finished(stacked(panels), title), "histogram() draws only small multiples that pass check()"
+        finished(stacked(panels), title, "histogram"),
+        "histogram() draws only small multiples that pass check()",
     )
 
 

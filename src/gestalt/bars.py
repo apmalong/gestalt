@@ -152,7 +152,9 @@ def bars(
 
     if series is None:
         chart = bar_panel(data, last=True)
-        return verified(finished(chart, title), "bars() draws only bar charts that pass check()")
+        return verified(
+            finished(chart, title, "bars"), "bars() draws only bar charts that pass check()"
+        )
     groups = categories(data[series])
     last = len(groups) - 1
     subsets = [(i, group, data[data[series] == group]) for i, group in enumerate(groups)]
@@ -162,7 +164,7 @@ def bars(
         rows_drawn = [sparkbar_row(rows, i == 0, i == last, group) for i, group, rows in subsets]
         multiples = stacked(rows_drawn, spacing=ROW_GAP)
     return verified(
-        finished(multiples, title),
+        finished(multiples, title, "bars"),
         "bars() draws only small multiples that pass check()",
     )
 

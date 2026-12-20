@@ -113,13 +113,14 @@ def lines(
         raise ValueError(refusal)
     if refusal is not None:
         gray = rows(frame, x_axis, y_axis, y, series, dict.fromkeys(order, CONTEXT_GRAY))
-        return fallen_back(finished(gray, title), refusal, SMALL_MULTIPLES_INSTEAD)
+        return fallen_back(finished(gray, title, "lines"), refusal, SMALL_MULTIPLES_INSTEAD)
     colors = dict(zip(focus, _palette(), strict=False))
     line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     if small_multiples:
         stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
         return verified(
-            finished(stacked, title), "lines() draws only small multiples that pass check()"
+            finished(stacked, title, "lines"),
+            "lines() draws only small multiples that pass check()",
         )
     points: alt.Chart = (
         alt.Chart(frame)
@@ -128,7 +129,9 @@ def lines(
         .properties(width="container", height=HEIGHT)
     )
     if series is None:
-        return verified(finished(points, title), "lines() draws only lines that pass check()")
+        return verified(
+            finished(points, title, "lines"), "lines() draws only lines that pass check()"
+        )
     chart, context = points, []
     if highlight is not None:
         under, chart = focus_layers(points, focus, series)
@@ -141,9 +144,11 @@ def lines(
     )
     with_legend = chart.encode(color=color)
     return verified(
-        finished(named, title),
+        finished(named, title, "lines"),
         "lines() names each line at its end, but these names cannot all be placed legibly",
-        fallback=finished(alt.layer(*context, with_legend) if context else with_legend, title),
+        fallback=finished(
+            alt.layer(*context, with_legend) if context else with_legend, title, "lines"
+        ),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
 

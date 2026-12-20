@@ -10,6 +10,10 @@ from gestalt.field_names import escaped
 from gestalt.palettes import categorical
 from gestalt.theme import TopLevel, active_background, themed
 
+MARK = "gestalt"
+"""The key in a Spec's ``usermeta`` under which a Form names itself, so a part of a Dashboard is
+recognised the same way from Python and from the command line (ADR 0013)."""
+
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
 
@@ -78,8 +82,20 @@ def named(problem: Problem) -> str:
     return f"{problem.rule} ({', '.join(problem.items)})"
 
 
-def finished[C: TopLevel](chart: C, title: str | None) -> C:
-    """``chart`` carrying the theme for the active background and its title, if any, with every
-    column name escaped where Vega-Lite reads it as a field."""
+def finished[C: TopLevel](chart: C, title: str | None, form: str) -> C:
+    """``chart`` carrying the theme for the active background, its title, if any, and a mark
+    naming ``form``, the Form that drew it, with every column name escaped where Vega-Lite reads it
+    as a field."""
     themed_chart = themed(escaped(chart))
-    return themed_chart if title is None else cast(C, themed_chart.properties(title=title))
+    marked = cast(C, themed_chart.properties(usermeta={MARK: {"form": form}}))
+    return marked if title is None else cast(C, marked.properties(title=title))
+
+
+def form_of(chart: object) -> str | None:
+    """The name of the Form that drew ``chart``, from the mark it carries, or ``None`` for a chart
+    no Form drew."""
+    usermeta = getattr(chart, "usermeta", alt.Undefined)
+    if not isinstance(usermeta, dict):
+        return None
+    mark = usermeta.get(MARK)
+    return mark.get("form") if isinstance(mark, dict) else None

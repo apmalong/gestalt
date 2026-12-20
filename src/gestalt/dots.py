@@ -128,7 +128,7 @@ def dots(
 
     if series is None:
         return verified(
-            finished(panel(data, True, one_color), title),
+            finished(panel(data, True, one_color), title, "dots"),
             "dots() draws only dot plots that pass check()",
         )
     groups = categories(data[series])
@@ -146,7 +146,8 @@ def dots(
 
     if small_multiples:
         return verified(
-            finished(multiples(), title), "dots() draws only small multiples that pass check()"
+            finished(multiples(), title, "dots"),
+            "dots() draws only small multiples that pass check()",
         )
     order = _legend_order(data, x, y, series, rows[0])
     colored_series = order if focus is None else [s for s in order if s in focus]
@@ -154,10 +155,10 @@ def dots(
     if refusal is not None and focus is not None:
         raise ValueError(refusal)
     if refusal is not None:
-        return fallen_back(finished(multiples(), title), refusal, SMALL_MULTIPLES_INSTEAD)
+        return fallen_back(finished(multiples(), title, "dots"), refusal, SMALL_MULTIPLES_INSTEAD)
     color = series_color(series, order, colored_series)
     return verified(
-        finished(panel(data, True, {"color": color}), title),
+        finished(panel(data, True, {"color": color}), title, "dots"),
         "dots() draws only dot plots that pass check()",
     )
 

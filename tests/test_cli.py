@@ -662,7 +662,7 @@ def test_render_misused_exits_2(args: tuple[str, ...]) -> None:
 
 def test_render_draws_each_part_of_a_combined_chart_in_a_container_that_wide() -> None:
     whole = json.loads(bars_spec())
-    top = {"$schema", "config", "datasets"}  # what only a whole Spec holds
+    top = {"$schema", "config", "datasets", "usermeta"}  # what only a whole Spec holds
     part = {k: v for k, v in whole.items() if k not in top}
     side_by_side = {**{k: whole[k] for k in top & whole.keys()}, "hconcat": [part, part]}
 
