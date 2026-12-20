@@ -310,9 +310,22 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
     Marks are told apart through the descriptions Vega-Lite writes for screen readers, which
     ``aria: false`` turns off; the layout does not change.
     """
-    result: dict[str, Any] = vl_convert.vegalite_to_scenegraph(_without_aria(spec))["scenegraph"]
-    return result
+    return scene_and_width(spec)[0]
 
+
+def scene_and_width(spec: dict[str, Any]) -> tuple[dict[str, Any], float]:
+    """The scenegraph of a Vega-Lite spec, as ``scene`` draws it, and the width in px of the
+    whole drawing, axes, legends, titles and padding included."""
+    result = vl_convert.vegalite_to_scenegraph(_without_aria(spec))
+    root: dict[str, Any] = result["scenegraph"]
+    return root, float(result["width"])
+
+
+FIT = {"type": "fit-x", "contains": "padding"}
+"""The ``autosize`` that fits a chart's whole width, axes, legends, titles and padding included,
+inside its container. Vega-Lite asks for it on its own only for a single view or layer; a stack of
+views fits when its Spec asks for it, since its parts share one width. Views side by side do not:
+asked to fit, they are drawn 0px wide (ADR 0013)."""
 
 DEFAULT_WIDTH = 600
 """The width, in px, a container-width chart is drawn at when no other is given: gestalt's own
@@ -443,6 +456,16 @@ def at_width(spec: Any, width: int) -> Any:
     if isinstance(spec, list):
         return [at_width(v, width) for v in spec]
     return spec
+
+
+def fitted(spec: dict[str, Any], width: int) -> dict[str, Any]:
+    """``spec`` drawn in a container ``width`` px wide, as a page draws it: every width taken from
+    the container set to ``width``, and a single view or layer with no ``autosize`` of its own
+    fitted whole inside it, as Vega-Lite fits one by default. A stack of views fits only if its
+    Spec asks to (``FIT``)."""
+    fits = spec.get("width") == "container" and "autosize" not in spec
+    sized = at_width(spec, width)
+    return {"autosize": dict(FIT), **sized} if fits else sized
 
 
 def background(spec: dict[str, Any]) -> str:

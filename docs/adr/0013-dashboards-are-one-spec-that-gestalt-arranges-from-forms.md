@@ -62,6 +62,12 @@ splitting into rows is the only fallback, and it is silent, since nothing asked 
   container it is measured at; Section gaps clear the gaps inside them by 1.5x; side-by-side Panels
   share their top edge; parts of the same Form on the same fields share their ranges; and a value
   is drawn in one color throughout.
+- Vega-Lite fits a single view to its container by default, but a stack of views only when its
+  Spec asks, with `autosize: {"type": "fit-x", "contains": "padding"}`; without it each part's plot
+  takes the container's whole width and its axes spill past the edge. So every Form's Spec and
+  every Dashboard asks for it, and `check()` and `gestalt render` draw a Spec in a container as a
+  page does. Views side by side each take their own width, and asking them to fit draws nothing,
+  so a pair side by side needs widths of its own.
 - A Dashboard is static: it adds no tooltips, selections or filters. Tooltips on Forms, page layout
   around Specs and key-figure tiles are out of scope.
 - Desktop Dashboards are tall, by the choice of one Spec checked at a phone's width too.

@@ -26,6 +26,7 @@ Rule = Literal[
     "shared scales",
     "panel height",
     "range frame",
+    "fits its container",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -33,6 +34,7 @@ MIN_TEXT_CONTRAST = 4.5  # WCAG 2.1, success criterion 1.4.3 (contrast of text),
 MIN_SEPARATION = 10.0  # CIEDE2000 ΔE between categorical colors and diverging ends (ADR 0001)
 MIN_PROXIMITY = 1.5  # Gestalt proximity, for labels and for gutters (ADR 0004)
 MAX_MISALIGNMENT = 1.0  # px between edges that Panels should share: gestalt's own (ADR 0004)
+MAX_OVERFLOW = 1.0  # px a chart may run past its container: gestalt's own, as for alignment
 MAX_FRAME_GAP = 1.0  # px between a range frame's end and the data's: gestalt's own (ADR 0009)
 MIN_PANEL_HEIGHT = 24  # px; Heer, Kong & Agrawala, "Sizing the horizon" (2009)
 MAX_ARM_IMBALANCE = 5.0  # CIELAB L* between mirrored stops of a diverging ramp (ADR 0001)
@@ -69,8 +71,9 @@ def check(
     """Return every rule the palette or chart breaks; an empty list means it passes.
 
     A chart is drawn by Vega (through vl-convert) and measured. One whose width is
-    ``"container"``, at its top or in its views, is drawn at each of ``widths`` px
-    (``layout.DEFAULT_WIDTH`` by default); any other chart at its own size. Legend order does not
+    ``"container"``, at its top or in its views, is drawn in a container of each of ``widths`` px
+    (``layout.DEFAULT_WIDTH`` by default) as a page draws it (``layout.fitted``), and held to
+    fitting it; any other chart is drawn at its own size. Legend order does not
     depend on the width, so it is measured on the first drawing only and reported with ``width``
     ``None``; so is panel height, since a Panel's height does not change with the width, and shared
     scales, which is read from the spec.
@@ -82,9 +85,11 @@ def check(
         sizes: list[int | None] = [None]
     else:
         sizes = [widths] if isinstance(widths, int) else list(widths)
-    drawings = [(w, spec if w is None else layout.at_width(spec, w)) for w in sizes]
-    scenes = [(w, drawn, layout.scene(drawn)) for w, drawn in drawings]
-    problems = [p for w, drawn, root in scenes for p in _layout(drawn, root, w)]
+    drawings = [(w, spec if w is None else layout.fitted(spec, w)) for w in sizes]
+    scenes = [(w, drawn, *layout.scene_and_width(drawn)) for w, drawn in drawings]
+    problems = [
+        p for w, drawn, root, extent in scenes for p in _layout(drawn, root, w) + _fit(extent, w)
+    ]
     # Line ends sit at the same heights at every width: legend order is measured once.
     first = scenes[0][2]
     return problems + _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
@@ -135,6 +140,20 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
                 _problem("label contrast", (label.name,), round(ratio, 2), MIN_TEXT_CONTRAST, width)
             )
     return problems + _panel_problems(root, width) + _range_frames(root, width)
+
+
+def _fit(extent: float, width: int | None) -> list[Problem]:
+    """Fits its container: a chart that takes its width from its container is drawn no wider
+    than it, axes, legends and titles included, so the reader never scrolls across to see all of
+    it, as WCAG 2.1 asks of text (success criterion 1.4.10, reflow; it exempts content that needs
+    a two-dimensional layout, such as charts, so holding charts to it is gestalt's own choice). A
+    chart of its own size is not held to it. The 1px allowed is gestalt's own.
+    Vega-Lite fits a single view to its container by default; a stack of views fits only when its
+    Spec asks to, with ``autosize: {"type": "fit-x", "contains": "padding"}`` (ADR 0013).
+    """
+    if width is None or extent <= width + MAX_OVERFLOW:
+        return []
+    return [_problem("fits its container", ("chart",), _px(extent), width, width)]
 
 
 def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:

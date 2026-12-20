@@ -43,7 +43,7 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
             )
     config = parts[0].config
     rows = [_bare(part) for part in parts]
-    chart = alt.vconcat(*rows, spacing=SPACING[2])
+    chart = alt.vconcat(*rows, spacing=SPACING[2], autosize=dict(layout.FIT))
     chart.config = config
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
@@ -51,11 +51,12 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
 
 
 def _bare[C: TopLevel](part: C) -> C:
-    """A copy of ``part`` without its theme config and the tag naming its Form, which a
-    concatenation holds only at its top."""
+    """A copy of ``part`` without its theme config, the tag naming its Form and its fit to the
+    container, which a concatenation holds only at its top."""
     copy = cast(C, part.copy())
     copy.config = alt.Undefined
     copy.usermeta = alt.Undefined
+    copy.autosize = alt.Undefined
     return copy
 
 

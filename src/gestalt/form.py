@@ -7,6 +7,7 @@ import altair as alt
 
 from gestalt.check import Problem, check
 from gestalt.field_names import escaped
+from gestalt.layout import FIT
 from gestalt.palettes import categorical
 from gestalt.theme import TopLevel, active_background, themed
 
@@ -87,9 +88,12 @@ def named(problem: Problem) -> str:
 def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
     """``chart`` carrying the theme for the active background, its title, if any, and a tag
     naming ``form``, the Form that drew it, with every column name escaped where Vega-Lite reads it
-    as a field."""
+    as a field. It fits its container's width, as a combined chart does only when asked (ADR
+    0013)."""
     themed_chart = themed(escaped(chart))
-    tagged = cast(C, themed_chart.properties(usermeta={FORM_TAG: {"form": form}}))
+    tagged = cast(
+        C, themed_chart.properties(usermeta={FORM_TAG: {"form": form}}, autosize=dict(FIT))
+    )
     return tagged if title is None else cast(C, tagged.properties(title=title))
 
 
