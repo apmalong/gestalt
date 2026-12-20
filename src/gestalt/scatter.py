@@ -14,6 +14,7 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_series,
+    require_series_values,
 )
 from gestalt.form import (
     SMALL_MULTIPLES_INSTEAD,
@@ -74,15 +75,19 @@ def scatter(
     ``highlight`` names the series in Focus, in color, and leaves the rest in Context gray (Few,
     *Now You See It*, 2009); without a series there is nothing to name, and it is refused. The
     chart carries the gestalt theme for the background ``use_theme()`` chose.
+
+    ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
+    so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("scatter", data, [x, y] if series is None else [x, y, series])
+    require_series("scatter", series, highlight=highlight, small_multiples=small_multiples)
+    require_series_values("scatter", data, series)
     for field in (x, y):
         if field_type(data[field]) == "temporal":
             raise ValueError(
                 f"scatter() places points by two quantities: {field!r} holds dates; use lines()."
             )
     require_numbers("scatter", data, [x, y])
-    require_series("scatter", highlight, series)
     background = active_background()
     ink, strong = INK[background], highlight_color(background == "dark")
 

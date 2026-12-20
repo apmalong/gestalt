@@ -15,7 +15,7 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_series,
-    require_small_multiples,
+    require_series_values,
 )
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
@@ -85,11 +85,20 @@ def histogram(
     names the series in Focus, in the Highlight (Few, *Now You See It*, 2009); without a series
     there is nothing to name, and it is refused. The chart carries the gestalt theme for the
     background ``use_theme()`` chose.
+
+    ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
+    so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("histogram", data, [x] if series is None else [x, series])
     require_numbers("histogram", data, [x])
-    require_small_multiples("histogram", series, small_multiples)
-    require_series("histogram", highlight, series)
+    require_series(
+        "histogram",
+        series,
+        highlight=highlight,
+        small_multiples=small_multiples,
+        multiples_only=True,
+    )
+    require_series_values("histogram", data, series)
     if np.isinf(data[x]).any():
         raise ValueError(
             f"histogram() counts finite values: {x!r} holds an infinity; drop it from the data."

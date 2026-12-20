@@ -38,21 +38,44 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
             )
 
 
-def require_small_multiples(form: str, series: str | None, small_multiples: bool) -> None:
-    """Refuse a ``series`` without ``small_multiples=True``, for a Form that draws a series only
-    as small multiples."""
-    if series is not None and not small_multiples:
+def require_series(
+    form: str,
+    series: str | None,
+    *,
+    highlight: object = None,
+    small_multiples: bool = False,
+    multiples_only: bool = False,
+) -> None:
+    """Refuse, without a ``series``, a ``highlight`` (for a Form whose Focus is a series) or
+    ``small_multiples=True`` (for a Form that draws a Panel per series); and, for a Form that
+    draws a series only as small multiples (``multiples_only``), a ``series`` without
+    ``small_multiples=True``."""
+    if series is not None:
+        if multiples_only and not small_multiples:
+            raise ValueError(
+                f"{form}() draws a series only as small multiples: series= was given without "
+                "small_multiples=True; pass small_multiples=True."
+            )
+        return
+    if highlight is not None:
         raise ValueError(
-            f"{form}() draws a series as small multiples: series={series!r} was given alone; "
-            "pass small_multiples=True."
+            f"{form}() puts a series in Focus: highlight= was given without series=; pass series=."
+        )
+    if small_multiples:
+        raise ValueError(
+            f"{form}() draws a Panel per series: small_multiples=True was given without series=; "
+            "pass series=."
         )
 
 
-def require_series(form: str, highlight: object, series: str | None) -> None:
-    """Refuse a ``highlight`` without a ``series``, for a Form whose Focus is a series."""
-    if highlight is not None and series is None:
+def require_series_values(form: str, data: pd.DataFrame, series: str | None) -> None:
+    """Refuse a ``series`` column holding missing values: a series is named by its value."""
+    missing = 0 if series is None else int(data[series].isna().sum())
+    if missing:
+        values = "value" if missing == 1 else "values"
         raise ValueError(
-            f"{form}() puts a series in Focus: highlight= was given without series=; pass series=."
+            f"{form}() names each series by its value: series column {series!r} holds {missing} "
+            f"missing {values}; fill or drop them."
         )
 
 

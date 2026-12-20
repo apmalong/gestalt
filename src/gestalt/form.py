@@ -15,7 +15,8 @@ WIDTHS = (390, 1280)
 
 
 SMALL_MULTIPLES_INSTEAD = (
-    "gestalt drew small multiples instead; pass small_multiples=True to ask for this."
+    "gestalt drew small multiples instead; pass small_multiples=True to ask for this, or draw "
+    "fewer series."
 )
 """What a ``FallbackWarning`` says a Form drew for more series than colors (ADR 0006, 0007)."""
 
@@ -52,16 +53,18 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
 
 def too_many_colors(form: str, colored: list[Any], highlighted: bool) -> str | None:
     """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
-    if they can: the reader could not tell apart more than the palette has."""
+    if they can: the reader could not tell apart more than the palette has. With a Focus
+    (``highlighted``) it is a refusal that says to highlight fewer; without one it is the start
+    of a ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
     background = active_background()
     palette = categorical(background == "dark").colors
     if len(colored) <= len(palette):
         return None
-    fix = "highlight fewer" if highlighted else "pass highlight= to focus on a few"
-    return (
+    found = (
         f"{form}() tells series apart by color: {len(colored)} series is more than the "
-        f"{len(palette)} colors of the {background} palette; {fix}."
+        f"{len(palette)} colors of the {background} palette"
     )
+    return f"{found}; highlight fewer." if highlighted else f"{found}."
 
 
 def _described(problems: list[Problem]) -> str:

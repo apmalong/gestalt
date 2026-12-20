@@ -143,8 +143,8 @@ def test_a_series_draws_small_multiples_on_shared_bins_in_gray_unless_in_focus()
         ),
         (
             {"series": "line"},
-            "histogram() draws a series as small multiples: series='line' was given alone; "
-            "pass small_multiples=True.",
+            "histogram() draws a series only as small multiples: series= was given without "
+            "small_multiples=True; pass small_multiples=True.",
         ),
         (
             {"highlight": "Red"},

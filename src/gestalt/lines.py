@@ -15,6 +15,8 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_one_row_per,
+    require_series,
+    require_series_values,
 )
 from gestalt.form import SMALL_MULTIPLES_INSTEAD, fallen_back, finished, too_many_colors, verified
 from gestalt.label import LAST, with_end_labels
@@ -80,10 +82,12 @@ def lines(
     order the lines end (``small_multiples.rows``; ADR 0007): what Tufte calls sparklines, drawn
     to be compared. Every line is gray but those in Focus. Without a series it draws one row.
     The chart carries the gestalt theme for the background ``use_theme()`` chose.
+
+    A series column holding missing values is refused, since a series is named by its value.
     """
-    if series is None and highlight is not None:
-        raise ValueError("lines() highlights one of the series: there is no series=; pass one.")
     require_columns("lines", data, [x, y] if series is None else [x, y, series])
+    require_series("lines", series, highlight=highlight)
+    require_series_values("lines", data, series)
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)

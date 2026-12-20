@@ -134,7 +134,11 @@ def many_series(count: int) -> pd.DataFrame:
 def test_more_series_than_colors_fall_back_to_small_multiples_each_with_its_frame(
     dark: bool,
 ) -> None:
-    with pytest.warns(gestalt.FallbackWarning, match="pass small_multiples=True to ask for this"):
+    advice = (
+        "palette. gestalt drew small multiples instead; pass small_multiples=True to ask for "
+        "this, or draw fewer series."
+    )
+    with pytest.warns(gestalt.FallbackWarning, match=re.escape(advice) + "$"):
         chart = gestalt.scatter(many_series(8), x="weight", y="mpg", series="batch")
 
     panels = chart.to_dict()["vconcat"]

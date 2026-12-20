@@ -15,6 +15,8 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_one_row_per,
+    require_series,
+    require_series_values,
 )
 from gestalt.form import (
     SMALL_MULTIPLES_INSTEAD,
@@ -71,8 +73,13 @@ def dots(
     there is a series, otherwise the names: Few, *Now You See It* (2009), the data that matters
     in a strong color and the rest in Context gray. The chart carries the gestalt theme for the
     background ``use_theme()`` chose.
+
+    ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
+    so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("dots", data, [x, y] if series is None else [x, y, series])
+    require_series("dots", series, small_multiples=small_multiples)
+    require_series_values("dots", data, series)
     _require_names_on_y(data, x, y)
     require_one_row_per("dots", data, [y] if series is None else [y, series])
     require_numbers("dots", data, [x])
