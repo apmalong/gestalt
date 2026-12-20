@@ -153,6 +153,22 @@ The fixed set of distances gestalt spaces things by. Inside a Group takes one st
 at least the next step up.
 _Avoid_: Spacing tokens, grid
 
+## Composition
+
+**Dashboard**:
+Several Forms shown together as one chart under a title, placed by gestalt in the order of
+importance their maker gives them.
+_Avoid_: Composition, layout, report, page
+
+**Part**:
+One of the charts a Dashboard is made of: a Form, or a Section.
+_Avoid_: View, tile, widget, component, panel (a Part may hold several Panels)
+
+**Section**:
+A Dashboard inside another, holding Parts that belong together; its title is the Section's
+heading.
+_Avoid_: Group (a Group is any set a reader should see as one), sub-dashboard
+
 ## Command line
 
 **Spec**:
