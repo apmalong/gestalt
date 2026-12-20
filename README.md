@@ -20,6 +20,12 @@ gestalt needs Python 3.12 or newer. Install it from GitHub:
 pip install git+https://github.com/apmalong/gestalt
 ```
 
+The `gestalt` command reads Parquet tables with pyarrow. To install it as well:
+
+```sh
+pip install "gestalt[parquet] @ git+https://github.com/apmalong/gestalt"
+```
+
 ## A first chart
 
 ```python
