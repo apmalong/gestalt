@@ -325,3 +325,48 @@ def test_a_background_changed_with_altair_is_named_by_its_color() -> None:
         r"for #ff0000; draw every part after the same use_theme\(\)\.$",
     ):
         gestalt.dashboard(light, red)
+
+
+def bare(chart: TopLevel) -> TopLevel:
+    """``chart`` without what only a whole chart holds, so Altair can stack it by hand."""
+    copy = chart.copy()
+    copy.autosize = copy.config = copy.usermeta = alt.Undefined
+    return copy
+
+
+def ranges_of(chart: TopLevel) -> dict[tuple[str, str], tuple[float, float]]:
+    """The range each view of a Dashboard draws x and y over, held to one range or not."""
+    spec = layout.fitted(chart.to_dict(), 600)
+    return {
+        (ranged.view, ranged.channel): ranged.domain
+        for group in layout.shared_ranges(spec)
+        for ranged in group
+    }
+
+
+def test_parts_of_the_same_form_on_the_same_fields_share_their_ranges() -> None:
+    lower = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+    higher = gestalt.lines(
+        SALES.assign(**{"Sales index": SALES["Sales index"] * 2}),
+        x="month",
+        y="Sales index",
+        series="region",
+    )
+    apart = ranges_of(alt.vconcat(bare(lower), bare(higher)))
+    assert apart[("view 1", "y")] != apart[("view 2", "y")]  # alone, each its own
+
+    whole = gestalt.dashboard(lower, higher)
+
+    drawn = ranges_of(whole)
+    assert drawn[("view 1", "y")] == drawn[("view 2", "y")]
+    assert drawn[("view 1", "y")][0] <= 95 and drawn[("view 1", "y")][1] >= 218
+    assert gestalt.check(whole, widths=[390, 1280]) == []
+
+
+def test_parts_of_different_forms_on_the_same_fields_keep_their_own_ranges() -> None:
+    trend = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+    latest = gestalt.dots(LAST_MONTH, x="Sales index", y="region")
+
+    whole = gestalt.dashboard(trend, latest)
+
+    assert ranges_of(whole) == {}

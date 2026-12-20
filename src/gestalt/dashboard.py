@@ -87,11 +87,62 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
     _one_color_per_value(chart)
+    _one_range_per_chart(chart)
     drawn = chart.vconcat
     inner = [row for row, held in zip(drawn, sections, strict=True) if held is not None]
     titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
     _on_left_edge(chart, cast(list[TopLevel], titled))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
+
+
+def _one_range_per_chart(chart: alt.VConcatChart) -> None:
+    """Draw the parts of the same Form on the same fields over one range on each axis, the
+    smallest that holds every one of theirs, so they compare by position as a facet's Panels do:
+    Tufte's constancy of design (*Envisioning Information*, 1990, ch. 4; ADR 0013). Parts of
+    different Forms keep their own ranges, and so do a bullet graph's rows."""
+    views = dict(_views(chart, ""))
+    for group in layout.shared_ranges(layout.fitted(chart.to_dict(), layout.DEFAULT_WIDTH)):
+        domain = [min(r.domain[0] for r in group), max(r.domain[1] for r in group)]
+        for ranged in group:
+            for drawn in _drawings(views[ranged.prefix]):
+                _set_domain(drawn, ranged.channel, domain)
+
+
+def _views(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
+    """Each view of ``node`` that is not a concatenation, by its place in Vega-Lite's names
+    (``concat_1_concat_0_``), as ``layout.shared_ranges`` names it."""
+    for key in ("vconcat", "hconcat", "concat"):
+        children = getattr(node, key, alt.Undefined)
+        if isinstance(children, list):
+            for i, child in enumerate(children):
+                yield from _views(child, f"{prefix}concat_{i}_")
+            return
+    yield prefix, node
+
+
+def _drawings(node: Any) -> Iterator[Any]:
+    """``node`` and each layer or faceted chart inside it: everything that may encode x or y."""
+    yield node
+    for child in getattr(node, "layer", None) or []:
+        yield from _drawings(child)
+    spec = getattr(node, "spec", alt.Undefined)
+    if isinstance(spec, alt.SchemaBase):
+        yield from _drawings(spec)
+
+
+def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
+    """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes one."""
+    encoding = getattr(drawing, "encoding", alt.Undefined)
+    encoded = (
+        getattr(encoding, channel, alt.Undefined) if isinstance(encoding, alt.SchemaBase) else None
+    )
+    if not isinstance(encoded, alt.SchemaBase):
+        return
+    scale = getattr(encoded, "scale", alt.Undefined)
+    if scale is alt.Undefined:
+        encoded.scale = alt.Scale(domain=domain)
+    elif isinstance(scale, alt.SchemaBase):
+        scale.domain = domain
 
 
 def _bare[C: TopLevel](part: C) -> C:

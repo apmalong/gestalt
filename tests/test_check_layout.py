@@ -1,3 +1,5 @@
+from typing import Literal
+
 import altair as alt
 import pandas as pd
 import pytest
@@ -354,6 +356,42 @@ def test_a_legend_is_held_to_the_order_of_the_lines_in_its_own_view_only() -> No
     ).resolve_scale(color="independent")
 
     assert [p.rule for p in check(chart) if p.rule == "legend order"] == []
+
+
+def sales(values: list[int], mark: Literal["line", "point"] = "line") -> alt.Chart:
+    """Sales over two months, drawn with ``mark``."""
+    data = pd.DataFrame({"month": pd.to_datetime(["2026-01-01", "2026-02-01"]), "sales": values})
+    chart = alt.Chart(data, mark=mark).encode(x="month:T", y="sales:Q")
+    sized: alt.Chart = chart.properties(width=100, height=60)
+    return sized
+
+
+def test_one_chart_twice_on_different_ranges_is_a_shared_ranges_problem() -> None:
+    chart = alt.vconcat(sales([1, 5]), sales([10, 50]), spacing=40)
+
+    problems = [p for p in check(chart) if p.rule == "shared ranges"]
+
+    assert [(p.items, p.measured, p.threshold, p.width) for p in problems] == [
+        (("y", "view 1", "view 2"), 2, 1, None)
+    ]
+
+
+def test_one_chart_twice_on_the_same_ranges_passes() -> None:
+    chart = alt.vconcat(sales([1, 5]), sales([2, 5]), spacing=40)
+
+    assert [p for p in check(chart) if p.rule == "shared ranges"] == []
+
+
+def test_different_charts_on_the_same_fields_keep_their_own_ranges() -> None:
+    chart = alt.vconcat(sales([1, 5]), sales([10, 50], mark="point"), spacing=40)
+
+    assert [p for p in check(chart) if p.rule == "shared ranges"] == []
+
+
+def test_views_resolved_as_independent_keep_their_own_ranges() -> None:
+    chart = alt.vconcat(sales([1, 5]), sales([10, 50]), spacing=40).resolve_scale(y="independent")
+
+    assert [p for p in check(chart) if p.rule == "shared ranges"] == []
 
 
 def test_row_names_farther_from_their_panel_than_the_gutter_are_a_gutter_problem() -> None:

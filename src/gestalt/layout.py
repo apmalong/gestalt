@@ -487,6 +487,150 @@ def _drawn_color(item: dict[str, Any]) -> str | None:
     return stroke if isinstance(stroke, str) else None
 
 
+class Ranged(NamedTuple):
+    """The range one view of a concatenation draws a channel over: the view, named by where it
+    sits (``view 2.1``), its place in Vega-Lite's names (``concat_1_concat_0_``), the channel,
+    and the ends of its scale's domain, dates in ms."""
+
+    view: str
+    prefix: str
+    channel: Literal["x", "y"]
+    domain: tuple[float, float]
+
+
+def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
+    """The views of the chart's concatenation that should draw a channel over one range: views of
+    the same chart, the same marks on the same x and y fields, whose nearest common concatenation
+    does not resolve the channel's scale as independent, as a bullet graph does for its rows.
+    Each group holds two or more views, on a continuous scale: a range of numbers or dates."""
+    domains = _domains(spec)
+    groups: dict[tuple[Any, ...], list[tuple[Ranged, tuple[int, ...]]]] = {}
+    for prefix, leaf, ancestors in _leaves(spec, "", ()):
+        for channel in ("x", "y"):
+            domain = next(
+                (domains[name] for name in _scale_names(prefix, channel) if name in domains), None
+            )
+            if domain is not None:
+                place = ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)_", prefix))
+                ranged = Ranged(f"view {place}", prefix, channel, domain)
+                key = (channel, _drawing(leaf, {}))
+                groups.setdefault(key, []).append((ranged, tuple(map(id, ancestors))))
+    held = []
+    for members in groups.values():
+        for group in _apart(members, spec):
+            if len(group) > 1:
+                held.append(group)
+    return held
+
+
+_CONCATS = ("vconcat", "hconcat", "concat")
+
+
+def _leaves(
+    spec: dict[str, Any], prefix: str, ancestors: tuple[dict[str, Any], ...]
+) -> Iterator[tuple[str, dict[str, Any], tuple[dict[str, Any], ...]]]:
+    """Each view that is not itself a concatenation, with its place in Vega-Lite's names and the
+    concatenations it sits in, outermost first."""
+    for key in _CONCATS:
+        if key in spec:
+            for i, child in enumerate(spec[key]):
+                yield from _leaves(child, f"{prefix}concat_{i}_", (*ancestors, spec))
+            return
+    yield prefix, spec, ancestors
+
+
+def _drawing(spec: dict[str, Any], encoding: dict[str, Any]) -> tuple[Any, ...]:
+    """What a view draws, to tell one chart from another: its marks and the fields on its x and
+    y, each layer taking its parent's encoding."""
+    shared = {**encoding, **spec.get("encoding", {})}
+    marks: set[str] = set()
+    fields: set[tuple[str, str]] = set()
+    mark = spec.get("mark")
+    if mark is not None:
+        marks.add(mark if isinstance(mark, str) else str(mark.get("type")))
+        fields |= {
+            (c, str(shared[c]["field"]))
+            for c in ("x", "y")
+            if isinstance(shared.get(c), dict) and "field" in shared[c]
+        }
+    for child in [*spec.get("layer", []), *([spec["spec"]] if "spec" in spec else [])]:
+        child_marks, child_fields = _drawing(child, shared)
+        marks |= set(child_marks)
+        fields |= set(child_fields)
+    return tuple(sorted(marks)), tuple(sorted(fields))
+
+
+def _scale_names(prefix: str, channel: str) -> list[str]:
+    """The names of the scales a view at ``prefix`` may draw ``channel`` with, its own first,
+    then each concatenation's it sits in that shares it."""
+    steps = re.findall(r"concat_\d+_", prefix)
+    return ["".join(steps[:k]) + channel for k in range(len(steps), -1, -1)]
+
+
+def _apart(
+    members: list[tuple[Ranged, tuple[int, ...]]], spec: dict[str, Any]
+) -> list[list[Ranged]]:
+    """``members`` split where their nearest common concatenation resolves the channel's scale as
+    independent: views on either side keep their own ranges."""
+    concats = {id(node): node for _, node, ancestors in _leaves(spec, "", ()) for node in ancestors}
+    groups: list[list[tuple[Ranged, tuple[int, ...]]]] = []
+    for member in members:
+        for group in groups:
+            if all(not _independent(member, other, concats) for other in group):
+                group.append(member)
+                break
+        else:
+            groups.append([member])
+    return [[ranged for ranged, _ in group] for group in groups]
+
+
+def _independent(
+    a: tuple[Ranged, tuple[int, ...]],
+    b: tuple[Ranged, tuple[int, ...]],
+    concats: dict[int, dict[str, Any]],
+) -> bool:
+    common = [x for x, y in zip(a[1], b[1], strict=False) if x == y]
+    if not common:
+        return False
+    resolve = concats[common[-1]].get("resolve", {}).get("scale", {})
+    return bool(resolve.get(a[0].channel) == "independent")
+
+
+_CONTINUOUS = frozenset({"linear", "log", "pow", "sqrt", "symlog", "time", "utc"})
+"""Vega's scale types that map a range of numbers or dates, not a set of names."""
+
+
+def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """The ends of each continuous scale's domain as Vega computes it from the data, by the
+    scale's name: Vega draws each as a text item, since a scenegraph holds no scales."""
+    vega = vl_convert.vegalite_to_vega(_without_aria(spec))
+    names = [s["name"] for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
+    vega["marks"] = [
+        *vega.get("marks", []),
+        *(
+            {
+                "type": "text",
+                "name": f"gestalt_domain_{name}",
+                "encode": {
+                    "enter": {
+                        "text": {
+                            "signal": f"(+domain('{name}')[0]) + '|' + (+peek(domain('{name}')))"
+                        }
+                    }
+                },
+            }
+            for name in names
+        ),
+    ]
+    found: dict[str, tuple[float, float]] = {}
+    for mark, _, _ in _marks(vl_convert.vega_to_scenegraph(vega)["scenegraph"]):
+        name = str(mark.get("name", ""))
+        if name.startswith("gestalt_domain_") and mark.get("items"):
+            low, high = str(mark["items"][0].get("text", "")).split("|")
+            found[name.removeprefix("gestalt_domain_")] = (float(low), float(high))
+    return found
+
+
 def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
     """Each legend's entries, in the legend's own order. Vega fills a legend down each column in
     turn, so its order is column by column: top to bottom in one column, left to right in one
