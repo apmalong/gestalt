@@ -131,3 +131,13 @@ def test_a_table_is_read_as_utf_8() -> None:
 
     assert drawn.returncode == 0
     assert "Zürich" in json.dumps(spec(drawn.stdout), ensure_ascii=False)
+
+
+def test_a_column_of_iso_dates_is_read_as_dates() -> None:
+    months = "month,sales\n2026-01-01,3\n2026-02-01,5\n2026-03-01,4\n"
+    drawn = gestalt_command("lines", "--x", "month", "--y", "sales", stdin=months)
+
+    assert drawn.returncode == 0
+    table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
+    gestalt.use_theme()
+    assert spec(drawn.stdout) == gestalt.lines(table, "month", "sales").to_dict()

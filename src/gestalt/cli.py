@@ -47,7 +47,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     form: Form = arguments.pop("form")
     dark: bool = arguments.pop("dark")
     try:
-        data = pd.read_csv(sys.stdin.buffer)  # UTF-8, whatever the console's code page
+        data = _with_dates(pd.read_csv(sys.stdin.buffer))  # UTF-8, whatever the code page
     except (pd.errors.EmptyDataError, pd.errors.ParserError) as error:
         _write(sys.stderr, f"gestalt reads a CSV table on stdin: {error}")
         return REFUSED
@@ -65,6 +65,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         _write(sys.stderr, str(warning.message))
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
     return 0
+
+
+def _with_dates(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` with each column of text whose every value is an ISO 8601 date or time read as
+    dates, since a CSV carries no types. Only ISO 8601 is read, so ``01/02/2026`` (January or
+    February) is never guessed."""
+    dates = {}
+    for name in table.columns:
+        column = table[name]
+        if pd.api.types.is_string_dtype(column) and column.notna().any():
+            try:
+                dates[name] = pd.to_datetime(column, format="ISO8601")
+            except (ValueError, TypeError):
+                continue
+    return table.assign(**dates)
 
 
 def _write(stream: TextIO, line: str) -> None:
