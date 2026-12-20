@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import altair as alt
 import pandas as pd
 import pytest
 
@@ -441,3 +442,87 @@ def test_a_directory_is_a_misuse(tmp_path: Path) -> None:
     assert misused.returncode == 2
     assert misused.stderr.startswith("usage: gestalt bars")
     assert f"cannot read {tmp_path}" in misused.stderr
+
+
+def labelled(names: dict[str, int], width: int | str = 200) -> alt.Chart:
+    """Text marks naming each of ``names`` at its x, on a scale from 0, one row high."""
+    rows = pd.DataFrame({"x": names.values(), "y": 1, "name": names.keys()})
+    chart = alt.Chart(rows).mark_text().encode(x="x:Q", y="y:Q", text="name:N")
+    sized: alt.Chart = chart.properties(width=width, height=100)
+    return sized
+
+
+@pytest.mark.parametrize(
+    "drawn",
+    [BARS, ("lines", "--x", "quarter", "--y", "sales", "--series", "region", "--small-multiples")],
+    ids=["bars", "small multiples"],
+)
+def test_check_passes_a_passing_spec_through_unchanged(drawn: tuple[str, ...]) -> None:
+    table = LATEST if drawn == BARS else SALES
+    made = gestalt_command(*drawn, stdin=table)
+
+    checked = gestalt_command("check", stdin=made.stdout)
+
+    assert (checked.returncode, checked.stderr) == (0, "")
+    assert checked.stdout == made.stdout
+
+
+def test_check_writes_each_problem_on_a_line_of_stderr_and_nothing_on_stdout() -> None:
+    chart = labelled({"East": 1, "North": 1})  # one drawn on the other
+    (overlap,) = gestalt.check(chart)
+
+    checked = gestalt_command("check", stdin=chart.to_json())
+
+    assert (checked.returncode, checked.stdout) == (1, "")
+    assert checked.stderr == (
+        f"overlap: label 'East', label 'North': measured {overlap.measured:g}, threshold 0\n"
+    )
+
+
+def test_check_measures_a_chart_that_fills_its_container_at_each_width() -> None:
+    # "Central" and "Northeast", their anchors half the width apart, fit at 390px and 1280px
+    # but not at 60px.
+    chart = labelled({"Central": 1, "Northeast": 2}, width="container")
+    (overlap,) = gestalt.check(chart, widths=60)
+
+    default = gestalt_command("check", stdin=chart.to_json())
+    narrow = gestalt_command("check", "--width", "60", "--width", "600", stdin=chart.to_json())
+
+    assert (default.returncode, default.stderr) == (0, "")
+    assert (narrow.returncode, narrow.stdout) == (1, "")
+    assert narrow.stderr == (
+        "overlap at 60px: label 'Central', label 'Northeast': "
+        f"measured {overlap.measured:g}, threshold 0\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("stdin", "reason"),
+    [
+        ("", "stdin was empty; pipe a Spec in."),
+        ("region,sales\n", "it is not JSON; pipe in a Spec, such as a Form Command writes."),
+        (
+            '{"region": "East"}',
+            "it is not Vega-Lite; pipe in a Spec, such as a Form Command writes.",
+        ),
+        (
+            json.dumps({**labelled({"East": 1}).to_dict(), "data": {"url": "https://example.com"}}),
+            "it fetches its data from a URL; pipe in a Spec that holds its data, such as a Form "
+            "Command writes.",
+        ),
+    ],
+    ids=["empty", "not JSON", "not Vega-Lite", "fetches its data"],
+)
+def test_check_refuses_what_is_not_a_spec(stdin: str, reason: str) -> None:
+    refused = gestalt_command("check", stdin=stdin)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == f"gestalt check reads a Spec on stdin: {reason}\n"
+
+
+@pytest.mark.parametrize("width", ["0", "wide"])
+def test_check_at_a_width_that_is_not_a_whole_number_of_pixels_is_a_misuse(width: str) -> None:
+    misused = gestalt_command("check", "--width", width, stdin=labelled({"East": 1}).to_json())
+
+    assert (misused.returncode, misused.stdout) == (2, "")
+    assert misused.stderr.startswith("usage: gestalt check")

@@ -1,5 +1,6 @@
 """The ``gestalt`` command line: one Command per Form, reading a table on stdin and writing the
-chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012).
+chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012); and ``gestalt
+check``, which passes a Spec that follows the layout rules through unchanged.
 
 Each Command's flags are read from its Form's signature, so a new Form gets its Command with no
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
@@ -28,7 +29,9 @@ import altair as alt
 import pandas as pd
 
 import gestalt
+from gestalt.check import Problem
 from gestalt.fields import Value, field_type
+from gestalt.form import WIDTHS
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -49,6 +52,12 @@ def forms() -> dict[str, Form]:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``gestalt`` command with ``argv`` (``sys.argv[1:]`` when ``None``)."""
     arguments = vars(_parser().parse_args(argv))
+    run: Callable[[dict[str, Any]], int] = arguments.pop("run")
+    return run(arguments)
+
+
+def _draw(arguments: dict[str, Any]) -> int:
+    """Run a Form Command: draw its Form from the table it reads, and write the Spec."""
     form: Form = arguments.pop("form")
     dark: bool = arguments.pop("dark")
     command: argparse.ArgumentParser = arguments.pop("command")
@@ -74,6 +83,74 @@ def main(argv: Sequence[str] | None = None) -> int:
         _write(sys.stderr, str(warning.message))
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
     return 0
+
+
+def _check(arguments: dict[str, Any]) -> int:
+    """Run ``gestalt check``: pass the Spec on stdin through unchanged if it follows the layout
+    rules at each width, or else write each Problem on stderr and nothing on stdout."""
+    raw = sys.stdin.buffer.read()
+    try:
+        chart = _chart(raw)
+    except ValueError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
+    active = alt.theme.active
+    alt.theme.enable("none")  # the Spec carries its own look: measure it as written
+    try:
+        problems = gestalt.check(chart, arguments["widths"] or WIDTHS)
+    finally:
+        alt.theme.enable(active)
+    for problem in problems:
+        _write(sys.stderr, _described(problem))
+    if problems:
+        return REFUSED
+    sys.stdout.buffer.write(raw)
+    sys.stdout.flush()
+    return 0
+
+
+def _chart(raw: bytes) -> alt.TopLevelMixin:
+    """The chart the Spec ``raw`` writes down."""
+    refusal = "gestalt check reads a Spec on stdin"
+    advice = "pipe in a Spec, such as a Form Command writes."
+    if not raw.strip():
+        raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
+    try:
+        spec = json.loads(raw.decode("utf-8-sig"))
+    except ValueError:  # UnicodeDecodeError included
+        raise ValueError(f"{refusal}: it is not JSON; {advice}") from None
+    try:
+        chart: alt.TopLevelMixin = alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
+    except Exception:  # Altair's schema errors share no narrower class
+        raise ValueError(f"{refusal}: it is not Vega-Lite; {advice}") from None
+    if _fetches(spec):
+        raise ValueError(
+            f"{refusal}: it fetches its data from a URL; pipe in a Spec that holds its data, such "
+            "as a Form Command writes."
+        )
+    return chart
+
+
+def _fetches(spec: Any) -> bool:
+    """Whether ``spec``, anywhere in it (a layer, a panel, a lookup), loads data from a URL, which
+    a Command never asks the network for."""
+    if isinstance(spec, list):
+        return any(_fetches(part) for part in spec)
+    if not isinstance(spec, dict):
+        return False
+    data = spec.get("data")
+    return (isinstance(data, dict) and "url" in data) or any(map(_fetches, spec.values()))
+
+
+def _described(problem: Problem) -> str:
+    """``problem`` on one line: the rule and the width it was measured at, what is involved, and
+    the measured value against the threshold."""
+    at = "" if problem.width is None else f" at {problem.width}px"
+    involved = ", ".join(problem.items)
+    return (
+        f"{problem.rule}{at}: {involved}: "
+        f"measured {problem.measured:g}, threshold {problem.threshold:g}"
+    )
 
 
 def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
@@ -273,7 +350,7 @@ def _parser() -> argparse.ArgumentParser:
             help=summary,
             description=f"{summary} Reads a table, CSV, JSON or Parquet, from FILE or stdin.",
         )
-        command.set_defaults(form=form, command=command)
+        command.set_defaults(run=_draw, form=form, command=command)
         for parameter in list(inspect.signature(form).parameters.values())[1:]:
             _add_flag(command, parameter)
         command.add_argument("--dark", action="store_true", help="draw for a dark background")
@@ -283,7 +360,31 @@ def _parser() -> argparse.ArgumentParser:
             metavar="FILE",
             help="the table: CSV, JSON or Parquet; stdin if none",
         )
+    check = commands.add_parser(
+        "check",
+        help="Pass a Spec through if it follows gestalt's layout rules.",
+        description=(
+            "Read a Spec on stdin and write it to stdout unchanged if it follows gestalt's layout "
+            "rules; otherwise write each Problem on stderr, nothing on stdout, and exit 1. A Spec "
+            "that fills its container is measured at each width; any other at its own size."
+        ),
+    )
+    check.set_defaults(run=_check)
+    check.add_argument(
+        "--width",
+        dest="widths",
+        type=_pixels,
+        action="append",
+        help=f"a container width in px; repeat for each; {' and '.join(map(str, WIDTHS))} if none",
+    )
     return parser
+
+
+def _pixels(text: str) -> int:
+    """``text`` as a width: a whole number of pixels above 0."""
+    if not text.isdigit() or int(text) == 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of pixels above 0")
+    return int(text)
 
 
 def _add_flag(command: argparse.ArgumentParser, parameter: inspect.Parameter) -> None:
