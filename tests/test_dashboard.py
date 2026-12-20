@@ -396,3 +396,13 @@ def test_the_rows_of_two_bullet_graphs_keep_their_own_ranges() -> None:
     )
 
     assert ranges_of(gestalt.dashboard(first, second)) == {}
+
+
+def test_each_part_draws_its_own_range_frames() -> None:
+    parts = [EVERY_FORM[name]() for name in ("lines", "scatter", "histogram")]
+
+    whole = gestalt.dashboard(*parts)
+
+    drawn = layout.frames(layout.scene(layout.fitted(whole.to_dict(), 390)))
+    assert sorted(frame.axis for frame in drawn) == ["x", "x", "y"]  # scatter's two, histogram's
+    assert all(frame.end > frame.start for frame in drawn)

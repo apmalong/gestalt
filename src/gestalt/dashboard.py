@@ -86,6 +86,7 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     chart.usermeta = {FORM_TAG: {"sections": count}}
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
+    _unique_names(chart)
     _one_color_per_value(chart)
     _one_range_per_chart(chart)
     drawn = chart.vconcat
@@ -93,6 +94,19 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
     _on_left_edge(chart, cast(list[TopLevel], titled))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
+
+
+def _unique_names(chart: alt.VConcatChart) -> None:
+    """Give each named mark in ``chart`` a name of its own: a second ``gestalt_range_frame_x``
+    becomes ``gestalt_range_frame_x_2``. Vega-Lite draws marks of one name as one, so a range
+    frame named as another part's is drawn without its ends (``layout.frame_name``)."""
+    seen: dict[str, int] = {}
+    for drawing in (d for _, view in _views(chart, "") for d in _drawings(view)):
+        name = getattr(drawing, "name", alt.Undefined)
+        if isinstance(name, str):
+            seen[name] = seen.get(name, 0) + 1
+            if seen[name] > 1:
+                drawing.name = f"{name}_{seen[name]}"
 
 
 def _one_range_per_chart(chart: alt.VConcatChart) -> None:
