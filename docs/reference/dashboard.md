@@ -16,11 +16,29 @@ gestalt.dashboard(
 )
 ```
 
+## Sections
+
+A Dashboard given as a part is a Section: parts that belong together, under a heading a step smaller than the whole's. Each Section takes a row, and Sections sit twice as far apart as the parts inside them, so each reads as one group:
+
+```python
+regions = gestalt.dashboard(
+    gestalt.lines(sales, x="month", y="Sales index", series="region", title="Sales index by month"),
+    gestalt.bars(last_month, x="Sales index", y="region", title="Last month"),
+    title="Regions",
+)
+goals = gestalt.dashboard(
+    gestalt.bullet(kpis, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]),
+    title="Goals",
+)
+gestalt.dashboard(regions, goals, title="Sales")
+```
+
 ## Refusals
 
-`dashboard()` arranges only charts a Form drew, all for one background. It refuses, with a `ValueError` that says what to change:
+`dashboard()` arranges only charts a Form or `dashboard()` drew, all for one background. It refuses, with a `ValueError` that says what to change:
 
 - no parts
 - a part no Form drew, such as a chart built with Altair alone; a Form's chart changed with Altair's own methods is still a part
+- a Section inside a Section: Sections nest one level deep
 - parts drawn for different backgrounds, light and dark
 - a whole that fails `check()` at 390 and 1280px, with what `check()` found

@@ -6,7 +6,7 @@ from typing import cast
 import altair as alt
 
 from gestalt import layout
-from gestalt.form import form_of, verified
+from gestalt.form import FORM_TAG, form_of, verified
 from gestalt.palettes import BACKGROUND_COLORS
 from gestalt.theme import SPACING, TopLevel
 
@@ -14,6 +14,22 @@ TITLE_SIZE = 21
 """The Dashboard's title size in px: a size of the classic typographic scale (Bringhurst, *The
 Elements of Typographic Style*, section 3.1.1), well above the 13px Vega-Lite gives a Form's title,
 so it reads as heading the whole. Which step is gestalt's own (ADR 0013)."""
+
+SECTION_TITLE_SIZE = 18
+"""A Section's title size in px: the step below ``TITLE_SIZE`` on the same scale (Bringhurst,
+section 3.1.1), still above a Form's 13px, so titles step down from the whole to its Sections to
+their parts (ADR 0013)."""
+
+
+PART_GAP = SPACING[3]
+"""Space between two parts, in px: a step above the 16px between the rows of a stacked Form, such
+as a bullet graph's, so each part reads as one Group (proximity: Kubovy, Holcombe & Wagemans,
+1998, via Wagemans et al., 2012; ADR 0004, ADR 0013)."""
+
+SECTION_GAP = SPACING[4]
+"""Space between two rows of a Dashboard that holds Sections, in px: a step above ``PART_GAP``,
+the space between the parts inside a Section, so each Section reads as one Group (the same
+proximity ratio; ADR 0013)."""
 
 
 def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
@@ -23,16 +39,24 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     ch. 12), one to a row in the order given, so the first is read first, at the top left, as Few
     places what matters most (*Information Dashboard Design*, 2006). The parts' theme moves to the
     top, so the whole looks as each part did; parts drawn for one background share it, so the
-    whole takes the first part's. The Dashboard passes ``check()`` at the widths every Form is
-    checked at (ADR 0006).
+    whole takes the first part's. A Dashboard given as a part is a Section: it takes a row of its
+    own, its title a step smaller, set further apart from its neighbours than its parts are from
+    each other. Sections nest one level deep. The Dashboard passes ``check()`` at the widths every
+    Form is checked at (ADR 0006).
     """
     if not parts:
         raise ValueError("dashboard() arranges Forms: it was given none; pass at least one Form.")
     for number, part in enumerate(parts, start=1):
-        if form_of(part) is None:
+        sections = _sections(part)
+        if form_of(part) is None and sections is None:
             raise ValueError(
-                f"dashboard() arranges Forms: part {number} is not a chart a Form drew; draw it "
-                "with a Form."
+                f"dashboard() arranges Forms: part {number} is not a chart a Form or dashboard() "
+                "drew; draw it with a Form."
+            )
+        if sections:
+            raise ValueError(
+                f"dashboard() nests Sections one level deep: part {number} holds a Section of its "
+                "own; pass that Section's parts here instead."
             )
     backgrounds = [_background(part) for part in parts]
     for number, background in enumerate(backgrounds[1:], start=2):
@@ -42,9 +66,13 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
                 f"part {number} for {background}; draw every part after the same use_theme()."
             )
     config = parts[0].config
-    rows = [_bare(part) for part in parts]
-    chart = alt.vconcat(*rows, spacing=SPACING[2], autosize=dict(layout.FIT))
+    rows = [_bare(part) if _sections(part) is None else _section(part) for part in parts]
+    count = sum(_sections(part) is not None for part in parts)
+    chart = alt.vconcat(
+        *rows, spacing=SECTION_GAP if count else PART_GAP, autosize=dict(layout.FIT)
+    )
     chart.config = config
+    chart.usermeta = {FORM_TAG: {"sections": count}}
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
@@ -58,6 +86,23 @@ def _bare[C: TopLevel](part: C) -> C:
     copy.usermeta = alt.Undefined
     copy.autosize = alt.Undefined
     return copy
+
+
+def _section(part: TopLevel) -> TopLevel:
+    """A Dashboard made a Section: bare, as any part, with its title a step smaller."""
+    section = _bare(part)
+    if isinstance(part.title, alt.Title):
+        section.title = alt.Title(part.title.text, fontSize=SECTION_TITLE_SIZE)
+    return section
+
+
+def _sections(part: TopLevel) -> int | None:
+    """How many Sections ``part`` holds, from the tag ``dashboard()`` gives it, or ``None`` for a
+    chart that is not a Dashboard."""
+    usermeta = part.usermeta
+    tag = usermeta.get(FORM_TAG) if isinstance(usermeta, dict) else None
+    sections = tag.get("sections") if isinstance(tag, dict) else None
+    return sections if isinstance(sections, int) else None
 
 
 def _background(part: TopLevel) -> str:

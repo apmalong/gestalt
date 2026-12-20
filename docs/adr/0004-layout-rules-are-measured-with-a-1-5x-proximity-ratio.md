@@ -26,7 +26,7 @@ from and where the titles start, so that edge stays shared.
 
 ## Consequences
 
-- The Spacing scale doubles at each step (4, 8, 16, 32px), so a gap one step up always clears
+- The Spacing scale doubles at each step (4, 8, 16, 32, 64px), so a gap one step up always clears
   1.5x: charts built from it pass Proximity by construction.
 - Each rule arrives with the milestone that first needs it (`docs/plan.md`); a later finding with
   a measured number replaces gestalt's own value, recorded by amending this ADR.

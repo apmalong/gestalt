@@ -40,7 +40,7 @@ FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 GRID_OPACITY = 0.3
 """Opacity of a Form's gridlines and guide lines over Context gray: light enough to recede behind
 the data, as Few asks of any gridline (*Show Me the Numbers*, 2nd ed., 2012); gestalt's own."""
-SPACING = (4, 8, 16, 32)
+SPACING = (4, 8, 16, 32, 64)
 """The Spacing scale, in px. Things in one Group sit one step apart; separate Groups at least the
 next step up. Each step doubles the one before, so a step up always clears the 1.5 times that
 makes people group by proximity: Kubovy, Holcombe & Wagemans, "On the lawfulness of grouping by
