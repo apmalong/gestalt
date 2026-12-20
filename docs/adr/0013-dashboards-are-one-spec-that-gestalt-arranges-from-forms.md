@@ -2,23 +2,29 @@
 
 gestalt combines charts by juxtaposing them (Munzner's juxtapose; separate charts beat one shared
 space when the eye travels far, Javed, McDonnel & Elmqvist 2010, measured). `dashboard(*parts,
-title=None)` takes Forms, most important first, and returns one Spec. gestalt places, spaces,
-lines up and checks the parts, so the user decides what matters most and gestalt decides where it
-goes, after Few's "most important at the top left, in viewing order" (Few 2006, pitfall 9). A
+title=None)` takes Forms, most important first, and returns one Spec. gestalt stacks, spaces,
+lines up and checks the parts in that order, so the user decides only what matters most and it is
+read first, after Few's "most important at the top left, in viewing order" (Few 2006, pitfall 9). A
 Dashboard nested as a part is a Section, its title the section's heading. The `gestalt dashboard`
 Command does the same with Specs given as files or one per line on stdin (#104, ADR 0012).
 
 **One Spec, checked where Forms are.** A Dashboard is a single Vega-Lite Spec. `check()` measures
 it whole, `gestalt render` draws it, and it pipes like any other Spec. One Spec cannot reflow
 between a phone and a desktop, so a Dashboard is checked at the Forms' own widths, 390 and 1280px.
-Few's single-screen rule therefore often gives way on a desktop: wide parts take rows of their own.
+Few's single-screen rule therefore often gives way on a desktop: every part takes a row of its
+own.
 
-**gestalt arranges; the user only orders.** At most two parts sit side by side, since three at
-390px would get about 130px each. Only compact Forms (bullet, bars with names down y, dots)
-are tried as pairs, and only neighbours in the order given; a pair stays only if it passes
-`check()` at both widths, else each part takes a row. A Section always takes a full row. Parts
-side by side of different heights share their top edge (ADR 0004, as amended). Which Forms are
-compact is gestalt's own judgement: the research gives the principle, not a grid.
+**gestalt arranges; the user only orders.** Each part takes a row of its own, in the order
+given, and so does each Section.
+
+*Amended in milestone 11 (#136).* This ADR first had gestalt try neighbouring compact Forms
+(bullet, bars with names down y, dots) as pairs side by side, at most two across, keeping a pair
+only if it passed `check()` at both widths. Measured in Chrome and with vl-convert, a Vega-Lite
+Spec that asks to fit its container and holds views side by side anywhere is drawn 0px wide, and
+without that fit its full-width rows run past the container. A Spec cannot give a view half its
+container's width either. So one Spec can fill its container or hold a pair, not both, and pairs
+were dropped. Panels side by side still share their top edge (ADR 0004, as amended), for charts
+built by hand with Altair's `|`.
 
 **Whitespace and titles enclose a Section.** A shared background (common region) groups most
 strongly (Palmer 1992; Bae & Watson 2014, both measured), but a Vega-Lite Spec can give a section
@@ -38,15 +44,15 @@ comparison; different Forms keep their own. The background comes from the parts.
 
 **Refusals.** `dashboard()` refuses: a part that is not a Form or a Dashboard of Forms; parts drawn
 for different backgrounds; a Section inside a Section; no parts; more colored values of one field
-than the palette holds; and a whole that fails `check()`, with what `check()` found. A pair
-splitting into rows is the only fallback, and it is silent, since nothing asked for was lost.
+than the palette holds; and a whole that fails `check()`, with what `check()` found.
 
 ## Considered options
 
 - Altair's own `|` and `&`, with Forms dropping their config: no new names, but the Spec would no
   longer carry its look (ADR 0012), and nothing would place, line up or check the parts.
 - Two functions, `side_by_side` and `stacked`, or a grid of rows: predictable, but the user designs
-  the layout and placement by importance is left to them.
+  the layout. Since #136 a Dashboard does stack its parts, but from one call with nothing to choose
+  but the order; `side_by_side` would meet the same 0px drawing as pairs did.
 - Operators on a Form subclass doing gestalt's work: Altair's own methods return plain charts, so
   the behaviour would vanish after `.properties()`.
 - Checking Dashboards at desktop widths only, a fixed size, or one Spec per screen: each gives real
@@ -58,16 +64,16 @@ splitting into rows is the only fallback, and it is silent, since nothing asked 
 
 - Every Form's Spec carries a mark naming its Form, so a part is recognised the same way from
   Python and from the command line.
-- `check()` gains five rules that hold for any chart, hand-built ones included: a chart fits the
-  container it is measured at; Section gaps clear the gaps inside them by 1.5x; side-by-side Panels
-  share their top edge; parts of the same Form on the same fields share their ranges; and a value
-  is drawn in one color throughout.
+- `check()` gains four rules that hold for any chart, hand-built ones included: a chart fits the
+  container it is measured at; Section gaps clear the gaps inside them by 1.5x; parts of the same
+  Form on the same fields share their ranges; and a value is drawn in one color throughout. Panel
+  alignment asks Panels side by side to share only their top edge.
 - Vega-Lite fits a single view to its container by default, but a stack of views only when its
   Spec asks, with `autosize: {"type": "fit-x", "contains": "padding"}`; without it each part's plot
   takes the container's whole width and its axes spill past the edge. So every Form's Spec and
   every Dashboard asks for it, and `check()` and `gestalt render` draw a Spec in a container as a
   page does. Views side by side each take their own width, and asking them to fit draws nothing,
-  so a pair side by side needs widths of its own.
+  so a Dashboard puts every part on a row of its own.
 - A Dashboard is static: it adds no tooltips, selections or filters. Tooltips on Forms, page layout
   around Specs and key-figure tiles are out of scope.
 - Desktop Dashboards are tall, by the choice of one Spec checked at a phone's width too.

@@ -225,11 +225,12 @@ def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
 
 
 def misalignment(first: Panel, second: Panel, across: bool) -> float:
-    """How far apart the edges are that neighbours should share: tops and bottoms for Panels
-    side by side, lefts and rights for Panels one above the other."""
+    """How far apart the edges are that neighbours should share: tops for Panels side by side,
+    where a row is read from, and lefts and rights for Panels one above the other (ADR 0004, as
+    amended). Panels side by side of the same height then share their bottoms too."""
     a, b = first.box, second.box
     if across:
-        return max(abs(a.y1 - b.y1), abs(a.y2 - b.y2))
+        return abs(a.y1 - b.y1)
     return max(abs(a.x1 - b.x1), abs(a.x2 - b.x2))
 
 

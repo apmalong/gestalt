@@ -49,11 +49,12 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    (ADR 0012).
 11. **Composition and dashboards:** `gestalt.dashboard(*parts, title=None)` and the
    `gestalt dashboard` Command juxtapose Forms (Munzner), most important first, into one Spec that
-   gestalt arranges and `check()` measures at 390 and 1280px (#104, ADR 0013). Compact Forms pair
-   side by side when the pair passes `check()`; parts side by side share their top edge (ADR 0004,
-   as amended); a Section is set apart by whitespace and its title; a value keeps one color across
-   the Dashboard, and parts of the same Form on the same fields share ranges. `check()` gains five
-   rules: fits its container, section gap, top alignment, shared ranges, one color per value.
+   gestalt arranges and `check()` measures at 390 and 1280px (#104, ADR 0013). Each part takes a
+   row, since a Spec with views side by side cannot fit its container; Panels side by side share
+   their top edge (ADR 0004, as amended); a Section is set apart by whitespace and its title; a
+   value keeps one color across the Dashboard, and parts of the same Form on the same fields share
+   ranges. `check()` gains four rules: fits its container, section gap, shared ranges, one color
+   per value.
 12. **Banking:** aspect ratio compared with arc-length banking, reported only as a warning
    (Talbot et al. 2011; ADR 0004). Starts with its own design session.
 13. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an

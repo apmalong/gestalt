@@ -18,11 +18,11 @@ Panels side by side share their top edge, and their bottom edge too when their h
 Panels stacked share their left and right edges. Their axes then line up, so the reader can compare
 across them (Wilke, 2019, section 21.2).
 
-*Amended in milestone 11 (ADR 0013).* This ADR first required Panels side by side to share both
-edges even when one was meant to be taller. In a Dashboard, two compact Forms side by side size
-their height from their own data (a bar per name, a row per measure), so they rarely match;
-stretching one to the other's height would override the Form's own sizing. Side by side, the top
-edge is where a row is read from and where the titles start, so that edge stays shared.
+*Amended in milestone 11 (ADR 0013, itself amended in #136).* This ADR first required Panels side by side to share both
+edges even when one was meant to be taller. Two Forms side by side size their height from their
+own data (a bar per name, a row per measure), so they rarely match; stretching one to the other's
+height would override the Form's own sizing. Side by side, the top edge is where a row is read
+from and where the titles start, so that edge stays shared.
 
 ## Consequences
 

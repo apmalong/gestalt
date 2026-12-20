@@ -109,9 +109,11 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
     century of Gestalt psychology in visual perception" (2012). The ratio was measured on dot
     lattices; applying it to labels is gestalt's extrapolation (ADR 0004).
 
-    Panel alignment: Panels side by side share their top and bottom edges, and Panels one above
-    the other their left and right edges, within 1px, so their axes line up: Wilke,
-    *Fundamentals of Data Visualization* (2019), section 21.2. The 1px is gestalt's own choice.
+    Panel alignment: Panels side by side share their top edge, where a row is read from, and
+    Panels one above the other their left and right edges, within 1px, so their axes line up:
+    Wilke, *Fundamentals of Data Visualization* (2019), section 21.2. Panels side by side may
+    differ in height, since each Form sizes its own (ADR 0004, as amended). The 1px is gestalt's
+    own choice.
 
     Gutter: the empty band between two neighbouring Panels must be at least 1.5 times the widest
     spacing inside a Panel (between its plot area and its axis labels), so each Panel reads as one

@@ -209,13 +209,16 @@ def test_facet_panels_with_no_gutter_are_a_gutter_problem() -> None:
     assert problems[0].measured < 1.5
 
 
-def test_side_by_side_panels_of_different_heights_are_misaligned() -> None:
-    # Vega-Lite lines up the tops; the bottoms, and the x axes on them, end 20px apart.
-    problems = check(alt.hconcat(points(height=60), points(height=80)))
+def test_side_by_side_panels_of_different_heights_line_up_at_the_top() -> None:
+    # Vega-Lite lines up the tops; the bottoms end 20px apart, which panels side by side may.
+    assert check(alt.hconcat(points(height=60), points(height=80))) == []
 
-    assert [(p.rule, p.items, p.measured, p.threshold) for p in problems] == [
-        ("panel alignment", ("panel 1", "panel 2"), 20, 1)
-    ]
+
+def test_side_by_side_panels_whose_tops_differ_are_misaligned() -> None:
+    # Centred on the 80px panel, the 60px one starts (80 - 60) / 2 = 10px lower.
+    problems = check(alt.hconcat(points(height=60), points(height=80), center=True))
+
+    assert [(p.rule, p.measured, p.threshold) for p in problems] == [("panel alignment", 10, 1)]
 
 
 def test_a_wrapped_facet_with_an_empty_slot_passes() -> None:
@@ -233,11 +236,14 @@ def test_facets_stacked_in_a_concatenation_pass() -> None:
 
 
 def test_panels_nested_in_concatenations_are_all_checked() -> None:
-    # Two 60px panels stacked, beside one 80px panel: the first and the tall one end 20px apart.
-    chart = alt.hconcat(alt.vconcat(points(height=60), points(height=60)), points(height=80))
+    # Two stacks side by side, one starting with a 60px panel and the other with a 40px one:
+    # their second panels start 60 - 40 = 20px apart. In reading order the right stack's second
+    # panel, starting higher, is panel 3 and the left one's panel 4.
+    left = alt.vconcat(points(height=60), points(height=60))
+    right = alt.vconcat(points(height=40), points(height=60))
 
-    assert [(p.rule, p.items, p.measured) for p in check(chart)] == [
-        ("panel alignment", ("panel 1", "panel 2"), 20)
+    assert [(p.rule, p.items, p.measured) for p in check(alt.hconcat(left, right))] == [
+        ("panel alignment", ("panel 4", "panel 3"), 20)
     ]
 
 
