@@ -22,8 +22,8 @@ gestalt lines --x month --y "Sales index" --series region < sales.csv \
 `render` draws a chart that fills its container at 640px wide. `--width` changes that. `png` renders at twice the size for sharp screens, `pdf` writes a PDF, and `html` writes a page that loads nothing from the web. `render` takes no theme flag, because the Spec carries its look. To draw for a dark background, give the Form Command `--dark`:
 
 ```pipeline
-gestalt bars --x "Sales index" --y region --highlight North --dark < last_month.csv \
-  | gestalt render png > bars.png
+gestalt bars --x "Sales index" --y region --highlight North --dark \
+  < last_month.csv | gestalt render png > bars.png
 ```
 
 ## Read a refusal
