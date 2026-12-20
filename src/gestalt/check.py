@@ -10,6 +10,7 @@ from coloraide import Color
 
 from gestalt import layout
 from gestalt.palettes import BACKGROUND_COLORS, Kind, Palette
+from gestalt.theme import UNCOLORED
 
 Vision = Literal["protan", "deutan", "tritan"]
 Rule = Literal[
@@ -28,6 +29,7 @@ Rule = Literal[
     "range frame",
     "fits its container",
     "section gap",
+    "one color per value",
 ]
 
 MIN_CONTRAST = 3.0  # WCAG 2.1, success criterion 1.4.11 (non-text contrast)
@@ -93,7 +95,8 @@ def check(
     ]
     # Line ends sit at the same heights at every width: legend order is measured once.
     first = scenes[0][2]
-    return problems + _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
+    once = _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
+    return problems + once + _one_color(spec, first)
 
 
 def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> list[Problem]:
@@ -198,19 +201,51 @@ def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
     return list(dict.fromkeys(problems))  # a rule drawn once per row is one frame
 
 
+def _one_color(spec: dict[str, Any], root: dict[str, Any]) -> list[Problem]:
+    """One color per value: wherever a chart colors by a field, each value of it is drawn in one
+    color, so a reader who has learned a value's color finds it again in every part: Tufte's
+    constancy of design, which "puts the emphasis on changes in data, not changes in data
+    frames" (*Envisioning Information*, 1990, p. 67; ADR 0013). Context gray and the theme's ink
+    are no color of a value's own, so a value drawn in them in one part and in color in another
+    passes; nor does text, which
+    takes its mark's hue at text contrast (ADR 0005). ``colors`` lists the colors drawn and
+    ``measured`` how many there are. Colors do not change with the width, so they are measured
+    on the first drawing only.
+    """
+    drawn: dict[tuple[str, str], set[str]] = {}
+    for found in layout.value_colors(spec, root):
+        if found.color.lower() not in UNCOLORED:
+            drawn.setdefault((found.field, found.value), set()).add(found.color)
+    return [
+        Problem(
+            "one color per value", tuple(sorted(colors)), len(colors), 1,
+            items=(f"{field} '{value}'",),
+        )
+        for (field, value), colors in sorted(drawn.items())
+        if len(colors) > 1
+    ]  # fmt: skip
+
+
 def _legend_order(root: dict[str, Any]) -> list[Problem]:
     """Legend order: a legend that names the chart's lines lists them in the order their lines
     end, top to bottom; read in reading order, so a horizontal legend runs left to right.
     Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph
     comprehension" (2011), measured that a legend in the order of the data cuts the time to
     understand a graph and the glances between data and legend. Lines ending at the same height
-    may be listed in either order.
+    may be listed in either order. In a concatenation, a legend is held to the lines of its own
+    view only.
     """
     lines = [shape for shape in layout.shapes(root) if shape.kind == "line" and shape.segments]
     problems = []
     for entries in layout.legends(root):
         names = [entry.text for entry in entries]
-        heights = layout.end_heights(lines, names)
+        view = layout.around(root, entries[0].x, entries[0].y) if entries else None
+        own = [
+            line for line in lines
+            if view is None or all(view.x1 <= s[0] <= view.x2 and view.y1 <= s[1] <= view.y2
+                                   for s in line.segments)
+        ]  # fmt: skip
+        heights = layout.end_heights(own, names)
         if heights is None:
             continue  # the legend names something other than the lines
         in_order = sorted(names, key=lambda n: (heights[n], names.index(n)))

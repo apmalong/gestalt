@@ -21,6 +21,7 @@ from gestalt.fields import (
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
+from gestalt.series import FOCUS, focus_color
 from gestalt.small_multiples import ROW_GAP, ROW_HEIGHT, ends_at_right, named_at_left, stacked
 from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
 
@@ -36,9 +37,6 @@ same as ``lines.HEIGHT``, so a bar chart over time sits beside a line chart: ges
 
 
 Role = Literal["names", "time", "quantity"]
-
-_FOCUS = "gestalt_focus"
-"""The data column that marks each bar in Focus, which takes the Highlight."""
 
 
 def bars(
@@ -94,7 +92,7 @@ def bars(
     colored = named if series is None else series
     if highlight is not None:
         focus = highlighted("bars", highlight, categories(data[colored]), colored)
-        data = data.assign(**{_FOCUS: data[colored].isin(focus)})
+        data = data.assign(**{FOCUS: data[colored].isin(focus)})
     band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
     order = by_median(data, named, value)  # one order in every panel
     # The axis a bar's length is read on, and the one its name or date sits on.
@@ -103,8 +101,7 @@ def bars(
     # Small multiples are context until a series is put in Focus, as sparklines are.
     color: dict[str, Any] = {} if series is None else {"color": alt.value(CONTEXT_GRAY)}
     if highlight is not None:
-        strong = alt.value(highlight_color(background == "dark"))
-        color["color"] = alt.condition(f"datum.{_FOCUS}", strong, alt.value(CONTEXT_GRAY))
+        color["color"] = focus_color(data, colored, focus)
 
     step = BAR_WIDTH + BAR_GAP
     fill = highlight_color(background == "dark")

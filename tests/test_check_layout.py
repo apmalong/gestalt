@@ -288,6 +288,74 @@ def test_a_section_gap_problem_names_the_views_by_where_they_sit() -> None:
     assert [(p.rule, p.items) for p in problems] == [("section gap", ("view 2.1", "view 2.2"))]
 
 
+def regions(colors: list[str]) -> alt.Chart:
+    """Two points, North and South, colored by region in ``colors``."""
+    data = pd.DataFrame({"x": [1, 2], "y": [1, 2], "region": ["North", "South"]})
+    scale = alt.Scale(domain=["North", "South"], range=colors)
+    chart = (
+        alt.Chart(data)
+        .mark_point(filled=True)
+        .encode(x="x:Q", y="y:Q", color=alt.Color("region:N", scale=scale))
+    )
+    sized: alt.Chart = chart.properties(width=100, height=60)
+    return sized
+
+
+def test_a_value_drawn_in_two_colors_is_a_one_color_per_value_problem() -> None:
+    # Each part keeps its own colors: North blue, then vermillion; South green, then blue.
+    chart = alt.vconcat(
+        regions(["#0072B2", "#009E73"]), regions(["#D55E00", "#0072B2"]), spacing=40
+    ).resolve_scale(color="independent")
+
+    problems = check(chart)
+
+    assert [(p.rule, p.items, p.colors, p.measured, p.threshold, p.width) for p in problems] == [
+        ("one color per value", ("region 'North'",), ("#0072B2", "#D55E00"), 2, 1, None),
+        ("one color per value", ("region 'South'",), ("#0072B2", "#009E73"), 2, 1, None),
+    ]
+
+
+def test_parts_sharing_one_color_scale_draw_one_color_per_value() -> None:
+    # Vega-Lite shares a stack's color scale by default, and draws the first part's colors in
+    # both: what counts is what is drawn.
+    chart = alt.vconcat(regions(["#0072B2", "#009E73"]), regions(["#D55E00", "#0072B2"]))
+
+    assert [p.rule for p in check(chart) if p.rule == "one color per value"] == []
+
+
+def test_gray_and_a_color_for_one_value_pass() -> None:
+    # Context gray stays gray: a value in gray beside the same value in color is not two colors.
+    chart = alt.vconcat(
+        regions(["#0072B2", "#009E73"]), regions(["#8c8c8c", "#009E73"]), spacing=40
+    ).resolve_scale(color="independent")
+
+    assert [p.rule for p in check(chart) if p.rule == "one color per value"] == []
+
+
+def test_a_legend_is_held_to_the_order_of_the_lines_in_its_own_view_only() -> None:
+    # North's line ends above South's; the dots below list South first, with no lines of their
+    # own to follow.
+    ends = pd.DataFrame(
+        {"x": [1, 2, 1, 2], "y": [1, 9, 1, 2], "region": ["North"] * 2 + ["South"] * 2}
+    )
+    trend = (
+        alt.Chart(ends)
+        .mark_line()
+        .encode(x="x:Q", y="y:Q", color=alt.Color("region:N", legend=None))
+    )
+    legend = alt.Legend(orient="top", values=["South", "North"])
+    dots = (
+        alt.Chart(ends)
+        .mark_point()
+        .encode(x="x:Q", y="y:Q", color=alt.Color("region:N", legend=legend))
+    )
+    chart = alt.vconcat(
+        trend.properties(width=200, height=100), dots.properties(width=200, height=100), spacing=40
+    ).resolve_scale(color="independent")
+
+    assert [p.rule for p in check(chart) if p.rule == "legend order"] == []
+
+
 def test_row_names_farther_from_their_panel_than_the_gutter_are_a_gutter_problem() -> None:
     # With no y axis, each row's name is its nearest label: 20px from its panel, while the rows
     # sit only 20px apart.

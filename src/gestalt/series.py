@@ -5,6 +5,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
+from gestalt.fields import categories, field_type
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.palettes import highlight as highlight_color
 from gestalt.theme import INK, active_background
@@ -22,8 +23,27 @@ def in_focus(
     if focus is None:
         return data, {}
     marked = data.assign(**{FOCUS: data[field].isin(focus)}).sort_values(FOCUS, kind="stable")
-    strong = alt.value(highlight_color(active_background() == "dark"))
-    return marked, {"color": alt.condition(f"datum.{FOCUS}", strong, alt.value(CONTEXT_GRAY))}
+    return marked, {"color": focus_color(marked, field, focus)}
+
+
+def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
+    """The color encoding that draws the values of ``field`` in ``focus`` in the Highlight and
+    the rest in Context gray: Few, *Now You See It* (2009). ``data`` marks the rows in Focus in
+    its ``FOCUS`` column. Each value's color is named on a scale of ``field``, so a Dashboard
+    can find it and keep it one color across its parts (ADR 0013); dates, which a scale of names
+    cannot match, are drawn by the ``FOCUS`` mark instead."""
+    strong = highlight_color(active_background() == "dark")
+    if field_type(data[field]) == "temporal":
+        return alt.condition(f"datum.{FOCUS}", alt.value(strong), alt.value(CONTEXT_GRAY))
+    values = [v.item() if hasattr(v, "item") else v for v in categories(data[field])]
+    return alt.Color(
+        field,
+        type="nominal",
+        scale=alt.Scale(
+            domain=values, range=[strong if v in focus else CONTEXT_GRAY for v in values]
+        ),
+        legend=None,
+    )
 
 
 def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
