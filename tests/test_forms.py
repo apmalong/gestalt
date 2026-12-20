@@ -92,6 +92,7 @@ CALLS: dict[str, Callable[[Names], Any]] = {
     "lines": lambda n: gestalt.lines(
         n.of(SALES), n("Year"), n("Sales"), series=n("Region"), highlight="East"
     ),
+    "lines one line": lambda n: gestalt.lines(n.of(LATEST), n("Store"), n("Sales")),
     "lines small multiples": lambda n: gestalt.lines(
         n.of(SALES), n("Year"), n("Sales"), series=n("Region"), small_multiples=True
     ),
@@ -130,12 +131,13 @@ CALLS: dict[str, Callable[[Names], Any]] = {
 
 
 def _words(node: object) -> list[str]:
-    """Every text a drawing shows and every description it gives a screen reader."""
+    """Every text a drawing shows, every description it gives a screen reader, and every color
+    it paints."""
     if isinstance(node, list):
         return [word for item in node for word in _words(item)]
     if not isinstance(node, dict):
         return []
-    found = [str(node[key]) for key in ("text", "description") if key in node]
+    found = [str(node[key]) for key in ("text", "description", "fill", "stroke") if key in node]
     return found + [word for value in node.values() for word in _words(value)]
 
 
