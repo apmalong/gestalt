@@ -12,10 +12,10 @@ other chart on the site to passing.
 
 A ``pipeline`` block runs its lines as a shell would, each ``gestalt`` Command fed the one
 before it, in a folder holding the example data as CSV files (``sales.csv``, ``last_month.csv``
-…): it shows what the last Command writes on stderr, and the image it writes to an ``.svg`` or
-``.png`` file. A Command that exits other than 0 fails the strict build, but in a block that
-says it ``fails="on purpose"``, which must. The Command line reference lists each Command's
-``--help``, where its page asks for it with ``<!-- commands -->``.
+…): it shows what its Commands write on stderr, as a terminal would, and the image the line
+writes to an ``.svg`` or ``.png`` file. A Command that exits other than 0 fails the strict
+build, but in a block that says it ``fails="on purpose"``, which must. The Command line
+reference lists each Command's ``--help``, where its page asks for it with ``<!-- commands -->``.
 
 The hooks also write the stylesheet that gives the site gestalt's own colors, the Glossary page
 from ``GLOSSARY.md``, a thumbnail of each Form for the home page's grid, and the Explanation pages'
@@ -134,7 +134,7 @@ NAV_FOLDERS = {"Design decisions": "adr", "Research": "research"}
 """The Explanation sections the nav lists from a folder of ``docs/``, every page in it in order."""
 
 
-COMMANDS = "<!-- commands -->"
+COMMANDS_HELP = "<!-- commands -->"
 """Where the Command line reference takes each Command's ``--help``."""
 HELP_COLUMNS = 80
 """The width, in characters, the ``--help`` on the site is wrapped at: a terminal's own."""
@@ -198,7 +198,7 @@ def on_page_markdown(markdown: str, page: Page, **_: Any) -> str:
     _this_pages_themes = STARTING_THEMES[starting]
     if page.is_homepage:
         markdown = markdown.replace(FORMS_GRID, forms_grid())
-    markdown = markdown.replace(COMMANDS, commands_help())
+    markdown = markdown.replace(COMMANDS_HELP, commands_help())
     return FIGURE.sub(lambda found: FIGURES[found.group(1)](), markdown)
 
 
@@ -217,7 +217,7 @@ def forms_grid() -> str:
 def commands_help() -> str:
     """A section per Command, ``gestalt`` itself first: its ``--help``, ``HELP_COLUMNS`` wide."""
     parser = cli.parser()
-    # argparse keeps its sub-commands on the action that adds them; it has no public list.
+    # argparse keeps the parsers it adds on the action that adds them; it lists them nowhere else.
     action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     helps = {"gestalt": parser, **{f"gestalt {name}": sub for name, sub in action.choices.items()}}
     with patch.dict(os.environ, {"COLUMNS": str(HELP_COLUMNS)}):
@@ -276,12 +276,10 @@ def python_fence(
             for background in THEMES
         },
     )
-    fails = (attrs or {}).get("fails")
-    if fails not in (None, "on purpose"):
-        raise ValueError(f'A python block fails="on purpose" or says nothing, not {fails!r}.')
+    fails = _fails(attrs, "python")
 
     def run(code: str, **__: Any) -> str:
-        return run_block(code, sessions, fails=fails is not None)
+        return run_block(code, sessions, fails=fails)
 
     rendered: Markup = base_format(
         language="py", run=run, code=source, md=md, html=True, source="above"
@@ -300,17 +298,23 @@ def pipeline_fence(
 ) -> Markup:
     """A ``pipeline`` block: its lines, shown as ``sh``, then what running them gives. A block
     written ``{.pipeline fails="on purpose"}`` shows a Command that refuses."""
-    fails = (attrs or {}).get("fails")
-    if fails not in (None, "on purpose"):
-        raise ValueError(f'A pipeline block fails="on purpose" or says nothing, not {fails!r}.')
+    fails = _fails(attrs, "pipeline")
 
     def run(code: str, **__: Any) -> str:
-        return run_pipeline(code, fails=fails is not None)
+        return run_pipeline(code, fails=fails)
 
     rendered: Markup = base_format(
         language="sh", run=run, code=source, md=md, html=True, source="above"
     )
     return rendered
+
+
+def _fails(attrs: dict[str, str] | None, kind: str) -> bool:
+    """Whether a block of ``kind`` says it ``fails="on purpose"``; any other value is a mistake."""
+    fails = (attrs or {}).get("fails")
+    if fails not in (None, "on purpose"):
+        raise ValueError(f'A {kind} block fails="on purpose" or says nothing, not {fails!r}.')
+    return fails is not None
 
 
 IMAGES = {".svg": "image/svg+xml", ".png": "image/png"}
@@ -319,8 +323,8 @@ IMAGES = {".svg": "image/svg+xml", ".png": "image/png"}
 
 def run_pipeline(code: str, fails: bool = False) -> str:
     """Run each line of ``code`` as a shell would, in a folder holding the example data as CSV,
-    and return what the lines give, as HTML: what the last Command of each wrote on stderr, then
-    the image it wrote to an ``IMAGES`` file. A Command that exits other than 0 raises, unless
+    and return what the lines give, as HTML: what their Commands wrote on stderr, then the image
+    each line wrote to an ``IMAGES`` file. A Command that exits other than 0 raises, unless
     the block ``fails`` on purpose, where one must."""
     shown, failed = "", False
     with tempfile.TemporaryDirectory() as name:
@@ -347,10 +351,15 @@ def run_pipeline(code: str, fails: bool = False) -> str:
     return shown
 
 
+COMMAND_TIMEOUT = 120
+"""Seconds a Command in a pipeline block may run before the build gives up on it."""
+
+
 def _run_line(line: str, folder: Path) -> tuple[int, str, Path | None]:
     """Run one line of Commands joined by ``|``, reading the file after ``<`` and writing the
-    file after ``>``, in ``folder``: the exit code of the first Command that failed, else 0;
-    what that Command (or the last) wrote on stderr; and the file written, if any."""
+    file after ``>``, in ``folder``, as a shell does: each Command runs on what the one before
+    wrote, nothing if it failed. Return the exit code of the first that failed (bash's
+    ``pipefail``), else 0; what they all wrote on stderr; and the file written, if any."""
     stages: list[list[str]] = [[]]
     source = target = None
     tokens = iter(shlex.split(line))
@@ -365,16 +374,18 @@ def _run_line(line: str, folder: Path) -> tuple[int, str, Path | None]:
     if any(stage[:1] != ["gestalt"] for stage in stages):
         raise ValueError(f"A pipeline block runs only gestalt Commands, not: {line}")
     data = b"" if source is None else source.read_bytes()
+    exit_code, stderr = 0, ""
     for stage in stages:
         command = [str(GESTALT / "gestalt"), *stage[1:]]
-        ran = subprocess.run(command, input=data, capture_output=True, cwd=folder, timeout=120)
-        stderr = ran.stderr.decode().replace("\r\n", "\n")
-        if ran.returncode != 0:
-            return ran.returncode, stderr, None
+        ran = subprocess.run(
+            command, input=data, capture_output=True, cwd=folder, timeout=COMMAND_TIMEOUT
+        )
+        stderr += ran.stderr.decode().replace("\r\n", "\n")
+        exit_code = exit_code or ran.returncode
         data = ran.stdout
-    if target is not None:
+    if target is not None and exit_code == 0:
         target.write_bytes(data)
-    return 0, stderr, target
+    return exit_code, stderr, target
 
 
 def _starting_globals() -> dict[str, Any]:

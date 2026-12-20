@@ -28,18 +28,18 @@ gestalt bars --x "Sales index" --y region --highlight North --dark < last_month.
 
 ## Read a refusal
 
-When gestalt refuses, the Command writes nothing on stdout. It gives the same message as the Python API on stderr and exits 1, so a pipe stops there and a script can test the exit code. Here `highlight=` names a region the data does not hold:
+When gestalt refuses, the Command writes nothing on stdout. It gives the same message as the Python API on stderr and exits 1, so a script can test the exit code. In a pipe, the next Command then reads an empty stdin and refuses too; in bash, `set -o pipefail` makes the pipe exit with the first failure. Here `highlight=` names a region the data does not hold:
 
 ```{.pipeline fails="on purpose"}
 gestalt lines --x month --y "Sales index" --series region --highlight Nowhere \
-  < sales.csv
+  < sales.csv | gestalt check
 ```
 
 `gestalt check` exits 1 too when a Spec breaks a layout rule, with one line per Problem. A Command that was misused, such as one with a required flag missing, exits 2.
 
 ## Hand the Spec to another renderer
 
-A Spec is plain Vega-Lite holding its data and its look, so any Vega-Lite renderer draws it the same way, with no gestalt installed. The Python `vl_convert` package, which `gestalt render` uses, takes it as it comes:
+A Spec is plain Vega-Lite holding its data and its look, so any Vega-Lite renderer draws it the same way, with no gestalt code. The Python `vl_convert` package, which `gestalt render` uses too, takes a Command's output as it comes:
 
 ```python
 import subprocess

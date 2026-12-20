@@ -22,7 +22,7 @@ from gestalt.palettes import BACKGROUND_COLORS, Background
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import docs_hooks  # noqa: E402
-from docs_hooks import HELP_COLUMNS  # noqa: E402
+from docs_hooks import GESTALT, HELP_COLUMNS  # noqa: E402
 
 WIDTHS = list(FORM_WIDTHS)
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
@@ -184,9 +184,8 @@ def page_text(page: Path) -> str:
 
 @pytest.mark.parametrize("command", COMMANDS, ids=lambda command: command or "gestalt")
 def test_the_command_line_reference_holds_each_commands_help(site: Path, command: str) -> None:
-    gestalt_command = Path(sys.executable).parent / "gestalt"
     helped = subprocess.run(
-        [str(gestalt_command), *([command] if command else []), "--help"],
+        [str(GESTALT / "gestalt"), *([command] if command else []), "--help"],
         capture_output=True,
         text=True,
         check=True,

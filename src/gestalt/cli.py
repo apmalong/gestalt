@@ -19,6 +19,7 @@ import collections.abc
 import inspect
 import io
 import json
+import re
 import sys
 import types
 import warnings
@@ -412,7 +413,7 @@ def parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(title="commands", required=True, metavar="COMMAND")
     for name, form in forms().items():
         summary = (inspect.getdoc(form) or "").split("\n\n")[0].replace("\n", " ")
-        summary = summary.replace("``", "").replace("*", "")  # reST marks, read as plain text
+        summary = re.sub(r"``|\*(?=\S)|(?<=\S)\*", "", summary)  # reST marks, read as plain text
         command = commands.add_parser(
             name,
             help=summary,
