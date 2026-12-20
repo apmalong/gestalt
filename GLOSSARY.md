@@ -48,7 +48,8 @@ data.
 _Avoid_: Muted color, background color
 
 **Highlight**:
-The one color reserved for the data in focus when the rest is drawn in context gray.
+The one color reserved for the data in focus when the rest is drawn in context gray. In a
+Dashboard, a value an earlier part colored keeps that color in its Highlight.
 _Avoid_: Accent, emphasis color
 
 ## Emphasis

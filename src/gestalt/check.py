@@ -241,10 +241,10 @@ def _legend_order(root: dict[str, Any]) -> list[Problem]:
         names = [entry.text for entry in entries]
         view = layout.around(root, entries[0].x, entries[0].y) if entries else None
         own = [
-            line for line in lines
-            if view is None or all(view.x1 <= s[0] <= view.x2 and view.y1 <= s[1] <= view.y2
-                                   for s in line.segments)
-        ]  # fmt: skip
+            line
+            for line in lines
+            if view is None or all(view.contains(*s[:2]) for s in line.segments)
+        ]
         heights = layout.end_heights(own, names)
         if heights is None:
             continue  # the legend names something other than the lines

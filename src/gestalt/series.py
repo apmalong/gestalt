@@ -43,6 +43,7 @@ def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
             domain=values, range=[strong if v in focus else CONTEXT_GRAY for v in values]
         ),
         legend=None,
+        title=None,
     )
 
 

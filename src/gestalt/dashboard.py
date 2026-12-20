@@ -125,50 +125,83 @@ def _one_color_per_value(chart: alt.VConcatChart) -> None:
     colors for every value they share, whatever the later parts name.
     """
     background = layout.background(chart.to_dict())
-    palette = categorical(background == BACKGROUND_COLORS["dark"]).colors
-    shade = {readable(color, background).lower(): color for color in palette}
+    palette = _Palette(background)
     scales = list(_color_scales(chart))
-    marks = [scale for scale in scales if not scale.text]
-    _refuse_too_many_colors(marks, len(palette), background)
     fixed: dict[tuple[str, str], str] = {}
-    for scale in marks:
-        taken = {color for (field, _), color in fixed.items() if field == scale.field}
-        for value, color in scale.colors():
-            key = (scale.field, json.dumps(value))
-            if color.lower() not in UNCOLORED and key not in fixed:
-                fixed[key] = color if color not in taken else _first_free(palette, taken)
-                taken.add(fixed[key])
+    for scale in (scale for scale in scales if not scale.text):
+        _fix_colors(scale, fixed, palette)
         scale.recolor(lambda key, color: color if color.lower() in UNCOLORED else fixed[key])
-    for scale in scales:
-        if scale.text:
-            scale.recolor(
-                lambda key, color: (
-                    readable(fixed[key], background)
-                    if color.lower() in shade and key in fixed
-                    else color
-                )
+    text_shades = {readable(color, background).lower() for color in palette.colors}
+    for scale in (scale for scale in scales if scale.text):
+        scale.recolor(
+            lambda key, color: (
+                readable(fixed[key], background)
+                if color.lower() in text_shades and key in fixed
+                else color
             )
+        )
 
 
-def _first_free(palette: Sequence[str], taken: set[str]) -> str:
-    return next(color for color in palette if color not in taken)
+def _fix_colors(
+    scale: "_ColorScale", fixed: dict[tuple[str, str], str], palette: "_Palette"
+) -> None:
+    """Fix the color of each value ``scale`` is the first to color, in ``fixed``, and refuse
+    values it tells apart that an earlier part drew in one color.
 
-
-def _refuse_too_many_colors(marks: list["_ColorScale"], colors: int, background: str) -> None:
-    """Refuse a field with more colored values across the parts than the palette has colors."""
-    colored: dict[str, set[str]] = {}
-    for scale in marks:
-        for value, color in scale.colors():
-            if color.lower() not in UNCOLORED:
-                colored.setdefault(scale.field, set()).add(json.dumps(value))
-    for field, values in colored.items():
-        if len(values) > colors:
-            name = "dark" if background == BACKGROUND_COLORS["dark"] else "light"
+    A new value keeps the color its part gave it unless an earlier part gave that color to
+    another value; then it takes the palette's first color no value has (gestalt's own choice:
+    the palette's order is the order of its colors' separation). Values the part draws in one
+    color, a Highlight's, take one color together, as the Focus has one strong color (Few,
+    *Now You See It*, 2009)."""
+    earlier = {color for (field, _), color in fixed.items() if field == scale.field}
+    colored = [(value, color) for value, color in scale.colors() if color.lower() not in UNCOLORED]
+    new = [
+        (value, color) for value, color in colored if (scale.field, json.dumps(value)) not in fixed
+    ]
+    taken = earlier | {color for _, color in new}
+    moved: dict[str, str] = {}
+    for value, color in new:
+        if color in earlier and color not in moved:
+            moved[color] = palette.first_free(taken, scale.field)
+            taken.add(moved[color])
+        fixed[(scale.field, json.dumps(value))] = moved.get(color, color)
+    drawn: dict[str, tuple[Any, str]] = {}
+    for value, color in colored:
+        first, color_first = drawn.setdefault(
+            fixed[(scale.field, json.dumps(value))], (value, color)
+        )
+        if color_first != color:
             raise ValueError(
-                f"dashboard() gives each value one color: {field!r} has {len(values)} colored "
-                f"values across its parts, more than the {colors} colors of the {name} "
-                "palette; color fewer values."
+                f"dashboard() gives each value one color: {scale.field!r} values {first!r} and "
+                f"{value!r} share a color in one part and are told apart in a later one; put "
+                "the part that tells them apart first."
             )
+
+
+@dataclass
+class _Palette:
+    """The categorical palette for the Dashboard's background."""
+
+    background: str
+
+    @property
+    def dark(self) -> bool:
+        return self.background == BACKGROUND_COLORS["dark"]
+
+    @property
+    def colors(self) -> Sequence[str]:
+        return categorical(self.dark).colors
+
+    def first_free(self, taken: set[str], field: str) -> str:
+        """Its first color not in ``taken``; refuses a field that has used every color."""
+        free = [color for color in self.colors if color not in taken]
+        if not free:
+            raise ValueError(
+                f"dashboard() gives each value one color: {field!r} has more colored values "
+                f"across its parts than the {len(self.colors)} colors of the "
+                f"{'dark' if self.dark else 'light'} palette; color fewer values."
+            )
+        return free[0]
 
 
 @dataclass

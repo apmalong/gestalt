@@ -51,6 +51,10 @@ class Box:
         """Its vertical center."""
         return (self.y1 + self.y2) / 2
 
+    def contains(self, x: float, y: float) -> bool:
+        """Whether the point ``(x, y)`` lies inside it or on its edge."""
+        return self.x1 <= x <= self.x2 and self.y1 <= y <= self.y2
+
     @property
     def height(self) -> float:
         return self.y2 - self.y1
@@ -228,7 +232,7 @@ def around(root: dict[str, Any], x: float, y: float) -> Box | None:
     ``(x, y)``; ``None`` for a chart that is not a concatenation, or a point outside its views."""
     found: View | None = None
     level: Sequence[View] = views(root)
-    while inside := [v for v in level if v.box.x1 <= x <= v.box.x2 and v.box.y1 <= y <= v.box.y2]:
+    while inside := [v for v in level if v.box.contains(x, y)]:
         found, level = inside[0], inside[0].views
     return None if found is None else found.box
 

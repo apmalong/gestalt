@@ -35,7 +35,7 @@ gestalt.dashboard(regions, goals, title="Sales")
 
 ## Colors
 
-A value keeps one color across the Dashboard, so a region read in the trend is found by the same color in every other part: the first part to color a value fixes its color, later parts follow, and Context gray stays gray. A Highlight follows too: a highlighted region takes the color the trend gave it. A value no earlier part colored takes the first palette color not yet taken.
+A value keeps one color across the Dashboard, so a region read in the trend is found by the same color in every other part: the first part to color a value fixes its color, later parts follow, and Context gray stays gray. A Highlight follows too: a highlighted region takes the color the trend gave it. A value no earlier part colored keeps its own color, or takes the first palette color no other value has; the values of one Highlight keep one color together.
 
 ## Refusals
 
@@ -46,4 +46,5 @@ A value keeps one color across the Dashboard, so a region read in the trend is f
 - a Section inside a Section: Sections nest one level deep
 - parts drawn for different backgrounds, light and dark
 - more colored values of one field across the parts than the palette holds: five on a light background, six on a dark one
+- values a part draws in one color, such as a Highlight of two regions, that a later part tells apart: put the part that tells them apart first
 - a whole that fails `check()` at 390 and 1280px, with what `check()` found
