@@ -11,7 +11,8 @@ flag; a ``bool`` is a switch; a list is a repeated flag. A value of the data, su
 ``--highlight 2027``, takes the type of the column it names before the Form sees it: the
 series, or else the axis of names or dates, the Forms' one rule for what a value names. stderr
 carries the messages the Python API gives. The exit code is 0 when a chart was drawn (a
-``FallbackWarning`` goes to stderr), 1 when gestalt refused, and 2 when the Command was misused.
+``FallbackWarning`` or ``BankingWarning`` goes to stderr), 1 when gestalt refused, and 2 when the
+Command was misused.
 A Command reads nothing but its arguments and stdin, and asks nothing of the network.
 """
 

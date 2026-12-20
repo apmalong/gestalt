@@ -8,6 +8,7 @@ import pytest
 import vl_convert as vlc
 
 import gestalt
+from gestalt import layout
 from gestalt.palettes import CONTEXT_GRAY, highlight
 from gestalt.theme import INK
 
@@ -336,3 +337,89 @@ def test_lines_take_a_layer_of_your_own_with_plus(
     assert spec["layer"][-1]["mark"] == {"type": "rule"}
     assert "config" in spec
     assert all("config" not in layer for layer in spec["layer"])
+
+
+def zigzag(series: int = 1) -> pd.DataFrame:
+    """Lines that climb and fall 10 units every week for 11 weeks, so every segment has one
+    steepness: arc-length banking draws such lines 11:1, at 45° (Talbot et al. 2011)."""
+    return pd.DataFrame(
+        [
+            {"week": week, "region": f"Region {i}", "sales": 10 * ((week + i) % 2)}
+            for i in range(series)
+            for week in range(12)
+        ]
+    )
+
+
+def plot_size(chart: alt.TopLevelMixin, width: int = 390) -> tuple[float, float]:
+    """The width and height in px of the plot area of ``chart`` drawn ``width`` px wide."""
+    plot = layout.plot_area(layout.scene(layout.fitted(chart.to_dict(), width)))
+    return plot.x2 - plot.x1, plot.y2 - plot.y1
+
+
+BANKING = re.compile(
+    r"lines\(\) draws this chart (\d+\.\d):1 at 390px, taller than the 11\.0:1 arc-length "
+    r"banking suggests \(Talbot et al\. 2011\), so its slopes read steeper; to draw it wider, "
+    r"lower its height: `\.properties\(height=(\d+)\)`\."
+)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"series": "region"}, {"series": "region", "highlight": "Region 0"}],
+    ids=["one line", "named lines", "highlight"],
+)
+def test_a_chart_drawn_too_tall_to_bank_warns_with_the_height_that_banks_it(
+    fields: dict[str, Any],
+) -> None:
+    data = zigzag(1 if not fields else 2)
+
+    with pytest.warns(gestalt.BankingWarning) as warned:
+        chart = gestalt.lines(data, x="week", y="sales", **fields)
+
+    found = BANKING.fullmatch(str(warned[0].message))
+    assert found is not None, str(warned[0].message)
+    assert warned[0].filename == __file__  # reported at the caller's line
+    width, height = plot_size(chart)
+    assert float(found[1]) == round(width / height, 1)
+    banked_width, banked_height = plot_size(chart.properties(height=int(found[2])))
+    assert banked_width / (banked_height + 1) < 11 < banked_width / (banked_height - 1)
+
+
+def test_a_legend_fallback_too_tall_to_bank_gives_both_warnings() -> None:
+    steep_close_ends = pd.DataFrame(
+        [
+            {"week": week, "region": region, "sales": value}
+            for i, region in enumerate(["Central", "West", "South", "North", "East"])
+            for week, value in enumerate(
+                [2 * i + 80 * (week % 2) for week in range(11)] + [45 + 0.1 * i]
+            )
+        ]
+    )
+
+    with pytest.warns(UserWarning) as warned:
+        gestalt.lines(steep_close_ends, x="week", y="sales", series="region")
+
+    assert [w.category for w in warned] == [gestalt.FallbackWarning, gestalt.BankingWarning]
+
+
+@pytest.mark.filterwarnings("error::gestalt.BankingWarning")
+@pytest.mark.parametrize(
+    ("data", "fields"),
+    [
+        (sales(), {"series": "region"}),
+        (pd.DataFrame({"year": range(40), "sales": range(40)}), {}),
+        (pd.DataFrame({"week": range(5), "sales": [3] * 5}), {}),
+        (
+            pd.DataFrame({"week": [1, 1], "region": ["A", "B"], "sales": [2, 5]}),
+            {"series": "region"},
+        ),
+    ],
+    ids=["banked", "drawn wider", "flat", "single points"],
+)
+def test_a_chart_drawn_wide_enough_or_without_slopes_does_not_warn(
+    data: pd.DataFrame, fields: dict[str, Any]
+) -> None:
+    x = next(column for column in data.columns if column not in ("sales", "region"))
+
+    gestalt.lines(data, x=x, y="sales", **fields)

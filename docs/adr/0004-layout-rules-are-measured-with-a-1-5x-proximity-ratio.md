@@ -32,6 +32,10 @@ from and where the titles start, so that edge stays shared.
   a measured number replaces gestalt's own value, recorded by amending this ADR.
 - Banking to 45 degrees is not a rule: Talbot, Gerth & Hanrahan (2012) measured that it is
   generally not optimal. Aspect ratio is compared with arc-length banking (Talbot et al. 2011) and
-  only ever reported as a warning.
+  only ever reported as a warning. *Amended in milestone 12 (#157):* `lines()` raises a
+  `BankingWarning` when its plot, drawn 390px wide, is under half its banked ratio, a margin that
+  is gestalt's own, and the warning gives the height that banks it. A chart wider than banked
+  never warns, since Talbot et al. (2012) found ratios near or wider than banking read best.
+  `check()` has no banking rule; small multiples and the other Forms are not banked.
 - A source reached only through a review or abstract is cited that way ("via ...") in code and
   docs.

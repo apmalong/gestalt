@@ -665,6 +665,42 @@ def plot_area(root: dict[str, Any]) -> Box:
     return Box(x, y, x + view.get("width", 0), y + view.get("height", 0))
 
 
+def banked_ratio(lines: Sequence[Sequence[tuple[float, float]]]) -> float | None:
+    """The width:height that arc-length banking gives ``lines``, each a sequence of (x, y)
+    points in data units, or ``None`` if they have no slopes to bank: no segment, or every point
+    at one x or one y.
+
+    Talbot, Gerth & Hanrahan, "Arc Length-Based Aspect Ratio Selection" (2011), eq. 1: with both
+    axes normalized by the range of the data, the ratio is the one that draws all segments of
+    all lines shortest for a plot of fixed area. A segment (dx, dy) drawn at ratio r is
+    sqrt(r dx² + dy² / r) long; the sum is convex in log r, so a golden-section search finds the
+    minimum (Kiefer, "Sequential minimax search for a maximum", 1953).
+    """
+    segments = [pair for line in lines for pair in zip(line, line[1:], strict=False)]
+    points = [point for line in lines for point in line]
+    if not segments:
+        return None
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    width, height = max(xs) - min(xs), max(ys) - min(ys)
+    if width == 0 or height == 0:
+        return None
+    steps = [((x2 - x1) / width, (y2 - y1) / height) for (x1, y1), (x2, y2) in segments]
+
+    def length(log_ratio: float) -> float:
+        ratio = math.exp(log_ratio)
+        return sum(math.sqrt(ratio * dx * dx + dy * dy / ratio) for dx, dy in steps)
+
+    low, high = -_LOG_RATIO_BOUND, _LOG_RATIO_BOUND
+    golden = (math.sqrt(5) - 1) / 2
+    while high - low > 1e-9:
+        left, right = high - golden * (high - low), low + golden * (high - low)
+        low, high = (low, right) if length(left) < length(right) else (left, high)
+    return math.exp((low + high) / 2)
+
+
+_LOG_RATIO_BOUND = math.log(1e6)  # ratios searched, from 1:1e6 to 1e6:1, far past any chart
+
+
 def spread(
     centers: Sequence[float], heights: Sequence[float], gap: float, top: float, bottom: float
 ) -> list[float]:

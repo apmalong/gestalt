@@ -20,6 +20,12 @@ Small multiples read as a set of separate charts only when the Gutter between Pa
 
 <!-- figure: panels -->
 
+## Banking, a warning and not a rule
+
+A line's message is its slope, and how steep a slope looks depends on the chart's width-to-height ratio as much as on the data: draw the same line taller and it climbs faster. Cleveland judged slopes best near 45° and proposed banking, choosing the ratio from the data (*Visualizing Data*, 1993). Talbot, Gerth & Hanrahan later measured that 45° is generally not optimal, but that ratios near or wider than banking read best (2012), and banked by arc length: the ratio that draws all the lines shortest for a plot of a given area (2011).
+
+Every Form fills its container's width, so its ratio is not fixed, and no ratio suits all data: banking is a warning, never a rule ([ADR 0004](../adr/0004-layout-rules-are-measured-with-a-1-5x-proximity-ratio.md)). `gestalt.lines()` compares its plot, drawn 390px wide, with its arc-length banking, and when the plot is under half the banked ratio it raises a `BankingWarning` with the height that banks it, such as `.properties(height=103)`. A chart drawn wider than banked never warns, and neither does one without slopes, such as a flat line. `check()` does not measure banking, and the other Forms are not banked.
+
 ## Every rule check() measures
 
 `check()` returns each rule a chart breaks as a `Problem` ([ADR 0004](../adr/0004-layout-rules-are-measured-with-a-1-5x-proximity-ratio.md)):
