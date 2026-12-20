@@ -44,7 +44,7 @@ def lines(
     highlight: Value | Sequence[Value] | None = None,
     small_multiples: bool = False,
     title: str | None = None,
-) -> alt.Chart | alt.LayerChart | alt.VConcatChart:
+) -> alt.LayerChart | alt.VConcatChart:
     """A line chart of ``y`` over ``x``, one line per value of ``series``, each named at its end.
 
     Field types come from the columns: dates are temporal, numbers quantitative, and anything else
@@ -128,9 +128,10 @@ def lines(
         .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
-    if series is None:
+    if series is None:  # a layer, as every other Form's one view, so ``+`` adds to it
         return verified(
-            finished(points, title, "lines"), "lines() draws only lines that pass check()"
+            finished(alt.layer(points), title, "lines"),
+            "lines() draws only lines that pass check()",
         )
     chart, context = points, []
     if highlight is not None:
@@ -146,9 +147,7 @@ def lines(
     return verified(
         finished(named, title, "lines"),
         "lines() names each line at its end, but these names cannot all be placed legibly",
-        fallback=finished(
-            alt.layer(*context, with_legend) if context else with_legend, title, "lines"
-        ),
+        fallback=finished(alt.layer(*context, with_legend), title, "lines"),
         instead="gestalt drew a legend instead, in the order the lines end.",
     )
 

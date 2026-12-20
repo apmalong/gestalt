@@ -1,7 +1,8 @@
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
+import altair as alt
 import pandas as pd
 import pytest
 import vl_convert as vlc
@@ -63,17 +64,17 @@ def test_a_single_line_has_no_names_and_passes() -> None:
 
     chart = gestalt.lines(one, x="month", y="sales")
 
-    assert "layer" not in chart.to_dict()
+    assert [layer["mark"]["type"] for layer in chart.to_dict()["layer"]] == ["line"]
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
 def test_numeric_axes_span_the_data_rather_than_zero() -> None:
     years = pd.DataFrame({"year": [2025, 2026, 2027], "sales": [90, 95, 99]})
 
-    spec = gestalt.lines(years, x="year", y="sales").to_dict()
+    drawn = gestalt.lines(years, x="year", y="sales").to_dict()["layer"][0]
 
-    assert spec["encoding"]["x"]["scale"] == {"zero": False}
-    assert spec["encoding"]["y"]["scale"] == {"zero": False}
+    assert drawn["encoding"]["x"]["scale"] == {"zero": False}
+    assert drawn["encoding"]["y"]["scale"] == {"zero": False}
 
 
 def test_categories_on_x_are_drawn_in_the_order_the_data_gives() -> None:
@@ -95,10 +96,11 @@ def test_names_of_lines_ending_close_together_move_apart(dark: bool) -> None:
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
-def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_legend() -> None:
-    # Five lines that start apart and end within half a unit: no name can sit nearer its own line.
+def close_ends() -> pd.DataFrame:
+    """Five lines that start apart and end within half a unit: no name can sit nearer its own
+    line, so ``lines`` falls back to a legend."""
     starts = {"Central": 90, "West": 70, "South": 50, "North": 30, "East": 10}
-    close = pd.DataFrame(
+    return pd.DataFrame(
         [
             {"month": month, "region": region, "sales": value}
             for i, (region, start) in enumerate(starts.items())
@@ -106,10 +108,12 @@ def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_
         ]
     )
 
-    with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
-        chart = gestalt.lines(close, x="month", y="sales", series="region")
 
-    color = chart.to_dict()["encoding"]["color"]
+def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_legend() -> None:
+    with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
+        chart = gestalt.lines(close_ends(), x="month", y="sales", series="region")
+
+    color = chart.to_dict()["layer"][0]["encoding"]["color"]
     assert color["scale"]["domain"] == ["Central", "West", "South", "North", "East"]
     assert gestalt.check(chart, widths=WIDTHS) == []
 
@@ -308,3 +312,27 @@ def test_more_series_than_colors_fall_back_to_small_multiples(dark: bool) -> Non
     assert warned[0].filename == __file__  # reported at the caller's line
     assert len(rows(chart)) == 8
     assert gestalt.check(chart, widths=WIDTHS) == []
+
+
+def one_line() -> alt.LayerChart | alt.VConcatChart:
+    north = sales()
+    return gestalt.lines(north[north.region == "North"], x="month", y="sales")
+
+
+def a_legend() -> alt.LayerChart | alt.VConcatChart:
+    with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
+        return gestalt.lines(close_ends(), x="month", y="sales", series="region")
+
+
+@pytest.mark.parametrize("drawn", [one_line, a_legend], ids=["one line", "legend"])
+def test_lines_take_a_layer_of_your_own_with_plus(
+    drawn: Callable[[], alt.LayerChart | alt.VConcatChart],
+) -> None:
+    chart = drawn()
+    rule = alt.Chart(pd.DataFrame({"sales": [20]})).mark_rule().encode(y="sales")
+
+    spec = (chart + rule).to_dict()
+
+    assert len(spec["layer"]) == len(chart.to_dict()["layer"]) + 1
+    assert spec["layer"][-1]["mark"] == {"type": "rule"}
+    assert "config" in spec and all("config" not in layer for layer in spec["layer"])
