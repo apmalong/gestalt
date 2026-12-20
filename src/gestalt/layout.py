@@ -310,10 +310,10 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
     Marks are told apart through the descriptions Vega-Lite writes for screen readers, which
     ``aria: false`` turns off; the layout does not change.
     """
-    return drawn(spec)[0]
+    return scene_and_width(spec)[0]
 
 
-def drawn(spec: dict[str, Any]) -> tuple[dict[str, Any], float]:
+def scene_and_width(spec: dict[str, Any]) -> tuple[dict[str, Any], float]:
     """The scenegraph of a Vega-Lite spec, as ``scene`` draws it, and the width in px of the
     whole drawing, axes, legends, titles and padding included."""
     result = vl_convert.vegalite_to_scenegraph(_without_aria(spec))
@@ -464,8 +464,8 @@ def fitted(spec: dict[str, Any], width: int) -> dict[str, Any]:
     fitted whole inside it, as Vega-Lite fits one by default. A stack of views fits only if its
     Spec asks to (``FIT``)."""
     fits = spec.get("width") == "container" and "autosize" not in spec
-    drawn = at_width(spec, width)
-    return {"autosize": dict(FIT), **drawn} if fits else drawn
+    sized = at_width(spec, width)
+    return {"autosize": dict(FIT), **sized} if fits else sized
 
 
 def background(spec: dict[str, Any]) -> str:

@@ -106,14 +106,12 @@ def ends_at_right(first: bool) -> dict[str, Any]:
 def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VConcatChart:
     """``panels`` one above another on shared scales, ``spacing`` px apart: by default a Group
     step, wider than the spacing inside a panel, so each reads as its own Group (proximity: ADR
-    0004). Each fills the
-    container's width, names and axes included: Vega-Lite would otherwise give each plot the
-    whole width and hang the names outside it, and gives side-by-side panels the whole width
-    each (ADR 0008)."""
-    chart: alt.VConcatChart = (
-        alt.vconcat(*panels, spacing=spacing)
-        .resolve_scale(x="shared", y="shared")
-        .properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
+    0004). The Form that finishes it fits the whole to the container's width, names and axes
+    included (``form.finished``): Vega-Lite would otherwise give each plot the whole width and
+    hang the names outside it, and gives side-by-side panels the whole width each (ADR 0008,
+    0013)."""
+    chart: alt.VConcatChart = alt.vconcat(*panels, spacing=spacing).resolve_scale(
+        x="shared", y="shared"
     )
     return chart
 
