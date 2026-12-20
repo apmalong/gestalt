@@ -12,6 +12,8 @@ from typing import Any, cast
 import altair as alt
 import pandas as pd
 
+from gestalt.theme import TopLevel
+
 _TYPES = {"Q": "quantitative", "N": "nominal", "O": "ordinal", "T": "temporal"}
 """The type codes Altair's shorthand puts after a field's name and a colon, as in ``sales:Q``."""
 
@@ -19,7 +21,7 @@ _LISTS = ("fold", "groupby")
 """The transform properties that list fields."""
 
 
-def escaped[C: alt.TopLevelMixin](chart: C) -> C:
+def escaped[C: TopLevel](chart: C) -> C:
     """A copy of ``chart`` in which each column of its data is named so Vega-Lite reads it as
     written: escaped wherever it is read as a field, and given as a field rather than in Altair's
     shorthand. Its axis titles, legend titles and descriptions read as the column is named."""
