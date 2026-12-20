@@ -38,17 +38,25 @@ def gestalt_command(
 ) -> subprocess.CompletedProcess[str]:
     """``gestalt`` run with ``args``, reading ``stdin`` (text as UTF-8), with ``env`` added to the
     environment; its output decoded as UTF-8."""
+    ran = gestalt_bytes(*args, stdin=stdin, env=env)
+    return subprocess.CompletedProcess(
+        ran.args, ran.returncode, ran.stdout.decode(), ran.stderr.decode()
+    )
+
+
+def gestalt_bytes(
+    *args: str, stdin: str | bytes, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    """``gestalt`` run with ``args``, reading ``stdin`` (text as UTF-8), with ``env`` added to the
+    environment; its output left as bytes."""
     assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
-    ran = subprocess.run(
+    return subprocess.run(
         [COMMAND, *args],
         input=stdin.encode() if isinstance(stdin, str) else stdin,
         capture_output=True,
         timeout=120,
         check=False,
         env={**os.environ, **(env or {})},
-    )
-    return subprocess.CompletedProcess(
-        ran.args, ran.returncode, ran.stdout.decode(), ran.stderr.decode()
     )
 
 
@@ -558,10 +566,7 @@ def test_check_passes_a_spec_with_a_column_named_url() -> None:
 
 def rendered(spec: str, *args: str) -> subprocess.CompletedProcess[bytes]:
     """``gestalt render`` run with ``args``, reading ``spec``; its stdout left as bytes."""
-    assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
-    return subprocess.run(
-        [COMMAND, "render", *args], input=spec.encode(), capture_output=True, timeout=120
-    )
+    return gestalt_bytes("render", *args, stdin=spec)
 
 
 def svg_width(svg: bytes) -> str:
@@ -653,3 +658,37 @@ def test_render_misused_exits_2(args: tuple[str, ...]) -> None:
 
     assert (misused.returncode, misused.stdout) == (2, b"")
     assert misused.stderr.decode().startswith("usage: gestalt render")
+
+
+def test_render_draws_each_part_of_a_combined_chart_in_a_container_that_wide() -> None:
+    whole = json.loads(bars_spec())
+    top = {"$schema", "config", "datasets"}  # what only a whole Spec holds
+    part = {k: v for k, v in whole.items() if k not in top}
+    side_by_side = {**{k: whole[k] for k in top & whole.keys()}, "hconcat": [part, part]}
+
+    drawn = rendered(json.dumps(side_by_side), "svg", "--width", "300")
+
+    assert drawn.returncode == 0
+    assert float(svg_width(drawn.stdout)) > 600  # two parts, each 300px and its axis
+
+
+BROKEN = json.dumps(
+    {
+        "data": {"values": [{"a": 1}]},
+        "transform": [{"calculate": "foo(", "as": "b"}],
+        "mark": "point",
+        "encoding": {"x": {"field": "a", "type": "quantitative"}},
+    }
+)
+"""A Spec that is Vega-Lite, but whose expression vl-convert cannot parse."""
+
+
+@pytest.mark.parametrize("command", [("check",), ("render", "svg")], ids=["check", "render"])
+def test_a_spec_vl_convert_cannot_draw_is_refused(command: tuple[str, ...]) -> None:
+    refused = gestalt_bytes(*command, stdin=BROKEN)
+
+    assert (refused.returncode, refused.stdout) == (1, b"")
+    assert refused.stderr.decode() == (
+        f"gestalt {command[0]} reads a Spec on stdin: vl-convert cannot draw it "
+        "(Error: Unexpected end of input); fix the Spec.\n"
+    )

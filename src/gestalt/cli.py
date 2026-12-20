@@ -94,16 +94,15 @@ def _check(arguments: dict[str, Any]) -> int:
     are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
     was checked at them, where ``check()`` alone measures at one width."""
     raw = sys.stdin.buffer.read()
-    try:
-        spec = _spec(raw, "check")
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
-    chart = alt.Chart.from_dict(spec)
     active = alt.theme.active
     alt.theme.enable("none")  # the Spec carries its own look: measure it as written
     try:
-        problems = gestalt.check(chart, arguments["widths"] or WIDTHS)
+        chart = alt.Chart.from_dict(_spec(raw, "check"))
+        widths = arguments["widths"] or WIDTHS
+        problems = _drawn("check", lambda: gestalt.check(chart, widths))
+    except ValueError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
     finally:
         alt.theme.enable(active)
     for problem in problems:
@@ -134,30 +133,54 @@ loads nothing when it opens."""
 
 
 def _render(arguments: dict[str, Any]) -> int:
-    """Run ``gestalt render``: write the Spec on stdin as a file of the format asked for. A chart
-    that fills its container is drawn in one ``--width`` px wide, axes and legend included, as a
-    page that wide would show it; any other at its own size."""
+    """Run ``gestalt render``: write the Spec on stdin as a file of the format asked for.
+
+    A chart that fills its container is drawn in one ``--width`` px wide, axes and legend
+    included, as Vega-Lite fits a single view or layer to a page's container (its
+    ``autosize: {"type": "fit-x", "contains": "padding"}``, Vega-Lite's own default for a width
+    taken from the container); a combined chart, which Vega-Lite cannot fit, has each part fill a
+    container that wide, as ``check`` measures it. Any other chart is drawn at its own size."""
     try:
         spec = _spec(sys.stdin.buffer.read(), "render")
+        if layout.fills_container(spec):
+            spec = layout.at_width(spec, arguments["width"])
+            if not _COMBINED & spec.keys():
+                spec = {"autosize": {"type": "fit-x", "contains": "padding"}, **spec}
+        drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
     except ValueError as refusal:
         _write(sys.stderr, str(refusal))
         return REFUSED
-    if layout.fills_container(spec):
-        contained = {"type": "fit-x", "contains": "padding"}  # what Vega-Lite does in a page
-        spec = {"autosize": contained, **layout.at_width(spec, arguments["width"])}
-    sys.stdout.buffer.write(_RENDERERS[arguments["format"]](spec))
+    sys.stdout.buffer.write(drawing)
     sys.stdout.flush()
     return 0
 
 
-def _spec(raw: bytes, command: str) -> Any:
+_COMBINED = {"hconcat", "vconcat", "concat", "facet", "repeat"}
+"""The keys of a combined chart's Spec: views side by side, stacked, wrapped or one per value."""
+
+
+def _drawn[T](command: str, draw: Callable[[], T]) -> T:
+    """What ``draw`` returns; a Spec vl-convert cannot draw (such as one whose expression does not
+    parse) is refused with vl-convert's own reason."""
+    try:
+        return draw()
+    except ValueError as failure:  # vl-convert's errors, a header line then Vega's reason
+        lines = [line.strip() for line in str(failure).splitlines() if line.strip()]
+        reason = lines[1] if len(lines) > 1 else lines[0] if lines else "no reason given"
+        raise ValueError(
+            f"gestalt {command} reads a Spec on stdin: vl-convert cannot draw it ({reason}); "
+            "fix the Spec."
+        ) from None
+
+
+def _spec(raw: bytes, command: str) -> dict[str, Any]:
     """The Spec ``raw`` holds, for the Command named ``command``."""
     refusal = f"gestalt {command} reads a Spec on stdin"
     advice = "pipe in a Spec, such as a Form Command writes."
     if not raw.strip():
         raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
     try:
-        spec = json.loads(raw.decode("utf-8-sig"))
+        spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"))  # a chart's schema: an object
     except ValueError:  # UnicodeDecodeError included
         raise ValueError(f"{refusal}: it is not JSON; {advice}") from None
     try:
@@ -425,9 +448,10 @@ def _parser() -> argparse.ArgumentParser:
         "render",
         help="Turn a Spec into an SVG, PNG, PDF or HTML file.",
         description=(
-            "Read a Spec on stdin and write it to stdout as SVG, PNG (at twice the size), PDF or "
-            "a self-contained HTML page. The same Spec gives the same bytes, but for PDF, which "
-            "draws the same each time though its bytes differ."
+            f"Read a Spec on stdin and write it to stdout as SVG, PNG (at {PNG_SCALE}x the size), "
+            "PDF or a self-contained HTML page. On one machine the same Spec gives the same bytes, "
+            "except PDF, whose bytes differ though it draws the same; text is drawn in the "
+            "machine's own fonts."
         ),
     )
     render.set_defaults(run=_render)
