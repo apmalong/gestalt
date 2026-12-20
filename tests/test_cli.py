@@ -554,3 +554,102 @@ def test_check_passes_a_spec_with_a_column_named_url() -> None:
     checked = gestalt_command("check", stdin=chart.properties(width=200, height=100).to_json())
 
     assert (checked.returncode, checked.stderr) == (0, "")
+
+
+def rendered(spec: str, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """``gestalt render`` run with ``args``, reading ``spec``; its stdout left as bytes."""
+    assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
+    return subprocess.run(
+        [COMMAND, "render", *args], input=spec.encode(), capture_output=True, timeout=120
+    )
+
+
+def svg_width(svg: bytes) -> str:
+    """The width an SVG document declares on its root element."""
+    root = svg.decode().split(">", 1)[0]
+    return root.split(' width="', 1)[1].split('"', 1)[0]
+
+
+def bars_spec() -> str:
+    """The Spec of a bar chart, which fills its container, as the bars Command writes it."""
+    return gestalt_command(*BARS, stdin=LATEST).stdout
+
+
+def test_render_svg_draws_a_chart_that_fills_its_container_640px_wide() -> None:
+    drawn = rendered(bars_spec(), "svg")
+
+    assert (drawn.returncode, drawn.stderr) == (0, b"")
+    assert drawn.stdout.startswith(b"<svg") and svg_width(drawn.stdout) == "640"
+
+
+def test_render_draws_at_the_width_given() -> None:
+    assert svg_width(rendered(bars_spec(), "svg", "--width", "390").stdout) == "390"
+
+
+def test_render_draws_a_chart_of_its_own_size_at_that_size() -> None:
+    sized = labelled({"East": 1}).to_json()
+
+    own, given = rendered(sized, "svg"), rendered(sized, "svg", "--width", "390")
+
+    assert own.stdout == given.stdout and svg_width(own.stdout) != "640"
+
+
+def test_render_png_draws_at_twice_the_width() -> None:
+    drawn = rendered(bars_spec(), "png")
+
+    assert (drawn.returncode, drawn.stderr) == (0, b"")
+    assert drawn.stdout.startswith(b"\x89PNG\r\n\x1a\n")
+    assert int.from_bytes(drawn.stdout[16:20], "big") == 1280  # the header's width
+
+
+def test_render_pdf_writes_a_pdf() -> None:
+    drawn = rendered(bars_spec(), "pdf")
+
+    assert (drawn.returncode, drawn.stderr) == (0, b"")
+    assert drawn.stdout.startswith(b"%PDF-")
+
+
+def test_render_html_writes_a_page_that_loads_nothing() -> None:
+    drawn = rendered(bars_spec(), "html")
+
+    assert (drawn.returncode, drawn.stderr) == (0, b"")
+    page = drawn.stdout.decode()
+    assert "<html" in page and "<script src=" not in page and "<link" not in page
+
+
+@pytest.mark.parametrize("kind", ["svg", "png", "html"])
+def test_render_writes_the_same_bytes_for_the_same_spec(kind: str) -> None:
+    spec = bars_spec()
+
+    first, second = rendered(spec, kind), rendered(spec, kind)
+
+    assert first.returncode == second.returncode == 0
+    assert first.stdout == second.stdout
+
+
+def test_render_sits_at_the_end_of_a_pipe() -> None:
+    checked = gestalt_command("check", stdin=bars_spec())
+
+    drawn = rendered(checked.stdout, "svg")
+
+    assert drawn.returncode == 0 and drawn.stdout.startswith(b"<svg")
+
+
+def test_render_refuses_what_is_not_a_spec() -> None:
+    refused = rendered("region,sales\n", "svg")
+
+    assert (refused.returncode, refused.stdout) == (1, b"")
+    assert refused.stderr.decode() == (
+        "gestalt render reads a Spec on stdin: it is not JSON; pipe in a Spec, such as a Form "
+        "Command writes.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "args", [(), ("jpeg",), ("svg", "--width", "0")], ids=["no format", "jpeg", "width 0"]
+)
+def test_render_misused_exits_2(args: tuple[str, ...]) -> None:
+    misused = rendered(bars_spec(), *args)
+
+    assert (misused.returncode, misused.stdout) == (2, b"")
+    assert misused.stderr.decode().startswith("usage: gestalt render")
