@@ -69,8 +69,13 @@ def too_many_colors(form: str, colored: list[Any], highlighted: bool) -> str | N
 
 def _described(problems: list[Problem]) -> str:
     """Each distinct rule broken, with what it involves, at most three."""
-    seen = dict.fromkeys(f"{p.rule} ({', '.join(p.items)})" for p in problems)
+    seen = dict.fromkeys(map(named, problems))
     return "; ".join(list(seen)[:3])
+
+
+def named(problem: Problem) -> str:
+    """The rule ``problem`` breaks and what it involves, as every gestalt message names it."""
+    return f"{problem.rule} ({', '.join(problem.items)})"
 
 
 def finished[C: TopLevel](chart: C, title: str | None) -> C:
