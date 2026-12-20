@@ -9,7 +9,7 @@ from typing import Any, cast
 import altair as alt
 
 from gestalt import layout
-from gestalt.form import FORM_TAG, form_of, verified
+from gestalt.form import FORM_TAG, form_of, plain, verified
 from gestalt.label import readable
 from gestalt.palettes import BACKGROUND_COLORS, categorical
 from gestalt.theme import SPACING, UNCOLORED, TopLevel
@@ -289,9 +289,7 @@ def _color_scales(chart: Any) -> Iterator[_ColorScale]:
             for view in views:
                 yield from _color_scales(view)
     encoding = getattr(chart, "encoding", alt.Undefined)
-    color = getattr(encoding, "color", None)
-    to_dict = getattr(color, "to_dict", None)
-    spec = color if isinstance(color, dict) else to_dict() if callable(to_dict) else None
+    spec = plain(getattr(encoding, "color", None))
     if not isinstance(spec, dict):
         return
     scale = spec.get("scale")
@@ -300,8 +298,8 @@ def _color_scales(chart: Any) -> Iterator[_ColorScale]:
     domain, colors = scale.get("domain"), scale.get("range")
     if not isinstance(domain, list) or not isinstance(colors, list) or len(domain) != len(colors):
         return
-    mark = chart.mark
-    kind = mark if isinstance(mark, str) else getattr(mark, "type", None)
+    mark = plain(chart.mark)
+    kind = mark.get("type") if isinstance(mark, dict) else mark
     yield _ColorScale(chart, spec, str(spec["field"]), kind == "text")
 
 
@@ -329,6 +327,10 @@ def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
 def _retitled(title: Any, **settings: Any) -> Any:
     """``title``, given as text or as an ``alt.Title``, with ``settings`` added and the rest
     kept; a chart with no title keeps none."""
+    if isinstance(title, alt.SchemaBase) and not isinstance(title, alt.Title):
+        title = plain(title)  # a title read back from a Spec
+    if isinstance(title, dict):
+        title = alt.Title.from_dict(title)
     if isinstance(title, str):
         return alt.Title(title, **settings)
     if isinstance(title, alt.Title):
@@ -342,7 +344,7 @@ def _retitled(title: Any, **settings: Any) -> Any:
 def _sections(part: TopLevel) -> int | None:
     """How many Sections ``part`` holds, from the tag ``dashboard()`` gives it, or ``None`` for a
     chart that is not a Dashboard."""
-    usermeta = part.usermeta
+    usermeta = plain(part.usermeta)
     tag = usermeta.get(FORM_TAG) if isinstance(usermeta, dict) else None
     sections = tag.get("sections") if isinstance(tag, dict) else None
     return sections if isinstance(sections, int) else None

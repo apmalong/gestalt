@@ -1,7 +1,8 @@
 """The ``gestalt`` command line: one Command per Form, reading a table on stdin and writing the
 chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012); ``gestalt
-check``, which passes a Spec that follows the layout rules through unchanged; and ``gestalt
-render``, which turns a Spec into SVG, PNG, PDF or HTML.
+check``, which passes a Spec that follows the layout rules through unchanged; ``gestalt
+dashboard``, which arranges Specs into a Dashboard (ADR 0013); and ``gestalt render``, which
+turns a Spec into SVG, PNG, PDF or HTML.
 
 Each Command's flags are read from its Form's signature, so a new Form gets its Command with no
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
@@ -25,7 +26,7 @@ import types
 import warnings
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, TextIO, get_args, get_origin
+from typing import Any, TextIO, cast, get_args, get_origin
 
 import altair as alt
 import pandas as pd
@@ -36,6 +37,7 @@ from gestalt import layout
 from gestalt.check import Problem
 from gestalt.fields import Value, field_type
 from gestalt.form import WIDTHS, named
+from gestalt.theme import TopLevel
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -98,7 +100,7 @@ def _check(arguments: dict[str, Any]) -> int:
     active = alt.theme.active
     alt.theme.enable("none")  # the Spec carries its own look: measure it as written
     try:
-        chart = alt.Chart.from_dict(_spec(raw, "check"))
+        chart = alt.Chart.from_dict(_spec(raw, "gestalt check reads a Spec on stdin"))
         widths = arguments["widths"] or WIDTHS
         problems = _drawn("check", lambda: gestalt.check(chart, widths))
     except ValueError as refusal:
@@ -113,6 +115,76 @@ def _check(arguments: dict[str, Any]) -> int:
     sys.stdout.buffer.write(raw)
     sys.stdout.flush()
     return 0
+
+
+def _arrange(arguments: dict[str, Any]) -> int:
+    """Run ``gestalt dashboard``: arrange the Specs in the files given, or one on each line of
+    stdin, into a Dashboard, most important first, as ``dashboard()`` does, and write its Spec.
+    Each Spec is read back as the chart it describes, so ``dashboard()`` refuses what it would
+    refuse in Python, with the same message."""
+    command: argparse.ArgumentParser = arguments["command"]
+    names: list[str] = arguments["files"]
+    try:
+        files = [(name, Path(name).read_bytes()) for name in names]
+    except OSError as error:
+        command.error(f"cannot read {error.filename}: {error.strerror}")
+    active = alt.theme.active
+    alt.theme.enable("none")  # each Spec carries its own look
+    try:
+        specs = (
+            [
+                _spec(raw, f"gestalt dashboard reads a Spec from {name}", _EMPTY_FILE)
+                for name, raw in files
+            ]
+            if files
+            else _specs_on_stdin(sys.stdin.buffer.read())
+        )
+        drawn = gestalt.dashboard(*map(_chart, specs), title=arguments["title"]).to_dict()
+    except ValueError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
+    finally:
+        alt.theme.enable(active)
+    _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
+    return 0
+
+
+_EMPTY_FILE = "the file is empty; write a Spec to it."
+"""Why a Spec read from an empty file is refused, and what to change."""
+
+
+def _specs_on_stdin(raw: bytes) -> list[dict[str, Any]]:
+    """The Specs on the lines of ``raw``, one to a line, as Form Commands write them; blank lines
+    are skipped."""
+    refusal = "gestalt dashboard reads Specs on stdin"
+    lines = [(number, line) for number, line in enumerate(raw.splitlines(), 1) if line.strip()]
+    if not lines:
+        raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
+    return [_spec(line, refusal, it=f"line {number}") for number, line in lines]
+
+
+def _chart(spec: dict[str, Any]) -> TopLevel:
+    """The chart ``spec`` describes, read back so it can be a part of another: its data written
+    into each view that names it, since a part holds no datasets of its own, and no schema."""
+    datasets = spec.get("datasets", {})
+    inlined = _inlined(
+        {k: v for k, v in spec.items() if k not in ("$schema", "datasets")}, datasets
+    )
+    return cast(TopLevel, alt.Chart.from_dict(inlined))
+
+
+def _inlined(node: Any, datasets: dict[str, Any]) -> Any:
+    """``node`` with each ``data`` that names one of ``datasets`` holding its values instead."""
+    if isinstance(node, list):
+        return [_inlined(item, datasets) for item in node]
+    if not isinstance(node, dict):
+        return node
+    data = node.get("data")
+    named = data.get("name") if isinstance(data, dict) else None
+    inlined = {key: _inlined(value, datasets) for key, value in node.items()}
+    if named in datasets:
+        inlined["data"] = {"values": datasets[named]}
+    return inlined
 
 
 RENDER_WIDTH = 640
@@ -141,7 +213,7 @@ def _render(arguments: dict[str, Any]) -> int:
     single view or layer or a stack that asks to fit; any other combined chart has each part fill a
     container that wide. Any other chart is drawn at its own size."""
     try:
-        spec = _spec(sys.stdin.buffer.read(), "render")
+        spec = _spec(sys.stdin.buffer.read(), "gestalt render reads a Spec on stdin")
         if layout.fills_container(spec):
             spec = layout.fitted(spec, arguments["width"])
         drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
@@ -167,24 +239,26 @@ def _drawn[T](command: str, draw: Callable[[], T]) -> T:
         ) from None
 
 
-def _spec(raw: bytes, command: str) -> dict[str, Any]:
-    """The Spec ``raw`` holds, for the Command named ``command``."""
-    refusal = f"gestalt {command} reads a Spec on stdin"
+def _spec(
+    raw: bytes, refusal: str, empty: str = "stdin was empty; pipe a Spec in.", it: str = "it"
+) -> dict[str, Any]:
+    """The Spec ``raw`` holds. A refusal starts with ``refusal``, such as "gestalt check reads a
+    Spec on stdin", names the Spec ``it`` (or "line 2"), and says ``empty`` when there is none."""
     advice = "pipe in a Spec, such as a Form Command writes."
     if not raw.strip():
-        raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
+        raise ValueError(f"{refusal}: {empty}")
     try:
         spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"))  # a chart's schema: an object
     except ValueError:  # UnicodeDecodeError included
-        raise ValueError(f"{refusal}: it is not JSON; {advice}") from None
+        raise ValueError(f"{refusal}: {it} is not JSON; {advice}") from None
     try:
         alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
     except Exception:  # Altair's schema errors share no narrower class
         raise ValueError(
-            f"{refusal}: it is not a whole Vega-Lite chart, its data included; {advice}"
+            f"{refusal}: {it} is not a whole Vega-Lite chart, its data included; {advice}"
         ) from None
     if _loads(spec):
-        raise ValueError(f"{refusal}: it loads from a URL; {advice}")
+        raise ValueError(f"{refusal}: {it} loads from a URL; {advice}")
     return spec
 
 
@@ -438,6 +512,23 @@ def parser() -> argparse.ArgumentParser:
         type=_pixels,
         action="append",
         help=f"a container width in px; repeat for each; {' and '.join(map(str, WIDTHS))} if none",
+    )
+    dashboard = commands.add_parser(
+        "dashboard",
+        help="Arrange Specs into one Dashboard, most important first.",
+        description=(
+            "Arrange the Specs in FILE..., or one on each line of stdin, into one Dashboard, one "
+            "part to a row in the order given, most important first, and write its Spec. A "
+            "Dashboard's Spec given as a part is a Section. Refuses what dashboard() refuses."
+        ),
+    )
+    dashboard.set_defaults(run=_arrange, command=dashboard)
+    dashboard.add_argument("--title", help="the title of the whole")
+    dashboard.add_argument(
+        "files",
+        nargs="*",
+        metavar="FILE",
+        help="a Spec, such as a Form Command writes; stdin if none",
     )
     render = commands.add_parser(
         "render",

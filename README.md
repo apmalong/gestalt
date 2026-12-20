@@ -58,6 +58,8 @@ gestalt lines --x month --y sales --series region < sales.csv \
   | gestalt check | gestalt render svg > chart.svg
 ```
 
+`gestalt dashboard` arranges Specs, given as files or one per line on stdin, into one Dashboard, most important first.
+
 A refusal goes to stderr with exit code 1, the same message the Python API gives. [Build a chart in a pipeline](https://apmalong.github.io/gestalt/how-to/pipeline/) walks through it, and the [command line reference](https://apmalong.github.io/gestalt/reference/cli/) lists every Command and flag.
 
 ## Status

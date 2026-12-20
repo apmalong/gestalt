@@ -693,3 +693,100 @@ def test_a_spec_vl_convert_cannot_draw_is_refused(command: tuple[str, ...]) -> N
         f"gestalt {command[0]} reads a Spec on stdin: vl-convert cannot draw it "
         "(Error: Unexpected end of input); fix the Spec.\n"
     )
+
+
+def drawn_spec(*args: str, stdin: str = SALES) -> str:
+    """The Spec a Form Command writes, as its one line."""
+    drawn = gestalt_command(*args, stdin=stdin)
+    assert drawn.returncode == 0, drawn.stderr
+    return drawn.stdout
+
+
+TREND = ("lines", "--x", "quarter", "--y", "sales", "--series", "region", "--title", "Trend")
+LAST = ("bars", "--x", "sales", "--y", "region", "--title", "Latest")
+
+
+def test_dashboard_arranges_the_specs_on_stdin_as_dashboard_does() -> None:
+    stdin = drawn_spec(*TREND) + drawn_spec(*LAST, stdin=LATEST)
+
+    arranged = gestalt_command("dashboard", "--title", "Sales", stdin=stdin)
+
+    assert (arranged.returncode, arranged.stderr) == (0, "")
+    gestalt.use_theme()
+    sales, latest = pd.read_csv(io.StringIO(SALES)), pd.read_csv(io.StringIO(LATEST))
+    expected = gestalt.dashboard(
+        gestalt.lines(sales, "quarter", "sales", series="region", title="Trend"),
+        gestalt.bars(latest, "sales", "region", title="Latest"),
+        title="Sales",
+    )
+    assert inlined(spec(arranged.stdout)) == inlined(expected.to_dict())
+
+
+def inlined(chart: dict[str, Any]) -> Any:
+    """``chart`` with each named dataset written where it is named: Altair names a part's data
+    in one Spec and writes it in place in another, and both draw the same."""
+    datasets = chart.get("datasets", {})
+
+    def resolve(node: Any) -> Any:
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        found = {key: resolve(value) for key, value in node.items() if key != "datasets"}
+        name = node.get("data", {}).get("name") if isinstance(node.get("data"), dict) else None
+        return found | ({"data": {"values": datasets[name]}} if name in datasets else {})
+
+    return resolve(chart)
+
+
+def test_dashboard_reads_the_files_it_is_given_in_the_order_given(tmp_path: Path) -> None:
+    (tmp_path / "trend.json").write_text(drawn_spec(*TREND), encoding="utf-8")
+    (tmp_path / "latest.json").write_text(drawn_spec(*LAST, stdin=LATEST), encoding="utf-8")
+    given = [str(tmp_path / "latest.json"), str(tmp_path / "trend.json")]
+
+    arranged = gestalt_command("dashboard", *given, stdin="")
+
+    assert (arranged.returncode, arranged.stderr) == (0, "")
+    rows = spec(arranged.stdout)["vconcat"]
+    assert [row["title"]["text"] for row in rows] == ["Latest", "Trend"]
+
+
+def test_a_dashboard_given_to_dashboard_is_a_section() -> None:
+    regions = gestalt_command("dashboard", "--title", "Regions", stdin=drawn_spec(*TREND)).stdout
+    goals = drawn_spec(*LAST, stdin=LATEST)
+
+    arranged = gestalt_command("dashboard", "--title", "Sales", stdin=regions + goals)
+
+    assert (arranged.returncode, arranged.stderr) == (0, "")
+    assert spec(arranged.stdout)["usermeta"] == {"gestalt": {"sections": 1}}
+
+
+def test_dashboard_refuses_as_dashboard_does() -> None:
+    plain = json.dumps(
+        alt.Chart(pd.DataFrame({"a": [1, 2]})).mark_point().encode(x="a:Q").to_dict()
+    )
+
+    refused = gestalt_command("dashboard", stdin=drawn_spec(*TREND) + plain + "\n")
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == (
+        "dashboard() arranges Forms: part 2 is not a chart a Form or dashboard() drew; draw it "
+        "with a Form.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("stdin", "reason"),
+    [
+        ("", "gestalt dashboard reads Specs on stdin: stdin was empty; pipe a Spec in."),
+        (
+            "not json\n",
+            "gestalt dashboard reads Specs on stdin: line 1 is not JSON; pipe in a "
+            "Spec, such as a Form Command writes.",
+        ),
+    ],
+)
+def test_dashboard_refuses_what_is_not_a_spec(stdin: str, reason: str) -> None:
+    refused = gestalt_command("dashboard", stdin=stdin)
+
+    assert (refused.returncode, refused.stdout, refused.stderr) == (1, "", reason + "\n")

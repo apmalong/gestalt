@@ -98,10 +98,17 @@ def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
     return tagged if title is None else cast(C, tagged.properties(title=title))
 
 
+def plain(value: object) -> object:
+    """``value`` as its Spec writes it: an Altair object, such as one a chart read back from its
+    Spec holds (``alt.Chart.from_dict``), becomes the JSON it stands for; anything else is
+    returned as it is."""
+    return value.to_dict() if isinstance(value, alt.SchemaBase) else value
+
+
 def form_of(chart: object) -> str | None:
     """The name of the Form that drew ``chart``, from the tag it carries, or ``None`` for a chart
     no Form drew."""
-    usermeta = getattr(chart, "usermeta", alt.Undefined)
+    usermeta = plain(getattr(chart, "usermeta", alt.Undefined))
     if not isinstance(usermeta, dict):
         return None
     tag = usermeta.get(FORM_TAG)
