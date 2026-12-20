@@ -1,6 +1,7 @@
 """The ``gestalt`` command line: one Command per Form, reading a table on stdin and writing the
-chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012); and ``gestalt
-check``, which passes a Spec that follows the layout rules through unchanged.
+chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012); ``gestalt
+check``, which passes a Spec that follows the layout rules through unchanged; and ``gestalt
+render``, which turns a Spec into SVG, PNG, PDF or HTML.
 
 Each Command's flags are read from its Form's signature, so a new Form gets its Command with no
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
@@ -27,8 +28,10 @@ from typing import Any, TextIO, get_args, get_origin
 
 import altair as alt
 import pandas as pd
+import vl_convert
 
 import gestalt
+from gestalt import layout
 from gestalt.check import Problem
 from gestalt.fields import Value, field_type
 from gestalt.form import WIDTHS, named
@@ -91,15 +94,15 @@ def _check(arguments: dict[str, Any]) -> int:
     are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
     was checked at them, where ``check()`` alone measures at one width."""
     raw = sys.stdin.buffer.read()
-    try:
-        chart = _chart(raw)
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
     active = alt.theme.active
     alt.theme.enable("none")  # the Spec carries its own look: measure it as written
     try:
-        problems = gestalt.check(chart, arguments["widths"] or WIDTHS)
+        chart = alt.Chart.from_dict(_spec(raw, "check"))
+        widths = arguments["widths"] or WIDTHS
+        problems = _drawn("check", lambda: gestalt.check(chart, widths))
+    except ValueError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
     finally:
         alt.theme.enable(active)
     for problem in problems:
@@ -111,25 +114,84 @@ def _check(arguments: dict[str, Any]) -> int:
     return 0
 
 
-def _chart(raw: bytes) -> alt.TopLevelMixin:
-    """The chart the Spec ``raw`` writes down."""
-    refusal = "gestalt check reads a Spec on stdin"
+RENDER_WIDTH = 640
+"""The container width, in px, ``gestalt render`` draws a chart that fills its container at:
+gestalt's own choice, between the Forms' phone (390px) and desktop (1280px) widths (#108)."""
+
+PNG_SCALE = 2
+"""The scale ``gestalt render png`` draws at, so the image stays sharp on a high-density screen,
+which has two or more pixels to each CSS pixel: gestalt's own choice (#108)."""
+
+_RENDERERS: dict[str, Callable[[Any], bytes]] = {
+    "svg": lambda spec: vl_convert.vegalite_to_svg(spec).encode(),
+    "png": lambda spec: vl_convert.vegalite_to_png(spec, scale=PNG_SCALE),
+    "pdf": vl_convert.vegalite_to_pdf,
+    "html": lambda spec: vl_convert.vegalite_to_html(spec, bundle=True).encode(),
+}
+"""How ``gestalt render`` writes each format, through vl-convert. The page bundles Vega, so it
+loads nothing when it opens."""
+
+
+def _render(arguments: dict[str, Any]) -> int:
+    """Run ``gestalt render``: write the Spec on stdin as a file of the format asked for.
+
+    A chart that fills its container is drawn in one ``--width`` px wide, axes and legend
+    included, as Vega-Lite fits a single view or layer to a page's container (its
+    ``autosize: {"type": "fit-x", "contains": "padding"}``, Vega-Lite's own default for a width
+    taken from the container); a combined chart, which Vega-Lite cannot fit, has each part fill a
+    container that wide, as ``check`` measures it. Any other chart is drawn at its own size."""
+    try:
+        spec = _spec(sys.stdin.buffer.read(), "render")
+        if layout.fills_container(spec):
+            spec = layout.at_width(spec, arguments["width"])
+            if not _COMBINED & spec.keys():
+                spec = {"autosize": {"type": "fit-x", "contains": "padding"}, **spec}
+        drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
+    except ValueError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
+    sys.stdout.buffer.write(drawing)
+    sys.stdout.flush()
+    return 0
+
+
+_COMBINED = {"hconcat", "vconcat", "concat", "facet", "repeat"}
+"""The keys of a combined chart's Spec: views side by side, stacked, wrapped or one per value."""
+
+
+def _drawn[T](command: str, draw: Callable[[], T]) -> T:
+    """What ``draw`` returns; a Spec vl-convert cannot draw (such as one whose expression does not
+    parse) is refused with vl-convert's own reason."""
+    try:
+        return draw()
+    except ValueError as failure:  # vl-convert's errors, a header line then Vega's reason
+        lines = [line.strip() for line in str(failure).splitlines() if line.strip()]
+        reason = lines[1] if len(lines) > 1 else lines[0] if lines else "no reason given"
+        raise ValueError(
+            f"gestalt {command} reads a Spec on stdin: vl-convert cannot draw it ({reason}); "
+            "fix the Spec."
+        ) from None
+
+
+def _spec(raw: bytes, command: str) -> dict[str, Any]:
+    """The Spec ``raw`` holds, for the Command named ``command``."""
+    refusal = f"gestalt {command} reads a Spec on stdin"
     advice = "pipe in a Spec, such as a Form Command writes."
     if not raw.strip():
         raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
     try:
-        spec = json.loads(raw.decode("utf-8-sig"))
+        spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"))  # a chart's schema: an object
     except ValueError:  # UnicodeDecodeError included
         raise ValueError(f"{refusal}: it is not JSON; {advice}") from None
     try:
-        chart: alt.TopLevelMixin = alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
+        alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
     except Exception:  # Altair's schema errors share no narrower class
         raise ValueError(
             f"{refusal}: it is not a whole Vega-Lite chart, its data included; {advice}"
         ) from None
     if _loads(spec):
         raise ValueError(f"{refusal}: it loads from a URL; {advice}")
-    return chart
+    return spec
 
 
 _INLINE = {"values", "datasets"}
@@ -381,6 +443,24 @@ def _parser() -> argparse.ArgumentParser:
         type=_pixels,
         action="append",
         help=f"a container width in px; repeat for each; {' and '.join(map(str, WIDTHS))} if none",
+    )
+    render = commands.add_parser(
+        "render",
+        help="Turn a Spec into an SVG, PNG, PDF or HTML file.",
+        description=(
+            f"Read a Spec on stdin and write it to stdout as SVG, PNG (at {PNG_SCALE}x the size), "
+            "PDF or a self-contained HTML page. On one machine the same Spec gives the same bytes, "
+            "except PDF, whose bytes differ though it draws the same; text is drawn in the "
+            "machine's own fonts."
+        ),
+    )
+    render.set_defaults(run=_render)
+    render.add_argument("format", choices=list(_RENDERERS), help="the file to write")
+    render.add_argument(
+        "--width",
+        type=_pixels,
+        default=RENDER_WIDTH,
+        help=f"the container width in px, for a Spec that fills it; {RENDER_WIDTH} if none",
     )
     return parser
 

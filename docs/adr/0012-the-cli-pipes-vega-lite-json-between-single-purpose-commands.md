@@ -38,4 +38,7 @@ level and Altair refuses it inside a concatenation (#104, milestone 12).
   the same messages as the Python API.
 - A service can call any stage, and need not render through gestalt.
 - Commands are non-interactive and deterministic, and make no network calls, so a service can run
-  them as they are.
+  them as they are. One exception: `gestalt render pdf` draws the same each time, but its bytes
+  differ between runs, since vl-convert's PDF writer orders its resources differently in each
+  process. Text is drawn in the machine's own fonts, so an image's bytes can differ between
+  machines.
