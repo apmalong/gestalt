@@ -5,8 +5,9 @@ from typing import cast
 
 import altair as alt
 
+from gestalt import layout
 from gestalt.form import form_of, verified
-from gestalt.palettes import BACKGROUND_COLORS, Background
+from gestalt.palettes import BACKGROUND_COLORS
 from gestalt.theme import SPACING, TopLevel
 
 TITLE_SIZE = 21
@@ -21,8 +22,9 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     gestalt juxtaposes the parts, Munzner's juxtapose (*Visualization Analysis and Design*, 2014,
     ch. 12), one to a row in the order given, so the first is read first, at the top left, as Few
     places what matters most (*Information Dashboard Design*, 2006). The parts' theme moves to the
-    top, so the whole looks as each part did, and the Dashboard passes ``check()`` at the widths
-    every Form is checked at (ADR 0006).
+    top, so the whole looks as each part did; parts drawn for one background share it, so the
+    whole takes the first part's. The Dashboard passes ``check()`` at the widths every Form is
+    checked at (ADR 0006).
     """
     if not parts:
         raise ValueError("dashboard() arranges Forms: it was given none; pass at least one Form.")
@@ -49,15 +51,16 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
 
 
 def _bare[C: TopLevel](part: C) -> C:
-    """A copy of ``part`` without its theme config and its Form's mark, which a concatenation
-    holds only at its top."""
+    """A copy of ``part`` without its theme config and the tag naming its Form, which a
+    concatenation holds only at its top."""
     copy = cast(C, part.copy())
     copy.config = alt.Undefined
     copy.usermeta = alt.Undefined
     return copy
 
 
-def _background(part: TopLevel) -> Background:
-    """The Background ``part`` was drawn for, read from the theme config its Form gave it."""
-    color = part.config.to_dict()["background"]
-    return next(name for name, value in BACKGROUND_COLORS.items() if value == color)
+def _background(part: TopLevel) -> str:
+    """The background ``part`` was drawn for: light or dark, as its Form's theme names it, or the
+    color itself when it was changed with Altair."""
+    color = layout.background(part.to_dict())
+    return next((name for name, value in BACKGROUND_COLORS.items() if value == color), color)

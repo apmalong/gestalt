@@ -121,3 +121,15 @@ def test_stacked_parts_line_up_whatever_their_form() -> None:
     parts = [EVERY_FORM[form]() for form in ("lines", "bars", "bullet")]
 
     assert gestalt.check(gestalt.dashboard(*parts), widths=[390, 1280]) == []
+
+
+def test_a_background_changed_with_altair_is_named_by_its_color() -> None:
+    light = EVERY_FORM["bars"]()
+    red = EVERY_FORM["dots"]().configure(background="#ff0000")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) draws for one background: part 1 was drawn for light and part 2 "
+        r"for #ff0000; draw every part after the same use_theme\(\)\.$",
+    ):
+        gestalt.dashboard(light, red)

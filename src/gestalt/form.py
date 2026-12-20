@@ -1,7 +1,7 @@
 """What every Form does with the chart it builds: verify it, and fall back or refuse (ADR 0006)."""
 
 import warnings
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import altair as alt
 
@@ -10,7 +10,9 @@ from gestalt.field_names import escaped
 from gestalt.palettes import categorical
 from gestalt.theme import TopLevel, active_background, themed
 
-MARK = "gestalt"
+FormName = Literal["lines", "bars", "dots", "scatter", "slope", "histogram", "bullet"]
+"""The name each Form tags its Spec with."""
+FORM_TAG = "gestalt"
 """The key in a Spec's ``usermeta`` under which a Form names itself, so a part of a Dashboard is
 recognised the same way from Python and from the command line (ADR 0013)."""
 
@@ -82,20 +84,20 @@ def named(problem: Problem) -> str:
     return f"{problem.rule} ({', '.join(problem.items)})"
 
 
-def finished[C: TopLevel](chart: C, title: str | None, form: str) -> C:
-    """``chart`` carrying the theme for the active background, its title, if any, and a mark
+def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
+    """``chart`` carrying the theme for the active background, its title, if any, and a tag
     naming ``form``, the Form that drew it, with every column name escaped where Vega-Lite reads it
     as a field."""
     themed_chart = themed(escaped(chart))
-    marked = cast(C, themed_chart.properties(usermeta={MARK: {"form": form}}))
-    return marked if title is None else cast(C, marked.properties(title=title))
+    tagged = cast(C, themed_chart.properties(usermeta={FORM_TAG: {"form": form}}))
+    return tagged if title is None else cast(C, tagged.properties(title=title))
 
 
 def form_of(chart: object) -> str | None:
-    """The name of the Form that drew ``chart``, from the mark it carries, or ``None`` for a chart
+    """The name of the Form that drew ``chart``, from the tag it carries, or ``None`` for a chart
     no Form drew."""
     usermeta = getattr(chart, "usermeta", alt.Undefined)
     if not isinstance(usermeta, dict):
         return None
-    mark = usermeta.get(MARK)
-    return mark.get("form") if isinstance(mark, dict) else None
+    tag = usermeta.get(FORM_TAG)
+    return tag.get("form") if isinstance(tag, dict) else None
