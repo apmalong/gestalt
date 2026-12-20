@@ -1,8 +1,8 @@
 # gestalt
 
-Charts whose defaults follow the research on how people read them. gestalt builds [Altair](https://altair-viz.github.io/) (Vega-Lite) charts after the work of Edward Tufte, Stephen Few, Colin Ware, Cleveland & McGill and others: say what chart you want, and a gestalt Form builds it from your DataFrame, checks it, and returns an ordinary Altair chart.
+Charts whose defaults follow the research on how people read them. gestalt builds [Altair](https://altair-viz.github.io/) (Vega-Lite) charts after the work of Edward Tufte, Stephen Few, Colin Ware, Cleveland & McGill and others: say what chart you want, and a gestalt Form builds it from your DataFrame, checks it, and returns an ordinary Altair chart. The `gestalt` command line does the same from a shell, one Command per step, joined by pipes.
 
-**[Documentation](https://apmalong.github.io/gestalt/)**: a tutorial, how-to guides, a reference page for each Form with its chart drawn live, and the reasons behind every default.
+**[Documentation](https://apmalong.github.io/gestalt/)**: a tutorial, how-to guides, a reference page for each Form with its chart drawn live, one for the command line, and the reasons behind every default.
 
 ## Principles
 
@@ -47,6 +47,21 @@ The [tutorial](https://apmalong.github.io/gestalt/tutorials/first-chart/) builds
 
 gestalt's diverging palettes come from ColorBrewer, under the Apache License 2.0: see `THIRD_PARTY_NOTICES.md`.
 
+## From the command line
+
+Each Form is also a Command. It reads a table (CSV, JSON or Parquet) from a file or stdin and writes a Spec, the chart as Vega-Lite JSON, to stdout. `gestalt check` passes a Spec through if it follows the layout rules, and `gestalt render` turns it into an SVG, PNG, PDF or HTML file:
+
+```sh
+gestalt lines --x month --y sales --series region < sales.csv \
+  | gestalt check | gestalt render svg > chart.svg
+```
+
+A refusal goes to stderr with exit code 1, the same message the Python API gives. [Build a chart in a pipeline](https://apmalong.github.io/gestalt/how-to/pipeline/) walks through it, and the [command line reference](https://apmalong.github.io/gestalt/reference/cli/) lists every Command and flag.
+
+## Status
+
+gestalt is in development and not yet on PyPI. Done: seven Forms, the theme for light and dark backgrounds, `check()`, the docs site and the command line. Next: dashboards that arrange several Forms by importance into one checked Spec ([ADR 0013](docs/adr/0013-dashboards-are-one-spec-that-gestalt-arranges-from-forms.md)), then banking, then a 0.1 release. [`docs/plan.md`](docs/plan.md) holds the order and scope.
+
 ## Development
 
 ```sh
@@ -57,4 +72,4 @@ uv run mypy src tests scripts
 uv run mkdocs build --strict
 ```
 
-`uv run mkdocs serve` serves the docs site locally; every example on it runs at build time. Re-render the two images above with `python scripts/docs_examples.py docs/images` after a change to the theme. `AGENTS.md` describes the workflow.
+`uv run mkdocs serve` serves the docs site locally; every example on it runs at build time. Re-render the two images above with `python scripts/docs_examples.py docs/images` after a change to the theme. On Windows, run the tests with `.venv/Scripts/python.exe -m pytest`: a timeout around `uv run` can leave pytest hanging. `AGENTS.md` describes the workflow.

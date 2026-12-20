@@ -47,21 +47,25 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    parameter after `x` and `y` keyword-only; and a `gestalt` command line of single-purpose
    Commands that pass Specs through pipes, which a shell or a service can call at any step
    (ADR 0012).
-11. **Composition and dashboards:** several charts together, side by side, overlaid or nested
-   (Munzner), placed by importance (Few), up to dashboards built with the API and the CLI whose
-   every part holds to the principles; combining Forms through a gestalt function that lifts each
-   part's theme to the top and checks the whole (#104, ADR 0012); aspect ratio compared with arc-length
-   banking, as a warning (Talbot et al.). Starts with its own design session, which decides
-   enclosure. Panels of different sizes still fail panel alignment (ADR 0004).
-12. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
+11. **Composition and dashboards:** `gestalt.dashboard(*parts, title=None)` and the
+   `gestalt dashboard` Command juxtapose Forms (Munzner), most important first, into one Spec that
+   gestalt arranges and `check()` measures at 390 and 1280px (#104, ADR 0013). Compact Forms pair
+   side by side when the pair passes `check()`; parts side by side share their top edge (ADR 0004,
+   as amended); a Section is set apart by whitespace and its title; a value keeps one color across
+   the Dashboard, and parts of the same Form on the same fields share ranges. `check()` gains five
+   rules: fits its container, section gap, top alignment, shared ranges, one color per value.
+12. **Banking:** aspect ratio compared with arc-length banking, reported only as a warning
+   (Talbot et al. 2011; ADR 0004). Starts with its own design session.
+13. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
    unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
    tutorial and the README install it by that name. The docs site becomes versioned with mike:
    `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
    follows ADR 0011.
 
-Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, and Focus that
-follows the reader's pointer.
+Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, Focus that
+follows the reader's pointer, superimposing two Forms, charts nested in tables, tooltips, linked
+selection or filters, page layout around Specs, and key-figure tiles (ADR 0013).
 
-Research behind milestones 3-11: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
+Research behind milestones 3-12: `docs/research/layout.md`. From milestone 3 on, each ticket's PR
 shows the `check()` result of what it adds; from milestone 9 on, a Form's example goes on its
 reference page on the docs site (`docs/reference/`), where it runs at build time.
