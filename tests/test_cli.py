@@ -248,3 +248,27 @@ def test_a_date_that_matches_nothing_gets_the_forms_own_refusal() -> None:
     with pytest.raises(ValueError) as api:
         gestalt.bars(table, "month", "sales", highlight=pd.Timestamp("2030-01-01"))
     assert refused.stderr == f"{api.value}\n"
+
+
+def test_a_whole_number_written_with_a_decimal_point_names_a_whole_number() -> None:
+    args = ("dots", "--x", "sales", "--y", "region", "--series", "year", "--highlight", "2027.0")
+    drawn = gestalt_command(*args, stdin=YEARS)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(YEARS))
+    expected = gestalt.dots(table, "sales", "region", series="year", highlight=2027)
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_a_date_alone_falls_in_the_time_zone_of_its_column() -> None:
+    times = "day,sales\n2026-02-01T00:00:00Z,3\n2026-02-02T00:00:00Z,5\n2026-02-03T00:00:00Z,4\n"
+    args = ("bars", "--x", "day", "--y", "sales", "--highlight", "2026-02-02")
+    drawn = gestalt_command(*args, stdin=times)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(times))
+    table["day"] = pd.to_datetime(table["day"], format="ISO8601")
+    expected = gestalt.bars(table, "day", "sales", highlight=pd.Timestamp("2026-02-02", tz="UTC"))
+    assert spec(drawn.stdout) == expected.to_dict()

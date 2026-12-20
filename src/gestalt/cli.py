@@ -5,7 +5,8 @@ Each Command's flags are read from its Form's signature, so a new Form gets its 
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
 ``--small-multiples``), ``x`` and ``y`` included; a parameter without a default is a required
 flag; a ``bool`` is a switch; a list is a repeated flag. A value of the data, such as
-``--highlight 2027``, takes the type of the column it names before the Form sees it. stderr
+``--highlight 2027``, takes the type of the column it names before the Form sees it: the
+series, or else the axis of names or dates, the Forms' one rule for what a value names. stderr
 carries the messages the Python API gives. The exit code is 0 when a chart was drawn (a
 ``FallbackWarning`` goes to stderr), 1 when gestalt refused, and 2 when the Command was misused.
 A Command reads nothing but its arguments and stdin, and asks nothing of the network.
@@ -19,14 +20,13 @@ import sys
 import types
 import warnings
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from typing import Any, BinaryIO, TextIO, get_args, get_origin
 
 import altair as alt
 import pandas as pd
 
 import gestalt
-from gestalt.fields import field_type
+from gestalt.fields import Value, field_type
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -70,62 +70,55 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
     """``arguments`` with each value given for a parameter that takes the data's values (such as
-    ``highlight``) in the type of the column it names: the series, or else the axis of names or
-    dates, ``y`` then ``x``. A value takes the type of the first of those columns that holds it,
-    or else of the first column, so a value that matches nothing gets the Form's own refusal."""
-    columns = _named_columns(arguments, data)
+    ``highlight``) in the type of the column it names, so ``--highlight 2027`` is the number
+    2027. A value that cannot take that type stays as written; either way the Form's own
+    refusal applies to a value that matches nothing."""
+    column = _named_column(arguments, data)
     typed = dict(arguments)
     for parameter in inspect.signature(form).parameters.values():
         given = arguments.get(parameter.name)
-        if _takes_values(parameter.annotation) and isinstance(given, list) and columns:
-            typed[parameter.name] = [_in_type(value, columns) for value in given]
+        if _takes_values(parameter.annotation) and isinstance(given, list) and column is not None:
+            typed[parameter.name] = [_as(value, column) for value in given]
     return typed
 
 
-def _named_columns(arguments: dict[str, Any], data: pd.DataFrame) -> list[pd.Series]:
-    """The columns a value of the data can name: the series, or else the axes that hold names or
-    dates rather than numbers, ``y`` then ``x`` (both, if both hold numbers)."""
+def _named_column(arguments: dict[str, Any], data: pd.DataFrame) -> pd.Series | None:
+    """The column a value of the data names, by the Forms' one rule: the series, or else the axis
+    of names or dates, ``y`` then ``x``. ``None`` when there is none, as for a Form that refuses
+    ``highlight`` without a series."""
     if arguments.get("series") in data.columns:
-        return [data[arguments["series"]]]
-    axes = [data[arguments[a]] for a in "yx" if arguments.get(a) in data.columns]
-    names = [axis for axis in axes if field_type(axis) != "quantitative"]
-    return names or axes
+        series: pd.Series = data[arguments["series"]]
+        return series
+    axes: list[pd.Series] = [data[arguments[a]] for a in "yx" if arguments.get(a) in data.columns]
+    return next((axis for axis in axes if field_type(axis) != "quantitative"), None)
 
 
 def _takes_values(annotation: Any) -> bool:
-    """Whether ``annotation`` takes the data's values rather than a column's name: it allows a
-    date, alone or in a union or a list."""
-    parts = get_args(annotation) or (annotation,)
-    return any(
-        part is datetime or (part is not annotation and _takes_values(part)) for part in parts
-    )
-
-
-def _in_type(value: str, columns: list[pd.Series]) -> Any:
-    """``value`` in the type of the first of ``columns`` that holds it, or else of the first."""
-    for column in columns:
-        converted = _as(value, column)
-        if converted is not None and converted in set(column.dropna().tolist()):
-            return converted
-    converted = _as(value, columns[0])
-    return value if converted is None else converted
+    """Whether ``annotation`` takes the data's values (a ``Value``, alone or in a list) rather
+    than a column's name."""
+    parts = set(get_args(annotation))
+    lists = {get_args(part)[0] for part in parts if get_origin(part) is collections.abc.Sequence}
+    return set(get_args(Value)) <= parts | {p for v in lists for p in get_args(v)}
 
 
 def _as(value: str, column: pd.Series) -> Any:
-    """``value`` in the type of ``column``'s values, or ``None`` if it cannot take it."""
+    """``value`` in the type of ``column``'s values, or as written if it cannot take it."""
     if isinstance(column.dtype, pd.CategoricalDtype):
         return _as(value, pd.Series(column.cat.categories))
     try:
         if pd.api.types.is_bool_dtype(column):
-            return {"true": True, "false": False}.get(value.lower())
+            return {"true": True, "false": False}.get(value.lower(), value)
         if pd.api.types.is_integer_dtype(column):
-            return int(value)
+            number = float(value)
+            return int(number) if number.is_integer() else number
         if pd.api.types.is_float_dtype(column):
             return float(value)
         if pd.api.types.is_datetime64_any_dtype(column):
-            return pd.Timestamp(value)
+            moment = pd.Timestamp(value)
+            zone = getattr(column.dt, "tz", None)  # a date alone falls in the column's zone
+            return moment if zone is None or moment.tzinfo else moment.tz_localize(zone)
     except ValueError:
-        return None
+        pass
     return value
 
 
