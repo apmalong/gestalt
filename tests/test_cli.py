@@ -453,12 +453,17 @@ def labelled(names: dict[str, int], width: int | str = 200) -> alt.Chart:
 
 
 @pytest.mark.parametrize(
-    "drawn",
-    [BARS, ("lines", "--x", "quarter", "--y", "sales", "--series", "region", "--small-multiples")],
+    ("drawn", "table"),
+    [
+        (BARS, LATEST),
+        (
+            ("lines", "--x", "quarter", "--y", "sales", "--series", "region", "--small-multiples"),
+            SALES,
+        ),
+    ],
     ids=["bars", "small multiples"],
 )
-def test_check_passes_a_passing_spec_through_unchanged(drawn: tuple[str, ...]) -> None:
-    table = LATEST if drawn == BARS else SALES
+def test_check_passes_a_passing_spec_through_unchanged(drawn: tuple[str, ...], table: str) -> None:
     made = gestalt_command(*drawn, stdin=table)
 
     checked = gestalt_command("check", stdin=made.stdout)
@@ -475,7 +480,8 @@ def test_check_writes_each_problem_on_a_line_of_stderr_and_nothing_on_stdout() -
 
     assert (checked.returncode, checked.stdout) == (1, "")
     assert checked.stderr == (
-        f"overlap: label 'East', label 'North': measured {overlap.measured:g}, threshold 0\n"
+        "gestalt check found overlap (label 'East', label 'North'): "
+        f"measured {overlap.measured:g}, threshold 0; change what it names.\n"
     )
 
 
@@ -491,8 +497,8 @@ def test_check_measures_a_chart_that_fills_its_container_at_each_width() -> None
     assert (default.returncode, default.stderr) == (0, "")
     assert (narrow.returncode, narrow.stdout) == (1, "")
     assert narrow.stderr == (
-        "overlap at 60px: label 'Central', label 'Northeast': "
-        f"measured {overlap.measured:g}, threshold 0\n"
+        "gestalt check found overlap (label 'Central', label 'Northeast') at 60px: "
+        f"measured {overlap.measured:g}, threshold 0; change what it names.\n"
     )
 
 
@@ -503,15 +509,28 @@ def test_check_measures_a_chart_that_fills_its_container_at_each_width() -> None
         ("region,sales\n", "it is not JSON; pipe in a Spec, such as a Form Command writes."),
         (
             '{"region": "East"}',
-            "it is not Vega-Lite; pipe in a Spec, such as a Form Command writes.",
+            "it is not a whole Vega-Lite chart, its data included; pipe in a Spec, such as a "
+            "Form Command writes.",
         ),
         (
             json.dumps({**labelled({"East": 1}).to_dict(), "data": {"url": "https://example.com"}}),
-            "it fetches its data from a URL; pipe in a Spec that holds its data, such as a Form "
-            "Command writes.",
+            "it loads from a URL; pipe in a Spec, such as a Form Command writes.",
+        ),
+        (
+            json.dumps(
+                {
+                    "data": {"values": [{"x": 1, "url": "https://example.com/a.png"}]},
+                    "mark": "image",
+                    "encoding": {
+                        "x": {"field": "x", "type": "quantitative"},
+                        "url": {"field": "url"},
+                    },
+                }
+            ),
+            "it loads from a URL; pipe in a Spec, such as a Form Command writes.",
         ),
     ],
-    ids=["empty", "not JSON", "not Vega-Lite", "fetches its data"],
+    ids=["empty", "not JSON", "not Vega-Lite", "loads its data", "loads an image"],
 )
 def test_check_refuses_what_is_not_a_spec(stdin: str, reason: str) -> None:
     refused = gestalt_command("check", stdin=stdin)
@@ -526,3 +545,12 @@ def test_check_at_a_width_that_is_not_a_whole_number_of_pixels_is_a_misuse(width
 
     assert (misused.returncode, misused.stdout) == (2, "")
     assert misused.stderr.startswith("usage: gestalt check")
+
+
+def test_check_passes_a_spec_with_a_column_named_url() -> None:
+    rows = pd.DataFrame({"x": [1], "y": [1], "name": ["East"], "url": ["https://example.com"]})
+    chart = alt.Chart(rows).mark_text().encode(x="x:Q", y="y:Q", text="name:N", href="url:N")
+
+    checked = gestalt_command("check", stdin=chart.properties(width=200, height=100).to_json())
+
+    assert (checked.returncode, checked.stderr) == (0, "")

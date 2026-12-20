@@ -31,7 +31,7 @@ import pandas as pd
 import gestalt
 from gestalt.check import Problem
 from gestalt.fields import Value, field_type
-from gestalt.form import WIDTHS
+from gestalt.form import WIDTHS, named
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -87,7 +87,9 @@ def _draw(arguments: dict[str, Any]) -> int:
 
 def _check(arguments: dict[str, Any]) -> int:
     """Run ``gestalt check``: pass the Spec on stdin through unchanged if it follows the layout
-    rules at each width, or else write each Problem on stderr and nothing on stdout."""
+    rules at each width, or else write each Problem on stderr and nothing on stdout. The widths
+    are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
+    was checked at them, where ``check()`` alone measures at one width."""
     raw = sys.stdin.buffer.read()
     try:
         chart = _chart(raw)
@@ -101,7 +103,7 @@ def _check(arguments: dict[str, Any]) -> int:
     finally:
         alt.theme.enable(active)
     for problem in problems:
-        _write(sys.stderr, _described(problem))
+        _write(sys.stderr, _found(problem))
     if problems:
         return REFUSED
     sys.stdout.buffer.write(raw)
@@ -122,35 +124,38 @@ def _chart(raw: bytes) -> alt.TopLevelMixin:
     try:
         chart: alt.TopLevelMixin = alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
     except Exception:  # Altair's schema errors share no narrower class
-        raise ValueError(f"{refusal}: it is not Vega-Lite; {advice}") from None
-    if _fetches(spec):
         raise ValueError(
-            f"{refusal}: it fetches its data from a URL; pipe in a Spec that holds its data, such "
-            "as a Form Command writes."
-        )
+            f"{refusal}: it is not a whole Vega-Lite chart, its data included; {advice}"
+        ) from None
+    if _loads(spec):
+        raise ValueError(f"{refusal}: it loads from a URL; {advice}")
     return chart
 
 
-def _fetches(spec: Any) -> bool:
-    """Whether ``spec``, anywhere in it (a layer, a panel, a lookup), loads data from a URL, which
-    a Command never asks the network for."""
+_INLINE = {"values", "datasets"}
+"""Where a Spec holds its data, whose values (a column named ``url`` among them) load nothing."""
+
+
+def _loads(spec: Any) -> bool:
+    """Whether ``spec`` names a URL to load, anywhere outside its data: data, an image, a lookup
+    or a map, the ways a Spec asks the network for something, which a Command never does."""
     if isinstance(spec, list):
-        return any(_fetches(part) for part in spec)
+        return any(map(_loads, spec))
     if not isinstance(spec, dict):
         return False
-    data = spec.get("data")
-    return (isinstance(data, dict) and "url" in data) or any(map(_fetches, spec.values()))
+    return "url" in spec or any(_loads(v) for key, v in spec.items() if key not in _INLINE)
 
 
-def _described(problem: Problem) -> str:
-    """``problem`` on one line: the rule and the width it was measured at, what is involved, and
-    the measured value against the threshold."""
+def _found(problem: Problem) -> str:
+    """``problem`` on one line, named as the Forms' refusals name it, with the width it was
+    measured at and the measured value against the threshold. A label's own line breaks become
+    spaces, so each Problem keeps to one line."""
     at = "" if problem.width is None else f" at {problem.width}px"
-    involved = ", ".join(problem.items)
-    return (
-        f"{problem.rule}{at}: {involved}: "
-        f"measured {problem.measured:g}, threshold {problem.threshold:g}"
+    found = (
+        f"gestalt check found {named(problem)}{at}: measured {problem.measured:g}, threshold "
+        f"{problem.threshold:g}; change what it names."
     )
+    return " ".join(found.splitlines())
 
 
 def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
