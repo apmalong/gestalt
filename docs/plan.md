@@ -47,7 +47,7 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    parameter after `x` and `y` keyword-only; and a `gestalt` command line of single-purpose
    Commands that pass Specs through pipes, which a shell or a service can call at any step
    (ADR 0012).
-11. **Composition and dashboards:** `gestalt.dashboard(*parts, title=None)` and the
+11. **Composition and dashboards** (done, #133): `gestalt.dashboard(*parts, title=None)` and the
    `gestalt dashboard` Command juxtapose Forms (Munzner), most important first, into one Spec that
    gestalt arranges and `check()` measures at 390 and 1280px (#104, ADR 0013). Each part takes a
    row, since a Spec with views side by side cannot fit its container; Panels side by side share
