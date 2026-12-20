@@ -109,9 +109,18 @@ def close_ends() -> pd.DataFrame:
     )
 
 
-def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_legend() -> None:
+def one_line() -> alt.LayerChart | alt.VConcatChart:
+    north = sales()
+    return gestalt.lines(north[north.region == "North"], x="month", y="sales")
+
+
+def a_legend() -> alt.LayerChart | alt.VConcatChart:
     with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
-        chart = gestalt.lines(close_ends(), x="month", y="sales", series="region")
+        return gestalt.lines(close_ends(), x="month", y="sales", series="region")
+
+
+def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_legend() -> None:
+    chart = a_legend()
 
     color = chart.to_dict()["layer"][0]["encoding"]["color"]
     assert color["scale"]["domain"] == ["Central", "West", "South", "North", "East"]
@@ -314,16 +323,6 @@ def test_more_series_than_colors_fall_back_to_small_multiples(dark: bool) -> Non
     assert gestalt.check(chart, widths=WIDTHS) == []
 
 
-def one_line() -> alt.LayerChart | alt.VConcatChart:
-    north = sales()
-    return gestalt.lines(north[north.region == "North"], x="month", y="sales")
-
-
-def a_legend() -> alt.LayerChart | alt.VConcatChart:
-    with pytest.warns(gestalt.FallbackWarning, match="drew a legend instead"):
-        return gestalt.lines(close_ends(), x="month", y="sales", series="region")
-
-
 @pytest.mark.parametrize("drawn", [one_line, a_legend], ids=["one line", "legend"])
 def test_lines_take_a_layer_of_your_own_with_plus(
     drawn: Callable[[], alt.LayerChart | alt.VConcatChart],
@@ -335,4 +334,5 @@ def test_lines_take_a_layer_of_your_own_with_plus(
 
     assert len(spec["layer"]) == len(chart.to_dict()["layer"]) + 1
     assert spec["layer"][-1]["mark"] == {"type": "rule"}
-    assert "config" in spec and all("config" not in layer for layer in spec["layer"])
+    assert "config" in spec
+    assert all("config" not in layer for layer in spec["layer"])

@@ -81,7 +81,9 @@ def lines(
     ``small_multiples=True`` draws one compact row per series instead, on shared scales, in the
     order the lines end (``small_multiples.rows``; ADR 0007): what Tufte calls sparklines, drawn
     to be compared. Every line is gray but those in Focus. Without a series it draws one row.
-    The chart carries the gestalt theme for the background ``use_theme()`` chose.
+    The chart carries the gestalt theme for the background ``use_theme()`` chose. A chart of one
+    view is a layer, so ``+`` adds a layer of your own to it; small multiples, a stack of rows,
+    take none (ADR 0006).
 
     A series column holding missing values is refused, since a series is named by its value.
     """
@@ -128,7 +130,7 @@ def lines(
         .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
-    if series is None:  # a layer, as every other Form's one view, so ``+`` adds to it
+    if series is None:
         return verified(
             finished(alt.layer(points), title, "lines"),
             "lines() draws only lines that pass check()",
