@@ -48,7 +48,8 @@ data.
 _Avoid_: Muted color, background color
 
 **Highlight**:
-The one color reserved for the data in focus when the rest is drawn in context gray.
+The one color reserved for the data in focus when the rest is drawn in context gray. In a
+Dashboard, a value an earlier part colored keeps that color in its Highlight.
 _Avoid_: Accent, emphasis color
 
 ## Emphasis
@@ -99,8 +100,8 @@ _Avoid_: Sparkline, facets, trellis, mini charts
 **Check**:
 A test of a palette against the color rules (contrast, color-blind separation, lightness order and
 arm balance), or of a chart against the layout rules (overlap, proximity, alignment, gutter, label
-contrast, legend order, shared scales, panel height, range frame, fits its container and section
-gap). Every Form checks the chart it builds.
+contrast, legend order, shared scales, panel height, range frame, fits its container, section gap
+and one color per value). Every Form checks the chart it builds.
 
 **Lightness order**:
 The rule that a ramp's stops move steadily away from the background in lightness, outward from its

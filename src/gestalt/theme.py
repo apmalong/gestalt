@@ -35,6 +35,10 @@ INK: dict[Background, str] = {"light": "#333333", "dark": "#e0e0e0"}
 """Text and the data's default mark color for each background: near-black on light, near-white on
 dark. Each is softer than pure black or white, because maximum luminance contrast makes text glare
 and vibrate against its background (Ware, *Information Visualization: Perception for Design*)."""
+
+UNCOLORED = frozenset({CONTEXT_GRAY.lower(), *(ink.lower() for ink in INK.values())})
+"""Colors that tell no value apart, in lower case: Context gray and the ink of either background.
+A value drawn in them has no color of its own (ADR 0013)."""
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 GRID_OPACITY = 0.3

@@ -51,6 +51,10 @@ class Box:
         """Its vertical center."""
         return (self.y1 + self.y2) / 2
 
+    def contains(self, x: float, y: float) -> bool:
+        """Whether the point ``(x, y)`` lies inside it or on its edge."""
+        return self.x1 <= x <= self.x2 and self.y1 <= y <= self.y2
+
     @property
     def height(self) -> float:
         return self.y2 - self.y1
@@ -221,6 +225,16 @@ def views(root: dict[str, Any]) -> list[View]:
     """The views of the chart's concatenation, in order; none for a chart that is not one."""
     top = root.get("items", [])
     return _views_in(top[0], top[0].get("x", 0), top[0].get("y", 0)) if top else []
+
+
+def around(root: dict[str, Any], x: float, y: float) -> Box | None:
+    """The box of the innermost view of the chart's concatenation that holds the point
+    ``(x, y)``; ``None`` for a chart that is not a concatenation, or a point outside its views."""
+    found: View | None = None
+    level: Sequence[View] = views(root)
+    while inside := [v for v in level if v.box.contains(x, y)]:
+        found, level = inside[0], inside[0].views
+    return None if found is None else found.box
 
 
 def gaps(views: Sequence[View]) -> list[tuple[View, View, float]]:
@@ -406,6 +420,71 @@ asked to fit, they are drawn 0px wide (ADR 0013)."""
 DEFAULT_WIDTH = 600
 """The width, in px, a container-width chart is drawn at when no other is given: gestalt's own
 choice, a common width for a chart in a page of text."""
+
+
+class ValueColor(NamedTuple):
+    """One drawn item of a mark that colors by a field: the field's title, the item's value of
+    it, and the color the item is drawn in."""
+
+    field: str
+    value: str
+    color: str
+
+
+def value_colors(spec: dict[str, Any], root: dict[str, Any]) -> list[ValueColor]:
+    """The color of every item drawn by a line, bar, point or rule whose color encodes a field.
+
+    Which field a mark colors by comes from the spec, matched to the drawing by the names
+    Vega-Lite gives marks (``concat_1_layer_0_marks``). Colors are read from the drawing, so a
+    scale the parts of a composition share is measured as drawn. Text is left out: a label takes
+    its line's hue at text contrast on purpose (ADR 0005).
+    """
+    by_mark = _color_fields(spec, "", {})
+    found = []
+    for mark, _, _ in _marks(root):
+        title = by_mark.get(str(mark.get("name", "")))
+        if title is None or mark.get("role") != "mark":
+            continue
+        for item in mark.get("items", []):
+            value, color = _fields(item).get(title), _drawn_color(item)
+            if value is not None and color is not None:
+                found.append(ValueColor(title, value, color))
+    return found
+
+
+def _color_fields(spec: dict[str, Any], prefix: str, encoding: dict[str, Any]) -> dict[str, str]:
+    """The title of the field each mark's color encodes, keyed by the mark's Vega name. A layer
+    passes its encoding down to the views in it."""
+    shared = {**encoding, **spec.get("encoding", {})}
+    if "layer" in spec:
+        return {
+            name: title
+            for i, view in enumerate(spec["layer"])
+            for name, title in _color_fields(view, f"{prefix}layer_{i}_", shared).items()
+        }
+    for key in ("vconcat", "hconcat", "concat"):
+        if key in spec:
+            return {
+                name: title
+                for i, view in enumerate(spec[key])
+                for name, title in _color_fields(view, f"{prefix}concat_{i}_", {}).items()
+            }
+    mark = spec.get("mark")
+    kind = mark.get("type") if isinstance(mark, dict) else mark
+    color = shared.get("color")
+    if kind == "text" or not isinstance(color, dict) or "field" not in color:
+        return {}
+    title = color.get("title")
+    return {f"{prefix}marks": str(title if isinstance(title, str) else color["field"])}
+
+
+def _drawn_color(item: dict[str, Any]) -> str | None:
+    """The color an item shows: its fill, or its stroke when it is drawn as an outline."""
+    fill = item.get("fill")
+    if isinstance(fill, str) and fill not in ("transparent", "none"):
+        return fill
+    stroke = item.get("stroke")
+    return stroke if isinstance(stroke, str) else None
 
 
 def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:

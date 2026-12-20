@@ -1,15 +1,18 @@
 """Dashboards: Forms that gestalt arranges into one Spec, in the order of importance their maker
 gives (ADR 0013)."""
 
-from collections.abc import Iterable
+import json
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from typing import Any, cast
 
 import altair as alt
 
 from gestalt import layout
 from gestalt.form import FORM_TAG, form_of, verified
-from gestalt.palettes import BACKGROUND_COLORS
-from gestalt.theme import SPACING, TopLevel
+from gestalt.label import readable
+from gestalt.palettes import BACKGROUND_COLORS, categorical
+from gestalt.theme import SPACING, UNCOLORED, TopLevel
 
 TITLE_SIZE = 21
 """The Dashboard's title size in px: a size of the classic typographic scale (Bringhurst, *The
@@ -76,13 +79,14 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
         for part, held in zip(parts, sections, strict=True)
     ]
     count = sum(held is not None for held in sections)
-    chart = alt.vconcat(
+    chart: alt.VConcatChart = alt.vconcat(
         *rows, spacing=SECTION_GAP if count else PART_GAP, autosize=dict(layout.FIT)
-    )
+    ).resolve_scale(color="independent")
     chart.config = config
     chart.usermeta = {FORM_TAG: {"sections": count}}
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
+    _one_color_per_value(chart)
     drawn = chart.vconcat
     inner = [row for row, held in zip(drawn, sections, strict=True) if held is not None]
     titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
@@ -106,6 +110,146 @@ def _section(part: TopLevel) -> TopLevel:
     section = _bare(part)
     section.title = _retitled(part.title, fontSize=SECTION_TITLE_SIZE)
     return section
+
+
+def _one_color_per_value(chart: alt.VConcatChart) -> None:
+    """Draw each value of a field in one color across ``chart``'s parts: the first part to color
+    a value fixes its color, and later parts follow, their Highlight included; a value new to a
+    later part keeps its own color if no other value has it yet, else takes the next color of
+    the palette no value has. Context gray and ink stay as they are, and labels take their
+    value's color at text contrast (ADR 0005). Tufte's constancy of design (*Envisioning
+    Information*, 1990, p. 67; ADR 0013).
+
+    Each part keeps a color scale of its own (``resolve``), so what its spec names is what is
+    drawn: Vega-Lite would otherwise share one scale across the parts and draw the first part's
+    colors for every value they share, whatever the later parts name.
+    """
+    background = layout.background(chart.to_dict())
+    palette = _Palette(background)
+    scales = list(_color_scales(chart))
+    fixed: dict[tuple[str, str], str] = {}
+    for scale in (scale for scale in scales if not scale.text):
+        _fix_colors(scale, fixed, palette)
+        scale.recolor(lambda key, color: color if color.lower() in UNCOLORED else fixed[key])
+    text_shades = {readable(color, background).lower() for color in palette.colors}
+    for scale in (scale for scale in scales if scale.text):
+        scale.recolor(
+            lambda key, color: (
+                readable(fixed[key], background)
+                if color.lower() in text_shades and key in fixed
+                else color
+            )
+        )
+
+
+def _fix_colors(
+    scale: "_ColorScale", fixed: dict[tuple[str, str], str], palette: "_Palette"
+) -> None:
+    """Fix the color of each value ``scale`` is the first to color, in ``fixed``, and refuse
+    values it tells apart that an earlier part drew in one color.
+
+    A new value keeps the color its part gave it unless an earlier part gave that color to
+    another value; then it takes the palette's first color no value has (gestalt's own choice:
+    the palette's order is the order of its colors' separation). Values the part draws in one
+    color, a Highlight's, take one color together, as the Focus has one strong color (Few,
+    *Now You See It*, 2009)."""
+    earlier = {color for (field, _), color in fixed.items() if field == scale.field}
+    colored = [(value, color) for value, color in scale.colors() if color.lower() not in UNCOLORED]
+    new = [
+        (value, color) for value, color in colored if (scale.field, json.dumps(value)) not in fixed
+    ]
+    taken = earlier | {color for _, color in new}
+    moved: dict[str, str] = {}
+    for value, color in new:
+        if color in earlier and color not in moved:
+            moved[color] = palette.first_free(taken, scale.field)
+            taken.add(moved[color])
+        fixed[(scale.field, json.dumps(value))] = moved.get(color, color)
+    drawn: dict[str, tuple[Any, str]] = {}
+    for value, color in colored:
+        first, color_first = drawn.setdefault(
+            fixed[(scale.field, json.dumps(value))], (value, color)
+        )
+        if color_first != color:
+            raise ValueError(
+                f"dashboard() gives each value one color: {scale.field!r} values {first!r} and "
+                f"{value!r} share a color in one part and are told apart in a later one; put "
+                "the part that tells them apart first."
+            )
+
+
+@dataclass
+class _Palette:
+    """The categorical palette for the Dashboard's background."""
+
+    background: str
+
+    @property
+    def dark(self) -> bool:
+        return self.background == BACKGROUND_COLORS["dark"]
+
+    @property
+    def colors(self) -> Sequence[str]:
+        return categorical(self.dark).colors
+
+    def first_free(self, taken: set[str], field: str) -> str:
+        """Its first color not in ``taken``; refuses a field that has used every color."""
+        free = [color for color in self.colors if color not in taken]
+        if not free:
+            raise ValueError(
+                f"dashboard() gives each value one color: {field!r} has more colored values "
+                f"across its parts than the {len(self.colors)} colors of the "
+                f"{'dark' if self.dark else 'light'} palette; color fewer values."
+            )
+        return free[0]
+
+
+@dataclass
+class _ColorScale:
+    """A view's color encoding that names a color for each value of ``field``, and whether the
+    view draws text."""
+
+    view: Any
+    encoding: dict[str, Any]
+    field: str
+    text: bool
+
+    def colors(self) -> list[tuple[Any, str]]:
+        """Each value with the color named for it."""
+        scale = self.encoding["scale"]
+        return list(zip(scale["domain"], scale["range"], strict=True))
+
+    def recolor(self, color_of: Callable[[tuple[str, str], str], str]) -> None:
+        """Name a new color for each value: ``color_of((field, value as JSON), color)``."""
+        self.encoding["scale"]["range"] = [
+            color_of((self.field, json.dumps(v)), c) for v, c in self.colors()
+        ]
+        self.view.encoding.color = alt.Color.from_dict(self.encoding)
+
+
+def _color_scales(chart: Any) -> Iterator[_ColorScale]:
+    """Each color encoding in ``chart`` that names a color for each value of a field, in reading
+    order: layers and stacked views in turn."""
+    for key in ("layer", "vconcat", "hconcat", "concat"):
+        views = getattr(chart, key, alt.Undefined)
+        if isinstance(views, list):
+            for view in views:
+                yield from _color_scales(view)
+    encoding = getattr(chart, "encoding", alt.Undefined)
+    color = getattr(encoding, "color", None)
+    to_dict = getattr(color, "to_dict", None)
+    spec = color if isinstance(color, dict) else to_dict() if callable(to_dict) else None
+    if not isinstance(spec, dict):
+        return
+    scale = spec.get("scale")
+    if "field" not in spec or not isinstance(scale, dict):
+        return
+    domain, colors = scale.get("domain"), scale.get("range")
+    if not isinstance(domain, list) or not isinstance(colors, list) or len(domain) != len(colors):
+        return
+    mark = chart.mark
+    kind = mark if isinstance(mark, str) else getattr(mark, "type", None)
+    yield _ColorScale(chart, spec, str(spec["field"]), kind == "text")
 
 
 def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:

@@ -54,7 +54,8 @@ comparison; different Forms keep their own. The background comes from the parts.
 
 **Refusals.** `dashboard()` refuses: a part that is not a Form or a Dashboard of Forms; parts drawn
 for different backgrounds; a Section inside a Section; no parts; more colored values of one field
-than the palette holds; and a whole that fails `check()`, with what `check()` found.
+than the palette holds; values one part draws in one color, a Highlight's, that a later part tells
+apart; and a whole that fails `check()`, with what `check()` found.
 
 ## Considered options
 

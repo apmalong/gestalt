@@ -9,6 +9,7 @@ import pytest
 
 import gestalt
 from gestalt import layout
+from gestalt.palettes import CONTEXT_GRAY
 from gestalt.theme import TopLevel
 
 SALES = pd.DataFrame(
@@ -209,6 +210,109 @@ def test_every_title_starts_on_the_dashboards_left_edge(
 
     assert len(starts) == count
     assert all(abs(start - edge) <= 1 for start in starts), (edge, starts)
+
+
+TREND = pd.DataFrame(
+    {
+        "month": pd.to_datetime(["2026-01-01", "2026-02-01"] * 3),
+        "region": ["North"] * 2 + ["West"] * 2 + ["South"] * 2,
+        "Sales index": [100, 109, 100, 103, 100, 95],
+    }
+)
+"""Three regions whose lines end North, West, South from the top, so ``lines`` colors them
+blue, vermillion and green, in that order."""
+QUARTERS = pd.DataFrame(
+    {
+        "quarter": ["Q1", "Q2"] * 3,
+        "region": ["South"] * 2 + ["West"] * 2 + ["North"] * 2,
+        "Sales index": [90, 92, 110, 111, 120, 118],
+    }
+)
+"""The same regions, which ``dots`` alone colors left to right along its first row: South,
+furthest left, first."""
+
+
+def colors_of(chart: TopLevel) -> dict[str, set[str]]:
+    """Every color each region is drawn in, text aside."""
+    spec = chart.to_dict()
+    root = layout.scene(layout.fitted(spec, 600))
+    found: dict[str, set[str]] = {}
+    for drawn in layout.value_colors(spec, root):
+        found.setdefault(drawn.value, set()).add(drawn.color)
+    return found
+
+
+def test_a_value_keeps_the_color_the_first_part_gave_it() -> None:
+    trend = gestalt.lines(TREND, x="month", y="Sales index", series="region")
+    quarters = gestalt.dots(QUARTERS, x="Sales index", y="quarter", series="region")
+    assert colors_of(quarters)["South"] != colors_of(trend)["South"]  # alone, they disagree
+
+    whole = gestalt.dashboard(trend, quarters)
+
+    assert colors_of(whole) == colors_of(trend)
+    assert gestalt.check(whole, widths=[390, 1280]) == []
+
+
+def test_a_highlight_takes_the_color_an_earlier_part_gave_its_value() -> None:
+    trend = gestalt.lines(TREND, x="month", y="Sales index", series="region")
+    latest = TREND[TREND.month == TREND.month.max()]
+    south = gestalt.bars(latest, x="Sales index", y="region", highlight="South")
+    assert colors_of(south)["South"] == {"#0072B2"}  # alone, the Highlight
+
+    whole = gestalt.dashboard(trend, south)
+
+    assert colors_of(whole)["South"] == colors_of(trend)["South"]
+
+
+def test_a_value_highlighted_first_keeps_the_highlight_and_others_take_other_colors() -> None:
+    latest = TREND[TREND.month == TREND.month.max()]
+    south = gestalt.bars(latest, x="Sales index", y="region", highlight="South")
+    trend = gestalt.lines(TREND, x="month", y="Sales index", series="region")
+
+    drawn = colors_of(gestalt.dashboard(south, trend))
+
+    colored = {value: colors - {CONTEXT_GRAY} for value, colors in drawn.items()}
+    assert colored["South"] == colors_of(south)["South"]  # the Highlight
+    assert all(len(colors) == 1 for colors in colored.values())
+    assert len({next(iter(colors)) for colors in colored.values()}) == 3  # each its own
+
+
+def test_a_highlight_of_several_values_stays_one_color() -> None:
+    latest = TREND[TREND.month == TREND.month.max()]
+    both = gestalt.bars(latest, x="Sales index", y="region", highlight=["North", "South"])
+
+    drawn = colors_of(gestalt.dashboard(both))
+
+    assert drawn["North"] == drawn["South"] == {"#0072B2"}
+
+
+def test_values_highlighted_in_one_color_and_told_apart_later_are_refused() -> None:
+    latest = TREND[TREND.month == TREND.month.max()]
+    both = gestalt.bars(latest, x="Sales index", y="region", highlight=["North", "South"])
+    trend = gestalt.lines(TREND, x="month", y="Sales index", series="region")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) gives each value one color: 'region' values 'North' and 'South' "
+        r"share a color in one part and are told apart in a later one; put the part that "
+        r"tells them apart first\.$",
+    ):
+        gestalt.dashboard(both, trend)
+
+
+def test_more_colored_values_of_a_field_than_the_palette_holds_are_refused() -> None:
+    first = TREND.assign(region=TREND.region.map({"North": "A", "West": "B", "South": "C"}))
+    second = QUARTERS.assign(region=QUARTERS.region.map({"South": "D", "West": "E", "North": "F"}))
+
+    with pytest.raises(
+        ValueError,
+        match=r"^dashboard\(\) gives each value one color: 'region' has more colored values "
+        r"across its parts than the 5 colors of the light palette; color fewer values\.$",
+    ):
+        gestalt.dashboard(
+            gestalt.lines(first, x="month", y="Sales index", series="region"),
+            gestalt.dots(second, x="Sales index", y="quarter", series="region"),
+        )
 
 
 def test_a_background_changed_with_altair_is_named_by_its_color() -> None:
