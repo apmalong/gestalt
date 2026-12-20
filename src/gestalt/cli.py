@@ -26,6 +26,7 @@ import altair as alt
 import pandas as pd
 
 import gestalt
+from gestalt.fields import field_type
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -72,16 +73,23 @@ def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[st
     ``highlight``) in the type of the column it names: the series, or else the axis of names or
     dates, ``y`` then ``x``. A value takes the type of the first of those columns that holds it,
     or else of the first column, so a value that matches nothing gets the Form's own refusal."""
-    named = (
-        [arguments.get("series")] if arguments.get("series") else [arguments.get(a) for a in "yx"]
-    )
-    columns = [data[name] for name in named if name in data.columns]
+    columns = _named_columns(arguments, data)
     typed = dict(arguments)
     for parameter in inspect.signature(form).parameters.values():
         given = arguments.get(parameter.name)
         if _takes_values(parameter.annotation) and isinstance(given, list) and columns:
             typed[parameter.name] = [_in_type(value, columns) for value in given]
     return typed
+
+
+def _named_columns(arguments: dict[str, Any], data: pd.DataFrame) -> list[pd.Series]:
+    """The columns a value of the data can name: the series, or else the axes that hold names or
+    dates rather than numbers, ``y`` then ``x`` (both, if both hold numbers)."""
+    if arguments.get("series") in data.columns:
+        return [data[arguments["series"]]]
+    axes = [data[arguments[a]] for a in "yx" if arguments.get(a) in data.columns]
+    names = [axis for axis in axes if field_type(axis) != "quantitative"]
+    return names or axes
 
 
 def _takes_values(annotation: Any) -> bool:

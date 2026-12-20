@@ -236,3 +236,15 @@ def test_a_value_that_matches_nothing_gets_the_forms_own_refusal() -> None:
     with pytest.raises(ValueError) as api:
         gestalt.dots(table, "sales", "region", series="year", highlight=2030)
     assert refused.stderr == f"{api.value}\n"
+
+
+def test_a_date_that_matches_nothing_gets_the_forms_own_refusal() -> None:
+    months = "month,sales\n2026-01-01,3\n2026-02-01,5\n2026-03-01,4\n"
+    args = ("bars", "--x", "month", "--y", "sales", "--highlight", "2030-01-01")
+    refused = gestalt_command(*args, stdin=months)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
+    with pytest.raises(ValueError) as api:
+        gestalt.bars(table, "month", "sales", highlight=pd.Timestamp("2030-01-01"))
+    assert refused.stderr == f"{api.value}\n"
