@@ -89,8 +89,26 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
                 "columnPadding": SPACING[1],
                 "offset": SPACING[2],
             },
+            # A facet names each Panel in ink at its start, as gestalt's own small multiples do,
+            # and titles the field it splits by as an axis is titled. A row's name reads across,
+            # at the top of its row, rather than turned up its side. gestalt's own choices.
+            "header": {
+                "labelColor": ink,
+                "labelAnchor": "start",
+                "titleAnchor": "start",
+                "titleColor": CONTEXT_GRAY,
+                "titleFontWeight": "normal",
+            },
+            "headerRow": {  # a row's start is its bottom: its end is the top
+                "labelAngle": 0,
+                "labelAnchor": "end",
+                "labelAlign": "left",
+                "labelBaseline": "top",
+                "titleAnchor": "end",
+            },
             "title": {"color": ink, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": ink},
+            "text": {"color": ink},  # a text mark takes its own default, black, over the mark's
             "range": ranges,
         }
     }
