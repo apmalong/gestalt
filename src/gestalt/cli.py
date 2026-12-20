@@ -136,17 +136,14 @@ loads nothing when it opens."""
 def _render(arguments: dict[str, Any]) -> int:
     """Run ``gestalt render``: write the Spec on stdin as a file of the format asked for.
 
-    A chart that fills its container is drawn in one ``--width`` px wide, axes and legend
-    included, as Vega-Lite fits a single view or layer to a page's container (its
-    ``autosize: {"type": "fit-x", "contains": "padding"}``, Vega-Lite's own default for a width
-    taken from the container); a combined chart, which Vega-Lite cannot fit, has each part fill a
-    container that wide, as ``check`` measures it. Any other chart is drawn at its own size."""
+    A chart that fills its container is drawn in one ``--width`` px wide as a page draws it, and
+    as ``check`` measures it (``layout.fitted``): whole, axes and legend included, if it is a
+    single view or layer or a stack that asks to fit; any other combined chart has each part fill a
+    container that wide. Any other chart is drawn at its own size."""
     try:
         spec = _spec(sys.stdin.buffer.read(), "render")
         if layout.fills_container(spec):
-            spec = layout.at_width(spec, arguments["width"])
-            if not _COMBINED & spec.keys():
-                spec = {"autosize": {"type": "fit-x", "contains": "padding"}, **spec}
+            spec = layout.fitted(spec, arguments["width"])
         drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
     except ValueError as refusal:
         _write(sys.stderr, str(refusal))
@@ -154,10 +151,6 @@ def _render(arguments: dict[str, Any]) -> int:
     sys.stdout.buffer.write(drawing)
     sys.stdout.flush()
     return 0
-
-
-_COMBINED = {"hconcat", "vconcat", "concat", "facet", "repeat"}
-"""The keys of a combined chart's Spec: views side by side, stacked, wrapped or one per value."""
 
 
 def _drawn[T](command: str, draw: Callable[[], T]) -> T:

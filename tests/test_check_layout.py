@@ -292,3 +292,31 @@ def test_a_range_frame_running_past_the_data_is_a_range_frame_problem() -> None:
     problems = check(framed("min", "sum"))
 
     assert [(p.rule, p.items) for p in problems] == [("range frame", ("x frame",))]
+
+
+def bars_filling(container: dict[str, object] | None = None) -> alt.Chart:
+    """Bars named down y whose width comes from the container."""
+    data = pd.DataFrame({"name": ["North", "South"], "value": [3, 5]})
+    chart = alt.Chart(data).mark_bar().encode(x="value:Q", y="name:N")
+    sized: alt.Chart = chart.properties(width="container", **(container or {}))
+    return sized
+
+
+def test_a_stack_whose_plots_take_the_whole_container_does_not_fit_it() -> None:
+    stacked = alt.vconcat(bars_filling(), bars_filling())
+
+    problems = [p for p in check(stacked, widths=[390, 1280]) if p.rule == "fits its container"]
+
+    assert [(p.items, p.threshold, p.width) for p in problems] == [
+        (("chart",), 390, 390),
+        (("chart",), 1280, 1280),
+    ]
+    assert all(p.measured > p.threshold for p in problems)
+
+
+def test_a_stack_fitted_to_its_container_fits_it() -> None:
+    stacked = alt.vconcat(bars_filling(), bars_filling()).properties(
+        autosize=alt.AutoSizeParams(type="fit-x", contains="padding")
+    )
+
+    assert check(stacked, widths=[390, 1280]) == []
