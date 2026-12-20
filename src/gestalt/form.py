@@ -6,6 +6,7 @@ from typing import Any, cast
 import altair as alt
 
 from gestalt.check import Problem, check
+from gestalt.field_names import escaped
 from gestalt.palettes import categorical
 from gestalt.theme import TopLevel, active_background, themed
 
@@ -70,6 +71,7 @@ def _described(problems: list[Problem]) -> str:
 
 
 def finished[C: TopLevel](chart: C, title: str | None) -> C:
-    """``chart`` carrying the theme for the active background and its title, if any."""
-    themed_chart = themed(chart)
+    """``chart`` carrying the theme for the active background and its title, if any, with every
+    column name escaped where Vega-Lite reads it as a field."""
+    themed_chart = themed(escaped(chart))
     return themed_chart if title is None else cast(C, themed_chart.properties(title=title))

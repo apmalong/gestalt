@@ -14,12 +14,17 @@ Value = str | int | float | bool | datetime
 
 
 def require_columns(form: str, data: pd.DataFrame, fields: list[str]) -> None:
-    """Refuse a field that is not a column of ``data``."""
+    """Refuse a field that is not a column of ``data``, or whose name holds a backslash."""
     for field in fields:
         if field not in data.columns:
             columns = ", ".join(map(str, data.columns))
             raise ValueError(
                 f"{form}() draws columns of the data: {field!r} is not one; pick from {columns}."
+            )
+        if "\\" in field:
+            raise ValueError(
+                f"{form}() draws columns of the data: {field!r} holds a backslash, which "
+                "Vega-Lite cannot read in a column name; rename the column."
             )
 
 
