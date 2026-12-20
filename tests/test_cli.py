@@ -4,6 +4,7 @@ exit code out."""
 import inspect
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -31,8 +32,11 @@ West,3,12
 LATEST = "region,sales\nEast,13\nWest,12\n"
 
 
-def gestalt_command(*args: str, stdin: str | bytes = SALES) -> subprocess.CompletedProcess[str]:
-    """``gestalt`` run with ``args``, reading ``stdin`` as UTF-8; its output decoded as UTF-8."""
+def gestalt_command(
+    *args: str, stdin: str | bytes = SALES, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """``gestalt`` run with ``args``, reading ``stdin`` (text as UTF-8), with ``env`` added to the
+    environment; its output decoded as UTF-8."""
     assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
     ran = subprocess.run(
         [COMMAND, *args],
@@ -40,6 +44,7 @@ def gestalt_command(*args: str, stdin: str | bytes = SALES) -> subprocess.Comple
         capture_output=True,
         timeout=120,
         check=False,
+        env={**os.environ, **(env or {})},
     )
     return subprocess.CompletedProcess(
         ran.args, ran.returncode, ran.stdout.decode(), ran.stderr.decode()
@@ -272,3 +277,127 @@ def test_a_date_alone_falls_in_the_time_zone_of_its_column() -> None:
     table["day"] = pd.to_datetime(table["day"], format="ISO8601")
     expected = gestalt.bars(table, "day", "sales", highlight=pd.Timestamp("2026-02-02", tz="UTC"))
     assert spec(drawn.stdout) == expected.to_dict()
+
+
+BARS = ("bars", "--x", "sales", "--y", "region")
+"""A Command that reads ``LATEST``."""
+LATEST_JSON = '[{"region": "East", "sales": 13}, {"region": "West", "sales": 12}]'
+LATEST_LINES = '{"region": "East", "sales": 13}\n{"region": "West", "sales": 12}\n'
+
+
+def parquet(csv: str) -> bytes:
+    """``csv`` as a Parquet file."""
+    buffer = io.BytesIO()
+    pd.read_csv(io.StringIO(csv)).to_parquet(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("name", ["latest.csv", "latest.txt"])
+def test_a_command_reads_the_file_it_is_given(tmp_path: Path, name: str) -> None:
+    table = tmp_path / name
+    table.write_text(LATEST, encoding="utf-8")
+
+    drawn = gestalt_command(*BARS, str(table), stdin="")
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    assert drawn.stdout == gestalt_command(*BARS, stdin=LATEST).stdout
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("latest.json", LATEST_JSON),
+        ("latest.json", LATEST_LINES),
+        ("latest.jsonl", LATEST_LINES),
+        ("latest.ndjson", LATEST_LINES),
+        ("latest.parquet", parquet(LATEST)),
+        ("latest", LATEST_JSON),
+        ("latest", parquet(LATEST)),
+    ],
+    ids=[
+        "json",
+        "json lines",
+        "jsonl",
+        "ndjson",
+        "parquet",
+        "json, no extension",
+        "parquet, no extension",
+    ],
+)
+def test_json_and_parquet_files_draw_as_their_csv_does(
+    tmp_path: Path, name: str, content: str | bytes
+) -> None:
+    table = tmp_path / name
+    table.write_bytes(content.encode() if isinstance(content, str) else content)
+
+    drawn = gestalt_command(*BARS, str(table), stdin="")
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    assert drawn.stdout == gestalt_command(*BARS, stdin=LATEST).stdout
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    [LATEST_JSON, LATEST_LINES, "\ufeff" + LATEST_JSON, parquet(LATEST)],
+    ids=["json", "json lines", "json after a byte order mark", "parquet"],
+)
+def test_json_and_parquet_on_stdin_are_told_from_csv_by_their_content(stdin: str | bytes) -> None:
+    drawn = gestalt_command(*BARS, stdin=stdin)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    assert drawn.stdout == gestalt_command(*BARS, stdin=LATEST).stdout
+
+
+def test_dates_in_json_are_read_as_dates() -> None:
+    months = '[{"month": "2026-01-01", "sales": 3}, {"month": "2026-02-01", "sales": 5}]'
+    csv = "month,sales\n2026-01-01,3\n2026-02-01,5\n"
+    args = ("lines", "--x", "month", "--y", "sales")
+
+    drawn = gestalt_command(*args, stdin=months)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    assert drawn.stdout == gestalt_command(*args, stdin=csv).stdout
+
+
+def test_parquet_without_pyarrow_is_refused_with_the_install_command(tmp_path: Path) -> None:
+    hidden = tmp_path / "pyarrow"  # a pyarrow that cannot be imported, ahead of the real one
+    hidden.mkdir()
+    (hidden / "__init__.py").write_text('raise ImportError("no pyarrow")\n')
+
+    refused = gestalt_command(*BARS, stdin=parquet(LATEST), env={"PYTHONPATH": str(tmp_path)})
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == (
+        "gestalt reads a Parquet table with pyarrow: it is not installed; install the extra: "
+        "pip install 'gestalt[parquet] @ git+https://github.com/apmalong/gestalt'\n"
+    )
+
+
+def test_a_file_that_does_not_exist_is_a_misuse(tmp_path: Path) -> None:
+    misused = gestalt_command(*BARS, str(tmp_path / "missing.csv"), stdin="")
+
+    assert misused.returncode == 2
+    assert "missing.csv" in misused.stderr
+
+
+def test_json_that_is_not_a_table_is_refused() -> None:
+    refused = gestalt_command(*BARS, stdin="[1, 2")
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == (
+        "gestalt reads a JSON table on stdin: it is neither an array of records nor one record "
+        "per line; fix the table.\n"
+    )
+
+
+def test_an_empty_file_is_refused(tmp_path: Path) -> None:
+    table = tmp_path / "empty.csv"
+    table.write_text("")
+
+    refused = gestalt_command(*BARS, str(table), stdin="")
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert (
+        refused.stderr
+        == f"gestalt reads a CSV table from {table}: the file is empty; write a table to it.\n"
+    )

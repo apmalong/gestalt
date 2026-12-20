@@ -15,12 +15,14 @@ A Command reads nothing but its arguments and stdin, and asks nothing of the net
 import argparse
 import collections.abc
 import inspect
+import io
 import json
 import sys
 import types
 import warnings
 from collections.abc import Callable, Sequence
-from typing import Any, BinaryIO, TextIO, get_args, get_origin
+from pathlib import Path
+from typing import Any, TextIO, get_args, get_origin
 
 import altair as alt
 import pandas as pd
@@ -46,13 +48,18 @@ def forms() -> dict[str, Form]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``gestalt`` command with ``argv`` (``sys.argv[1:]`` when ``None``)."""
-    arguments = vars(_parser().parse_args(argv))
+    parser = _parser()
+    arguments = vars(parser.parse_args(argv))
     form: Form = arguments.pop("form")
     dark: bool = arguments.pop("dark")
+    name: str | None = arguments.pop("_file")
+    if name is not None and not Path(name).is_file():
+        parser.error(f"no such file: {name}")
+    raw = sys.stdin.buffer.read() if name is None else Path(name).read_bytes()
     active = alt.theme.active
     gestalt.use_theme(dark=dark)
     try:
-        data = _read_table(sys.stdin.buffer)
+        data = _read_table(raw, name)
         typed = _typed(form, arguments, data)
         with warnings.catch_warnings(record=True) as warned:
             warnings.simplefilter("always")
@@ -122,25 +129,90 @@ def _as(value: str, column: pd.Series) -> Any:
     return value
 
 
-def _read_table(stdin: BinaryIO) -> pd.DataFrame:
-    """The CSV table on ``stdin``, read as UTF-8 whatever the platform's code page, its ISO 8601
-    dates read as dates; a table that cannot be read is refused."""
-    refusal = "gestalt reads a CSV table on stdin"
+_EXTENSIONS = {
+    ".csv": "CSV",
+    ".json": "JSON",
+    ".jsonl": "JSON",
+    ".ndjson": "JSON",
+    ".parquet": "Parquet",
+    ".pq": "Parquet",
+}
+"""The formats a Command reads, by a file's extension."""
+
+INSTALL_PARQUET = "pip install 'gestalt[parquet] @ git+https://github.com/apmalong/gestalt'"
+"""The command that installs gestalt with pyarrow, which reads Parquet."""
+
+
+def _read_table(raw: bytes, name: str | None) -> pd.DataFrame:
+    """The table in ``raw``, read from the file ``name`` or, when ``None``, from stdin: CSV, JSON
+    or Parquet, told by the file's extension or else by the content; text read as UTF-8 whatever
+    the platform's code page; ISO 8601 dates read as dates. A table that cannot be read is
+    refused."""
+    kind = _EXTENSIONS.get(Path(name).suffix.lower(), "") if name else ""
+    kind = kind or _sniffed(raw)
+    where = "on stdin" if name is None else f"from {name}"
+    refusal = f"gestalt reads a {kind} table {where}"
+    if not raw.strip():
+        raise ValueError(
+            f"{refusal}: stdin was empty; pipe a table in."
+            if name is None
+            else f"{refusal}: the file is empty; write a table to it."
+        )
+    if kind == "Parquet":
+        return _with_dates(_read_parquet(raw, refusal))
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", pd.errors.ParserWarning)
-            table = pd.read_csv(stdin, encoding="utf-8", index_col=False)
-    except pd.errors.EmptyDataError:
-        raise ValueError(f"{refusal}: stdin was empty; pipe a table in.") from None
+        text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ValueError(
             f"{refusal} in UTF-8: it holds bytes that are not UTF-8; save the table as UTF-8."
         ) from None
+    return _with_dates(_read_json(text, refusal) if kind == "JSON" else _read_csv(text, refusal))
+
+
+def _sniffed(raw: bytes) -> str:
+    """The format of ``raw`` by its content: Parquet's magic bytes, JSON's leading ``[`` or
+    ``{``, else CSV."""
+    if raw.startswith(b"PAR1"):
+        return "Parquet"
+    return "JSON" if raw.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] in (b"[", b"{") else "CSV"
+
+
+def _read_csv(text: str, refusal: str) -> pd.DataFrame:
+    """The CSV table ``text``; a row with more fields than the header is refused."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", pd.errors.ParserWarning)
+            return pd.read_csv(io.StringIO(text), index_col=False)
     except (pd.errors.ParserError, pd.errors.ParserWarning):
         raise ValueError(
             f"{refusal}: a row holds more fields than the header names; fix the table."
         ) from None
-    return _with_dates(table)
+
+
+def _read_json(text: str, refusal: str) -> pd.DataFrame:
+    """The JSON table ``text``: an array of records, or one record per line."""
+    lines = text.lstrip()[:1] == "{"
+    try:
+        return pd.read_json(io.StringIO(text), lines=lines, convert_dates=False)
+    except ValueError:
+        raise ValueError(
+            f"{refusal}: it is neither an array of records nor one record per line; fix the table."
+        ) from None
+
+
+def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
+    """The Parquet table ``raw``, read with pyarrow, the ``parquet`` extra."""
+    try:
+        return pd.read_parquet(io.BytesIO(raw))
+    except ImportError:
+        raise ValueError(
+            f"gestalt reads a Parquet table with pyarrow: it is not installed; install the extra: "
+            f"{INSTALL_PARQUET}"
+        ) from None
+    except (ValueError, OSError):
+        raise ValueError(
+            f"{refusal}: it is not a Parquet file pyarrow can read; fix the file."
+        ) from None
 
 
 def _with_dates(table: pd.DataFrame) -> pd.DataFrame:
@@ -175,12 +247,20 @@ def _parser() -> argparse.ArgumentParser:
         summary = (inspect.getdoc(form) or "").split("\n\n")[0].replace("\n", " ")
         summary = summary.replace("``", "")
         command = commands.add_parser(
-            name, help=summary, description=f"{summary} Reads a CSV table on stdin."
+            name,
+            help=summary,
+            description=f"{summary} Reads a table, CSV, JSON or Parquet, from FILE or stdin.",
         )
         command.set_defaults(form=form)
         for parameter in list(inspect.signature(form).parameters.values())[1:]:
             _add_flag(command, parameter)
         command.add_argument("--dark", action="store_true", help="draw for a dark background")
+        command.add_argument(
+            "_file",
+            nargs="?",
+            metavar="FILE",
+            help="the table: CSV, JSON or Parquet; stdin if none",
+        )
     return parser
 
 

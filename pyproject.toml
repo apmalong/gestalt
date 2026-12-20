@@ -18,6 +18,11 @@ dependencies = [
 [project.scripts]
 gestalt = "gestalt.cli:main"
 
+[project.optional-dependencies]
+parquet = [
+    "pyarrow>=26.0.1",
+]
+
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
@@ -29,6 +34,7 @@ dev = [
     "mkdocstrings[python]>=1.0.8",
     "mypy>=2.5.0",
     "pandas-stubs>=3.1.2.261202",
+    "pyarrow>=26.0.1",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
     "types-markdown>=3.11.4.20261217",
