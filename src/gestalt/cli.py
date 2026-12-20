@@ -26,7 +26,7 @@ import types
 import warnings
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, TextIO, cast, get_args, get_origin
+from typing import Any, NamedTuple, TextIO, cast, get_args, get_origin
 
 import altair as alt
 import pandas as pd
@@ -100,7 +100,7 @@ def _check(arguments: dict[str, Any]) -> int:
     active = alt.theme.active
     alt.theme.enable("none")  # the Spec carries its own look: measure it as written
     try:
-        chart = alt.Chart.from_dict(_spec(raw, "gestalt check reads a Spec on stdin"))
+        chart = alt.Chart.from_dict(_spec(raw, _Source("gestalt check reads a Spec on stdin")))
         widths = arguments["widths"] or WIDTHS
         problems = _drawn("check", lambda: gestalt.check(chart, widths))
     except ValueError as refusal:
@@ -117,7 +117,7 @@ def _check(arguments: dict[str, Any]) -> int:
     return 0
 
 
-def _arrange(arguments: dict[str, Any]) -> int:
+def _dashboard(arguments: dict[str, Any]) -> int:
     """Run ``gestalt dashboard``: arrange the Specs in the files given, or one on each line of
     stdin, into a Dashboard, most important first, as ``dashboard()`` does, and write its Spec.
     Each Spec is read back as the chart it describes, so ``dashboard()`` refuses what it would
@@ -132,10 +132,7 @@ def _arrange(arguments: dict[str, Any]) -> int:
     alt.theme.enable("none")  # each Spec carries its own look
     try:
         specs = (
-            [
-                _spec(raw, f"gestalt dashboard reads a Spec from {name}", _EMPTY_FILE)
-                for name, raw in files
-            ]
+            [_spec(raw, _file(name)) for name, raw in files]
             if files
             else _specs_on_stdin(sys.stdin.buffer.read())
         )
@@ -149,10 +146,6 @@ def _arrange(arguments: dict[str, Any]) -> int:
     return 0
 
 
-_EMPTY_FILE = "the file is empty; write a Spec to it."
-"""Why a Spec read from an empty file is refused, and what to change."""
-
-
 def _specs_on_stdin(raw: bytes) -> list[dict[str, Any]]:
     """The Specs on the lines of ``raw``, one to a line, as Form Commands write them; blank lines
     are skipped."""
@@ -160,7 +153,7 @@ def _specs_on_stdin(raw: bytes) -> list[dict[str, Any]]:
     lines = [(number, line) for number, line in enumerate(raw.splitlines(), 1) if line.strip()]
     if not lines:
         raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
-    return [_spec(line, refusal, it=f"line {number}") for number, line in lines]
+    return [_spec(line, _Source(refusal, it=f"line {number}")) for number, line in lines]
 
 
 def _chart(spec: dict[str, Any]) -> TopLevel:
@@ -180,10 +173,10 @@ def _inlined(node: Any, datasets: dict[str, Any]) -> Any:
     if not isinstance(node, dict):
         return node
     data = node.get("data")
-    named = data.get("name") if isinstance(data, dict) else None
+    dataset = data.get("name") if isinstance(data, dict) else None
     inlined = {key: _inlined(value, datasets) for key, value in node.items()}
-    if named in datasets:
-        inlined["data"] = {"values": datasets[named]}
+    if dataset in datasets:
+        inlined["data"] = {"values": datasets[dataset]}
     return inlined
 
 
@@ -213,7 +206,7 @@ def _render(arguments: dict[str, Any]) -> int:
     single view or layer or a stack that asks to fit; any other combined chart has each part fill a
     container that wide. Any other chart is drawn at its own size."""
     try:
-        spec = _spec(sys.stdin.buffer.read(), "gestalt render reads a Spec on stdin")
+        spec = _spec(sys.stdin.buffer.read(), _Source("gestalt render reads a Spec on stdin"))
         if layout.fills_container(spec):
             spec = layout.fitted(spec, arguments["width"])
         drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
@@ -239,26 +232,43 @@ def _drawn[T](command: str, draw: Callable[[], T]) -> T:
         ) from None
 
 
-def _spec(
-    raw: bytes, refusal: str, empty: str = "stdin was empty; pipe a Spec in.", it: str = "it"
-) -> dict[str, Any]:
-    """The Spec ``raw`` holds. A refusal starts with ``refusal``, such as "gestalt check reads a
-    Spec on stdin", names the Spec ``it`` (or "line 2"), and says ``empty`` when there is none."""
-    advice = "pipe in a Spec, such as a Form Command writes."
+class _Source(NamedTuple):
+    """Where a Command reads a Spec, as its refusals name it: what the Command reads from where
+    ("gestalt check reads a Spec on stdin"), why an empty source is refused and what to change,
+    what to give it instead, and the Spec itself ("it", or "line 2")."""
+
+    reads: str
+    empty: str = "stdin was empty; pipe a Spec in."
+    advice: str = "pipe in a Spec, such as a Form Command writes."
+    it: str = "it"
+
+
+def _file(name: str) -> _Source:
+    """A Spec read from the file ``name``."""
+    return _Source(
+        f"gestalt dashboard reads a Spec from {name}",
+        "the file is empty; write a Spec to it.",
+        "write a Spec to it, such as a Form Command writes.",
+    )
+
+
+def _spec(raw: bytes, source: _Source) -> dict[str, Any]:
+    """The Spec ``raw`` holds, read from ``source``."""
+    reads, advice, it = source.reads, source.advice, source.it
     if not raw.strip():
-        raise ValueError(f"{refusal}: {empty}")
+        raise ValueError(f"{reads}: {source.empty}")
     try:
         spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"))  # a chart's schema: an object
     except ValueError:  # UnicodeDecodeError included
-        raise ValueError(f"{refusal}: {it} is not JSON; {advice}") from None
+        raise ValueError(f"{reads}: {it} is not JSON; {advice}") from None
     try:
         alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
     except Exception:  # Altair's schema errors share no narrower class
         raise ValueError(
-            f"{refusal}: {it} is not a whole Vega-Lite chart, its data included; {advice}"
+            f"{reads}: {it} is not a whole Vega-Lite chart, its data included; {advice}"
         ) from None
     if _loads(spec):
-        raise ValueError(f"{refusal}: {it} loads from a URL; {advice}")
+        raise ValueError(f"{reads}: {it} loads from a URL; {advice}")
     return spec
 
 
@@ -522,7 +532,7 @@ def parser() -> argparse.ArgumentParser:
             "Dashboard's Spec given as a part is a Section. Refuses what dashboard() refuses."
         ),
     )
-    dashboard.set_defaults(run=_arrange, command=dashboard)
+    dashboard.set_defaults(run=_dashboard, command=dashboard)
     dashboard.add_argument("--title", help="the title of the whole")
     dashboard.add_argument(
         "files",

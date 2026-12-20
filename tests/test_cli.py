@@ -790,3 +790,30 @@ def test_dashboard_refuses_what_is_not_a_spec(stdin: str, reason: str) -> None:
     refused = gestalt_command("dashboard", stdin=stdin)
 
     assert (refused.returncode, refused.stdout, refused.stderr) == (1, "", reason + "\n")
+
+
+def test_dashboard_given_a_file_that_does_not_exist_is_a_misuse(tmp_path: Path) -> None:
+    missing = gestalt_command("dashboard", str(tmp_path / "nope.json"), stdin="")
+
+    assert (missing.returncode, missing.stdout) == (2, "")
+    assert "cannot read" in missing.stderr
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        ("", "the file is empty; write a Spec to it."),
+        ('{"data": {"url": "https://example.com/a.csv"}, "mark": "point"}',
+         "it loads from a URL; write a Spec to it, such as a Form Command writes."),
+    ],
+)  # fmt: skip
+def test_dashboard_refuses_a_file_that_holds_no_spec_it_can_use(
+    tmp_path: Path, content: str, reason: str
+) -> None:
+    given = tmp_path / "part.json"
+    given.write_text(content, encoding="utf-8")
+
+    refused = gestalt_command("dashboard", str(given), stdin="")
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == f"gestalt dashboard reads a Spec from {given}: {reason}\n"

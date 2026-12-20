@@ -180,5 +180,5 @@ _Avoid_: JSON, chart file; a spec issue, which plans a milestone, is a different
 
 **Command**:
 One step of gestalt's command line, doing one job. A Form Command makes a Spec from a table; the
-others check a Spec or turn it into an image or a page.
+others check a Spec, arrange Specs into a Dashboard, or turn a Spec into an image or a page.
 _Avoid_: Subcommand, tool, script

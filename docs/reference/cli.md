@@ -6,7 +6,7 @@ Every Command exits with:
 
 - **0** when it did its job: a Form Command drew its chart (a `FallbackWarning` still goes to stderr), `gestalt check` passed the Spec, `gestalt dashboard` wrote the Dashboard's Spec, or `gestalt render` wrote the file.
 - **1** when gestalt refused, or `gestalt check` found Problems. The message on stderr is the one the Python API gives.
-- **2** when the Command was misused, such as a missing flag or an unknown format.
+- **2** when the Command was misused, such as a missing flag, an unknown format or a file that cannot be read.
 
 A Command reads only its arguments and stdin, and never uses the network. The same input gives the same output on one machine. The exception is `gestalt render pdf`, which draws the same each time even though its bytes differ.
 
