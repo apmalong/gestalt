@@ -29,7 +29,7 @@ from gestalt.form import (
     verified,
 )
 from gestalt.label import LAST, with_end_labels
-from gestalt.layout import banked_ratio, fitted, plot_area, scene
+from gestalt.layout import Line, banked_ratio, plot_size
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.small_multiples import rows
 from gestalt.theme import active_background
@@ -43,7 +43,7 @@ recedes, so it is drawn thinner as well as gray; 1.5px against Altair's 2px is g
 FOCUS_STROKE = 2.5
 """Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
-TOO_TALL = 2
+BANKING_MARGIN = 2
 """How many times narrower than its banked ratio a plot is drawn before ``lines()`` warns that its
 slopes read steeper than they are: gestalt's own margin, so a chart near its banking stays quiet.
 Wider than banked never warns: Talbot, Gerth & Hanrahan found aspect ratios near or wider than
@@ -151,14 +151,14 @@ def lines(
         .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
-    drawn = _drawn_lines(data, x, y, series)
+    paths = _drawn_lines(data, x, y, series)
     if series is None:
         return _banked(
             verified(
                 finished(alt.layer(points), title, "lines"),
                 "lines() draws only lines that pass check()",
             ),
-            drawn,
+            paths,
         )
     chart, context = points, []
     if highlight is not None:
@@ -178,23 +178,21 @@ def lines(
             fallback=finished(alt.layer(*context, with_legend), title, "lines"),
             instead="gestalt drew a legend instead, in the order the lines end.",
         ),
-        drawn,
+        paths,
     )
 
 
-def _banked[C: alt.TopLevelMixin](chart: C, lines: list[list[tuple[float, float]]]) -> C:
+def _banked[C: alt.TopLevelMixin](chart: C, paths: list[Line]) -> C:
     """``chart``, with a ``BankingWarning`` if its plot, drawn at the narrowest of ``WIDTHS``, is
-    under its banked ratio by more than ``TOO_TALL`` times (``layout.banked_ratio``: Talbot,
-    Gerth & Hanrahan, 2011). Cleveland showed slopes are judged best near 45° (*Visualizing
-    Data*, 1993), which banking chooses; a chart much taller reads its slopes steeper. It only
-    warns: the chart is the one asked for (ADR 0004)."""
-    banked = banked_ratio(lines)
+    under the banked ratio of ``paths`` by more than ``BANKING_MARGIN`` times
+    (``layout.banked_ratio``: Talbot, Gerth & Hanrahan, 2011): drawn that much taller, its slopes
+    read steeper than they are. It only warns: the chart is the one asked for (ADR 0004)."""
+    banked = banked_ratio(paths)
     if banked is None:
         return chart
-    width = WIDTHS[0]
-    plot = plot_area(scene(fitted(chart.to_dict(), width)))
-    across, down = plot.x2 - plot.x1, plot.y2 - plot.y1
-    if across / down >= banked / TOO_TALL:
+    width = min(WIDTHS)
+    across, down = plot_size(chart.to_dict(), width)
+    if across / down >= banked / BANKING_MARGIN:
         return chart
     warnings.warn(
         f"lines() draws this chart {across / down:.1f}:1 at {width}px, taller than the "
@@ -236,9 +234,7 @@ def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:
     return channel(name, type=kind)
 
 
-def _drawn_lines(
-    data: pd.DataFrame, x: str, y: str, series: str | None
-) -> list[list[tuple[float, float]]]:
+def _drawn_lines(data: pd.DataFrame, x: str, y: str, series: str | None) -> list[Line]:
     """Each line as its points, left to right, in numbers: x as ``_across`` places it."""
     points = pd.DataFrame({"x": _across(data[x]), "y": data[y]}).dropna()
     groups = [points] if series is None else [g for _, g in points.groupby(data[series])]

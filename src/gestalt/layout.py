@@ -27,6 +27,8 @@ import vl_convert
 Fields = Mapping[str, str]
 Kind = Literal["line", "bar", "point", "rule"]
 Segment = tuple[float, float, float, float]
+Line = Sequence[tuple[float, float]]
+"""A line as its (x, y) points in data units, in the order it is drawn."""
 
 _FAR = 1000  # px from the origin, beyond any label, for measuring a text box
 
@@ -665,7 +667,14 @@ def plot_area(root: dict[str, Any]) -> Box:
     return Box(x, y, x + view.get("width", 0), y + view.get("height", 0))
 
 
-def banked_ratio(lines: Sequence[Sequence[tuple[float, float]]]) -> float | None:
+def plot_size(spec: dict[str, Any], width: int) -> tuple[float, float]:
+    """The width and height in px of the plot area of a chart drawn in one view, in a container
+    ``width`` px wide."""
+    plot = plot_area(scene(fitted(spec, width)))
+    return plot.x2 - plot.x1, plot.y2 - plot.y1
+
+
+def banked_ratio(lines: Sequence[Line]) -> float | None:
     """The width:height that arc-length banking gives ``lines``, each a sequence of (x, y)
     points in data units, or ``None`` if they have no slopes to bank: no segment, or every point
     at one x or one y.

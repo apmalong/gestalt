@@ -351,10 +351,9 @@ def zigzag(series: int = 1) -> pd.DataFrame:
     )
 
 
-def plot_size(chart: alt.TopLevelMixin, width: int = 390) -> tuple[float, float]:
-    """The width and height in px of the plot area of ``chart`` drawn ``width`` px wide."""
-    plot = layout.plot_area(layout.scene(layout.fitted(chart.to_dict(), width)))
-    return plot.x2 - plot.x1, plot.y2 - plot.y1
+def plot_size(chart: alt.TopLevelMixin) -> tuple[float, float]:
+    """The width and height in px of the plot area of ``chart`` drawn 390px wide."""
+    return layout.plot_size(chart.to_dict(), 390)
 
 
 BANKING = re.compile(
@@ -414,8 +413,12 @@ def test_a_legend_fallback_too_tall_to_bank_gives_both_warnings() -> None:
             pd.DataFrame({"week": [1, 1], "region": ["A", "B"], "sales": [2, 5]}),
             {"series": "region"},
         ),
+        (
+            pd.DataFrame({"week": [1, 2], "region": ["A", "B"], "sales": [2, 5]}),
+            {"series": "region"},
+        ),
     ],
-    ids=["banked", "drawn wider", "flat", "single points"],
+    ids=["banked", "drawn wider", "flat", "one x", "single points"],
 )
 def test_a_chart_drawn_wide_enough_or_without_slopes_does_not_warn(
     data: pd.DataFrame, fields: dict[str, Any]
@@ -423,3 +426,20 @@ def test_a_chart_drawn_wide_enough_or_without_slopes_does_not_warn(
     x = next(column for column in data.columns if column not in ("sales", "region"))
 
     gestalt.lines(data, x=x, y="sales", **fields)
+
+
+@pytest.mark.parametrize(
+    "places",
+    [
+        [f"W{week}" for week in range(12)],
+        list(pd.date_range("2027-01-04", periods=12, freq="W-MON")),
+    ],
+    ids=["categories", "dates"],
+)
+def test_categories_and_evenly_spaced_dates_are_banked_by_their_place_along_x(
+    places: list[Any],
+) -> None:
+    data = zigzag().assign(week=places)
+
+    with pytest.warns(gestalt.BankingWarning, match=BANKING):
+        gestalt.lines(data, x="week", y="sales")

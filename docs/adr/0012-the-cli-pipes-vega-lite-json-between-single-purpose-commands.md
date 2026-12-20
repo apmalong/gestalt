@@ -34,7 +34,8 @@ milestone).
 
 ## Consequences
 
-- Exit codes are shared: 0 when a chart was drawn (a `FallbackWarning` goes to stderr), 1 when
+- Exit codes are shared: 0 when a chart was drawn (a `FallbackWarning`, or since milestone 12 a
+  `BankingWarning`, goes to stderr), 1 when
   gestalt refused the data or `check` found problems, 2 when a Command was misused. stderr carries
   the same messages as the Python API.
 - A service can call any stage, and need not render through gestalt.
