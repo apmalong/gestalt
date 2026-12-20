@@ -19,6 +19,7 @@ import collections.abc
 import inspect
 import io
 import json
+import re
 import sys
 import types
 import warnings
@@ -54,7 +55,7 @@ def forms() -> dict[str, Form]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``gestalt`` command with ``argv`` (``sys.argv[1:]`` when ``None``)."""
-    arguments = vars(_parser().parse_args(argv))
+    arguments = vars(parser().parse_args(argv))
     run: Callable[[dict[str, Any]], int] = arguments.pop("run")
     return run(arguments)
 
@@ -403,15 +404,16 @@ def _write(stream: TextIO, line: str) -> None:
     stream.flush()
 
 
-def _parser() -> argparse.ArgumentParser:
+def parser() -> argparse.ArgumentParser:
     """The ``gestalt`` parser: a sub-command per Form."""
     parser = argparse.ArgumentParser(
-        prog="gestalt", description="Draw a chart that follows the research, as a Spec."
+        prog="gestalt",
+        description="Draw a chart that follows the research as a Spec, check it, and render it.",
     )
     commands = parser.add_subparsers(title="commands", required=True, metavar="COMMAND")
     for name, form in forms().items():
         summary = (inspect.getdoc(form) or "").split("\n\n")[0].replace("\n", " ")
-        summary = summary.replace("``", "")
+        summary = re.sub(r"``|\*(?=\S)|(?<=\S)\*", "", summary)  # reST marks, read as plain text
         command = commands.add_parser(
             name,
             help=summary,
