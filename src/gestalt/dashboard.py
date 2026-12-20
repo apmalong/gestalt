@@ -1,6 +1,7 @@
 """Dashboards: Forms that gestalt arranges into one Spec, in the order of importance their maker
 gives (ADR 0013)."""
 
+import itertools
 import json
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -86,6 +87,7 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     chart.usermeta = {FORM_TAG: {"sections": count}}
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
+    _unique_names(chart)
     _one_color_per_value(chart)
     _one_range_per_chart(chart)
     drawn = chart.vconcat
@@ -93,6 +95,26 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
     _on_left_edge(chart, cast(list[TopLevel], titled))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
+
+
+def _unique_names(chart: alt.VConcatChart) -> None:
+    """Give each named mark in ``chart`` a name of its own: a second ``gestalt_range_frame_x``
+    becomes ``gestalt_range_frame_x_2``, or the next number no mark has, since the panels of
+    small multiples already number theirs. Vega-Lite draws marks of one name as one, so a range
+    frame named as another part's is drawn without its ends (``layout.frame_name``)."""
+    named = [
+        (drawing, name)
+        for drawing in _all_drawings(chart)
+        if isinstance(name := getattr(drawing, "name", alt.Undefined), str)
+    ]
+    taken = {name for _, name in named}
+    kept: set[str] = set()
+    for drawing, name in named:
+        if name not in kept:
+            kept.add(name)
+            continue
+        drawing.name = next(f"{name}_{n}" for n in itertools.count(2) if f"{name}_{n}" not in taken)
+        taken.add(drawing.name)
 
 
 def _one_range_per_chart(chart: alt.VConcatChart) -> None:
@@ -107,6 +129,12 @@ def _one_range_per_chart(chart: alt.VConcatChart) -> None:
         for ranged in group:
             for drawn in _drawings(views[ranged.prefix]):
                 _set_domain(drawn, ranged.channel, domain)
+
+
+def _all_drawings(chart: Any) -> Iterator[Any]:
+    """Every view of ``chart`` and every layer or faceted chart inside each."""
+    for _, view in _views(chart, ""):
+        yield from _drawings(view)
 
 
 def _views(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
@@ -137,10 +165,17 @@ def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
     encoded = (
         getattr(encoding, channel, alt.Undefined) if isinstance(encoding, alt.SchemaBase) else None
     )
-    if not isinstance(encoded, alt.SchemaBase):
+    written = plain(encoded)
+    if not isinstance(encoded, alt.SchemaBase) or not isinstance(written, dict):
         return
-    # Item access: on a channel, the attribute ``scale`` is Altair's method for setting it.
-    scale = encoded["scale"]
+    if "field" not in written:
+        return  # a fixed value, such as a frame's place at the plot's edge, has no scale
+    # Item access: on a channel, the attribute ``scale`` is Altair's method for setting it. A
+    # channel object Altair built from a Spec holds no key it was not given.
+    try:
+        scale = encoded["scale"]
+    except KeyError:
+        scale = alt.Undefined
     if scale is alt.Undefined:
         encoded["scale"] = alt.Scale(domain=domain)
     elif isinstance(scale, alt.SchemaBase | dict):

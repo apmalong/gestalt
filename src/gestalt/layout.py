@@ -584,9 +584,14 @@ _CONTINUOUS = frozenset({"linear", "log", "pow", "sqrt", "symlog", "time", "utc"
 
 def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
     """The ends of each continuous scale's domain as Vega computes it from the data, by the
-    scale's name: Vega draws each as a text item, since a scenegraph holds no scales."""
+    scale's name: Vega draws each as a text item, since a scenegraph holds no scales. A scale's
+    padding is left out: Vega widens a domain by a number of px, which spans more of the data on
+    a shorter plot, so two plots of one range would measure apart by their sizes alone."""
     vega = vl_convert.vegalite_to_vega(_without_aria(spec))
-    names = [s["name"] for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
+    scales = [s for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
+    for scale in scales:
+        scale.pop("padding", None)
+    names = [scale["name"] for scale in scales]
     vega["marks"] = [
         *vega.get("marks", []),
         *(
