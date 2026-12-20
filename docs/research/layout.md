@@ -209,7 +209,7 @@ Everything in this section is a **recommendation**.
 | Label overlap | No label box intersects another label box. No label box intersects a data mark other than its own series' end point. | Imhof's principle; Christensen et al. objective | formal; threshold is 0 overlap |
 | Label belongs to its line | Let d_own be the distance from the label box to its own line's end, and d_other the distance to the nearest other series. Require d_other / d_own ≥ 1.5. | Kubovy et al. ratio, about 1.5 (dot lattices) | measured in lattices; extrapolated to labels |
 | Group gap ratio | Gutter between facet panels ≥ 1.5 × the largest internal gap in a panel (for example, plot area to its axis labels). Between-group bar gap ≥ 1.5 × within-group gap. | Same | extrapolated |
-| Panel alignment | Plot-area edges match within 1 px across each row (top and bottom) and each column (left and right). | Wilke §21.2 | recommendation; tolerance is my choice |
+| Panel alignment | Plot-area edges match within 1 px across each row (top and bottom) and each column (left and right). gestalt holds rows to the top edge only (ADR 0004, as amended). | Wilke §21.2 | recommendation; tolerance is my choice |
 | Shared scales | Facet domains are identical, or the caption flags the difference. | Tufte EI p. 67; Wilke §21.1 | recommendation; exact check |
 | Minimum panel height | Line-chart panel height ≥ 24 px. | Heer, Kong & Agrawala 2009 (24 px = 6.8 mm on a 14.1" 1024×768 screen) | measured |
 | Aspect ratio | Rendered width/height lies within a band around the arc-length-banked ratio, or is about 1.5 when the data gives no shape. | Talbot 2011; Tufte p. 190 | formal method + recommendation; band width is my choice |

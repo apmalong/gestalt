@@ -2,16 +2,17 @@
 
 gestalt combines charts by juxtaposing them (Munzner's juxtapose; separate charts beat one shared
 space when the eye travels far, Javed, McDonnel & Elmqvist 2010, measured). `dashboard(*parts,
-title=None)` takes Forms, most important first, and returns one Spec. gestalt places, spaces,
-lines up and checks the parts, so the user decides what matters most and gestalt decides where it
-goes, after Few's "most important at the top left, in viewing order" (Few 2006, pitfall 9). A
+title=None)` takes Forms, most important first, and returns one Spec. gestalt stacks, spaces,
+lines up and checks the parts in that order, so the user decides only what matters most and it is
+read first, after Few's "most important at the top left, in viewing order" (Few 2006, pitfall 9). A
 Dashboard nested as a part is a Section, its title the section's heading. The `gestalt dashboard`
 Command does the same with Specs given as files or one per line on stdin (#104, ADR 0012).
 
 **One Spec, checked where Forms are.** A Dashboard is a single Vega-Lite Spec. `check()` measures
 it whole, `gestalt render` draws it, and it pipes like any other Spec. One Spec cannot reflow
 between a phone and a desktop, so a Dashboard is checked at the Forms' own widths, 390 and 1280px.
-Few's single-screen rule therefore often gives way on a desktop: wide parts take rows of their own.
+Few's single-screen rule therefore often gives way on a desktop: every part takes a row of its
+own.
 
 **gestalt arranges; the user only orders.** Each part takes a row of its own, in the order
 given, and so does each Section.
@@ -50,7 +51,8 @@ than the palette holds; and a whole that fails `check()`, with what `check()` fo
 - Altair's own `|` and `&`, with Forms dropping their config: no new names, but the Spec would no
   longer carry its look (ADR 0012), and nothing would place, line up or check the parts.
 - Two functions, `side_by_side` and `stacked`, or a grid of rows: predictable, but the user designs
-  the layout and placement by importance is left to them.
+  the layout. Since #136 a Dashboard does stack its parts, but from one call with nothing to choose
+  but the order; `side_by_side` would meet the same 0px drawing as pairs did.
 - Operators on a Form subclass doing gestalt's work: Altair's own methods return plain charts, so
   the behaviour would vanish after `.properties()`.
 - Checking Dashboards at desktop widths only, a fixed size, or one Spec per screen: each gives real

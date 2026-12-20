@@ -237,12 +237,13 @@ def test_facets_stacked_in_a_concatenation_pass() -> None:
 
 def test_panels_nested_in_concatenations_are_all_checked() -> None:
     # Two stacks side by side, one starting with a 60px panel and the other with a 40px one:
-    # their second panels start 60 - 40 = 20px apart.
+    # their second panels start 60 - 40 = 20px apart. In reading order the right stack's second
+    # panel, starting higher, is panel 3 and the left one's panel 4.
     left = alt.vconcat(points(height=60), points(height=60))
     right = alt.vconcat(points(height=40), points(height=60))
 
-    assert [(p.rule, p.measured) for p in check(alt.hconcat(left, right))] == [
-        ("panel alignment", 20)
+    assert [(p.rule, p.items, p.measured) for p in check(alt.hconcat(left, right))] == [
+        ("panel alignment", ("panel 4", "panel 3"), 20)
     ]
 
 
