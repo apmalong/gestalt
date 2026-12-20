@@ -205,7 +205,7 @@ def test_a_series_column_holding_missing_values_is_refused(form: str) -> None:
 
 @pytest.mark.parametrize("form", ["bars", "dots", "histogram", "scatter"])
 def test_small_multiples_without_a_series_is_refused(form: str) -> None:
-    refusal = f"{form}() draws a panel per series: small_multiples=True was given without series="
+    refusal = f"{form}() draws a Panel per series: small_multiples=True was given without series="
 
     with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
         getattr(gestalt, form)(TABLE, *POSITIONAL[form], small_multiples=True)

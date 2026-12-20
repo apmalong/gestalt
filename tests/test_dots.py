@@ -124,7 +124,11 @@ def many_years(count: int) -> pd.DataFrame:
 
 
 def test_more_series_than_colors_fall_back_to_small_multiples(dark: bool) -> None:
-    with pytest.warns(gestalt.FallbackWarning, match="pass small_multiples=True to ask for this"):
+    advice = (
+        "palette. gestalt drew small multiples instead; pass small_multiples=True to ask for "
+        "this, or draw fewer series."
+    )
+    with pytest.warns(gestalt.FallbackWarning, match=re.escape(advice) + "$"):
         chart = gestalt.dots(many_years(8), x="rating", y="city", series="year")
 
     assert len(chart.to_dict()["vconcat"]) == 8

@@ -80,7 +80,7 @@ def scatter(
     so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("scatter", data, [x, y] if series is None else [x, y, series])
-    require_series("scatter", series, highlight, small_multiples)
+    require_series("scatter", series, highlight=highlight, small_multiples=small_multiples)
     require_series_values("scatter", data, series)
     for field in (x, y):
         if field_type(data[field]) == "temporal":

@@ -38,22 +38,24 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
             )
 
 
-def require_small_multiples(form: str, series: str | None, small_multiples: bool) -> None:
-    """Refuse a ``series`` without ``small_multiples=True``, for a Form that draws a series only
-    as small multiples."""
-    if series is not None and not small_multiples:
-        raise ValueError(
-            f"{form}() draws a series as small multiples: series={series!r} was given alone; "
-            "pass small_multiples=True."
-        )
-
-
 def require_series(
-    form: str, series: str | None, highlight: object = None, small_multiples: bool = False
+    form: str,
+    series: str | None,
+    *,
+    highlight: object = None,
+    small_multiples: bool = False,
+    multiples_only: bool = False,
 ) -> None:
-    """Refuse a ``highlight``, for a Form whose Focus is a series, or ``small_multiples=True``,
-    for a Form that draws a panel per series, without a ``series``."""
+    """Refuse, without a ``series``, a ``highlight`` (for a Form whose Focus is a series) or
+    ``small_multiples=True`` (for a Form that draws a Panel per series); and, for a Form that
+    draws a series only as small multiples (``multiples_only``), a ``series`` without
+    ``small_multiples=True``."""
     if series is not None:
+        if multiples_only and not small_multiples:
+            raise ValueError(
+                f"{form}() draws a series only as small multiples: series= was given without "
+                "small_multiples=True; pass small_multiples=True."
+            )
         return
     if highlight is not None:
         raise ValueError(
@@ -61,7 +63,7 @@ def require_series(
         )
     if small_multiples:
         raise ValueError(
-            f"{form}() draws a panel per series: small_multiples=True was given without series=; "
+            f"{form}() draws a Panel per series: small_multiples=True was given without series=; "
             "pass series=."
         )
 

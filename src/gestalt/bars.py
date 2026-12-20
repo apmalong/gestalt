@@ -17,7 +17,6 @@ from gestalt.fields import (
     require_one_row_per,
     require_series,
     require_series_values,
-    require_small_multiples,
 )
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
@@ -84,8 +83,7 @@ def bars(
     so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("bars", data, [x, y] if series is None else [x, y, series])
-    require_small_multiples("bars", series, small_multiples)
-    require_series("bars", series, small_multiples=small_multiples)
+    require_series("bars", series, small_multiples=small_multiples, multiples_only=True)
     require_series_values("bars", data, series)
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)

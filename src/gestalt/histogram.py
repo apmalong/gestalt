@@ -16,7 +16,6 @@ from gestalt.fields import (
     require_numbers,
     require_series,
     require_series_values,
-    require_small_multiples,
 )
 from gestalt.form import finished, verified
 from gestalt.palettes import CONTEXT_GRAY
@@ -92,8 +91,13 @@ def histogram(
     """
     require_columns("histogram", data, [x] if series is None else [x, series])
     require_numbers("histogram", data, [x])
-    require_small_multiples("histogram", series, small_multiples)
-    require_series("histogram", series, highlight, small_multiples)
+    require_series(
+        "histogram",
+        series,
+        highlight=highlight,
+        small_multiples=small_multiples,
+        multiples_only=True,
+    )
     require_series_values("histogram", data, series)
     if np.isinf(data[x]).any():
         raise ValueError(
