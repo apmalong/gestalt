@@ -1,0 +1,190 @@
+"""The ``gestalt`` command line, run end to end: arguments and stdin in; stdout, stderr and the
+exit code out."""
+
+import inspect
+import io
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+import gestalt
+from gestalt.cli import forms
+from gestalt.palettes import BACKGROUND_COLORS
+
+COMMAND = shutil.which("gestalt", path=str(Path(sys.executable).parent))
+"""The installed ``gestalt`` entry point, beside the interpreter running the tests."""
+
+SALES = """region,quarter,sales
+East,1,10
+East,2,14
+East,3,13
+West,1,8
+West,2,9
+West,3,12
+"""
+LATEST = "region,sales\nEast,13\nWest,12\n"
+
+
+def gestalt_command(*args: str, stdin: str | bytes = SALES) -> subprocess.CompletedProcess[str]:
+    """``gestalt`` run with ``args``, reading ``stdin`` as UTF-8; its output decoded as UTF-8."""
+    assert COMMAND is not None, "the gestalt entry point is not installed: run uv sync"
+    ran = subprocess.run(
+        [COMMAND, *args],
+        input=stdin.encode() if isinstance(stdin, str) else stdin,
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    return subprocess.CompletedProcess(
+        ran.args, ran.returncode, ran.stdout.decode(), ran.stderr.decode()
+    )
+
+
+def spec(stdout: str) -> Any:
+    """The one line of JSON a Form Command writes."""
+    assert stdout.endswith("\n") and stdout.count("\n") == 1 and "\r" not in stdout
+    return json.loads(stdout)
+
+
+def test_a_form_command_writes_the_spec_the_form_builds() -> None:
+    drawn = gestalt_command("lines", "--x", "quarter", "--y", "sales", "--series", "region")
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    expected = gestalt.lines(pd.read_csv(io.StringIO(SALES)), "quarter", "sales", series="region")
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_every_form_has_a_command_whose_flags_mirror_its_parameters() -> None:
+    for name, form in forms().items():
+        usage = gestalt_command(name, "--help").stdout
+        for parameter in list(inspect.signature(form).parameters)[1:]:
+            assert "--" + parameter.replace("_", "-") in usage, (name, parameter)
+
+
+def test_a_list_parameter_is_a_repeated_flag() -> None:
+    scores = "kpi,actual,goal,poor,good\nRevenue,270,250,150,300\nProfit,22,27,20,30\n"
+    ranges = ["--ranges", "poor", "--ranges", "good"]
+    drawn = gestalt_command(
+        "bullet", "--x", "actual", "--y", "kpi", "--target", "goal", *ranges, stdin=scores
+    )
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    expected = gestalt.bullet(
+        pd.read_csv(io.StringIO(scores)), "actual", "kpi", target="goal", ranges=["poor", "good"]
+    )
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_dark_draws_for_a_dark_background() -> None:
+    light = spec(gestalt_command("bars", "--x", "sales", "--y", "region", stdin=LATEST).stdout)
+    dark = spec(
+        gestalt_command("bars", "--x", "sales", "--y", "region", "--dark", stdin=LATEST).stdout
+    )
+
+    assert light["config"]["background"] == BACKGROUND_COLORS["light"]
+    assert dark["config"]["background"] == BACKGROUND_COLORS["dark"]
+
+
+def test_a_fallback_draws_with_its_warning_on_stderr() -> None:
+    many = "".join(f"S{s},{q},{s + q}\n" for s in range(8) for q in range(1, 4))
+    drawn = gestalt_command(
+        "lines", "--x", "quarter", "--y", "sales", "--series", "region",
+        stdin="region,quarter,sales\n" + many,
+    )  # fmt: skip
+
+    assert drawn.returncode == 0
+    assert drawn.stderr.startswith("lines() tells series apart by color: 8 series")
+    assert drawn.stderr.endswith(
+        "pass small_multiples=True to ask for this, or draw fewer series.\n"
+    )
+    assert "vconcat" in spec(drawn.stdout)
+
+
+def test_a_refusal_writes_the_forms_message_on_stderr_and_nothing_on_stdout() -> None:
+    refused = gestalt_command(
+        "lines", "--x", "month", "--y", "sales", stdin=SALES.replace("region", "地域")
+    )
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == (
+        "lines() draws columns of the data: 'month' is not one; pick from 地域, quarter, sales.\n"
+    )
+
+
+def test_a_misused_command_exits_2() -> None:
+    assert gestalt_command("lines", "--y", "sales").returncode == 2  # no --x
+    assert gestalt_command("pie").returncode == 2
+    assert gestalt_command().returncode == 2
+
+
+def test_the_same_input_writes_the_same_spec() -> None:
+    args = ("lines", "--x", "quarter", "--y", "sales", "--series", "region")
+
+    assert gestalt_command(*args).stdout == gestalt_command(*args).stdout
+
+
+def test_a_table_is_read_as_utf_8() -> None:
+    drawn = gestalt_command("bars", "--x", "sales", "--y", "region", stdin=LATEST + "Zürich,9\n")
+
+    assert drawn.returncode == 0
+    assert "Zürich" in json.dumps(spec(drawn.stdout), ensure_ascii=False)
+
+
+def test_a_column_of_iso_dates_is_read_as_dates() -> None:
+    months = "month,sales\n2026-01-01,3\n2026-02-01,5\n2026-03-01,4\n"
+    drawn = gestalt_command("lines", "--x", "month", "--y", "sales", stdin=months)
+
+    assert drawn.returncode == 0
+    table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
+    gestalt.use_theme()
+    assert spec(drawn.stdout) == gestalt.lines(table, "month", "sales").to_dict()
+
+
+def test_a_switch_turns_a_parameter_on() -> None:
+    args = ("bars", "--x", "sales", "--y", "region", "--series", "quarter", "--small-multiples")
+    drawn = gestalt_command(*args)
+
+    assert drawn.returncode == 0
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(SALES))
+    expected = gestalt.bars(table, "sales", "region", series="quarter", small_multiples=True)
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_the_spec_holds_its_data_and_fetches_nothing() -> None:
+    drawn = spec(gestalt_command("bars", "--x", "sales", "--y", "region", stdin=LATEST).stdout)
+
+    assert '"url"' not in json.dumps(drawn)
+    rows = [row for dataset in drawn["datasets"].values() for row in dataset]
+    assert {"region": "East", "sales": 13} in rows
+
+
+@pytest.mark.parametrize(
+    ("stdin", "refusal"),
+    [
+        (b"", "gestalt reads a CSV table on stdin: stdin was empty; pipe a table in."),
+        (
+            b"region,sales\nEast,1,2\n",
+            "gestalt reads a CSV table on stdin: a row holds more fields than the header names; "
+            "fix the table.",
+        ),
+        (
+            "region,sales\nZürich,1\n".encode("latin-1"),
+            "gestalt reads a CSV table on stdin in UTF-8: it holds bytes that are not UTF-8; save "
+            "the table as UTF-8.",
+        ),
+    ],
+    ids=["empty", "ragged", "not utf-8"],
+)
+def test_a_table_that_cannot_be_read_is_refused(stdin: bytes, refusal: str) -> None:
+    refused = gestalt_command("bars", "--x", "sales", "--y", "region", stdin=stdin)
+
+    assert (refused.returncode, refused.stdout, refused.stderr) == (1, "", refusal + "\n")
