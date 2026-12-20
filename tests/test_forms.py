@@ -1,6 +1,7 @@
 """What every Form shares: its call shape, and the column names it draws."""
 
 import inspect
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -171,3 +172,48 @@ def test_a_column_name_with_a_backslash_is_refused(form: str) -> None:
 
     with pytest.raises(ValueError, match=r"'b\\\\c' holds a backslash, which Vega-Lite"):
         getattr(gestalt, form)(table, *axes, **REQUIRED.get(form, {}))
+
+
+GROUPS = pd.DataFrame(
+    {
+        "x": [1, 2, 1, 2],
+        "n": ["a", "b", "a", "b"],
+        "v": [1.0, 2.0, 3.0, 4.0],
+        "g": ["p", "p", None, None],
+    }
+)
+"""Two series, ``p`` and one whose name is missing, over two points."""
+
+WITH_SERIES: dict[str, Callable[[], Any]] = {
+    "lines": lambda: gestalt.lines(GROUPS, "x", "v", series="g"),
+    "bars": lambda: gestalt.bars(GROUPS, "v", "n", series="g", small_multiples=True),
+    "dots": lambda: gestalt.dots(GROUPS, "v", "n", series="g"),
+    "scatter": lambda: gestalt.scatter(GROUPS, "x", "v", series="g"),
+    "slope": lambda: gestalt.slope(GROUPS, "x", "v", series="g"),
+    "histogram": lambda: gestalt.histogram(GROUPS, "v", series="g", small_multiples=True),
+}
+"""A call to every Form that takes a series, naming the series ``g``."""
+
+
+@pytest.mark.parametrize("form", sorted(WITH_SERIES))
+def test_a_series_column_holding_missing_values_is_refused(form: str) -> None:
+    refusal = f"{form}() names each series by its value: series column 'g' holds 2 missing values"
+
+    with pytest.raises(ValueError, match=re.escape(f"{refusal}; fill or drop them.")):
+        WITH_SERIES[form]()
+
+
+@pytest.mark.parametrize("form", ["bars", "dots", "histogram", "scatter"])
+def test_small_multiples_without_a_series_is_refused(form: str) -> None:
+    refusal = f"{form}() draws a panel per series: small_multiples=True was given without series="
+
+    with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
+        getattr(gestalt, form)(TABLE, *POSITIONAL[form], small_multiples=True)
+
+
+@pytest.mark.parametrize("form", ["histogram", "lines", "scatter"])
+def test_a_highlight_without_a_series_is_refused_in_one_wording(form: str) -> None:
+    refusal = f"{form}() puts a series in Focus: highlight= was given without series="
+
+    with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
+        getattr(gestalt, form)(TABLE, *POSITIONAL[form], highlight="x")

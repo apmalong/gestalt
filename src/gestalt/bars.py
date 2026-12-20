@@ -15,6 +15,8 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_one_row_per,
+    require_series,
+    require_series_values,
     require_small_multiples,
 )
 from gestalt.form import finished, verified
@@ -77,9 +79,14 @@ def bars(
     ``highlight`` names the bars in Focus, or the series in Focus when there is one: Few, *Now
     You See It* (2009), draw the data that matters in a strong color and the rest in Context
     gray. The chart carries the gestalt theme for the background ``use_theme()`` chose.
+
+    ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
+    so is a series column holding missing values, since a series is named by its value.
     """
     require_columns("bars", data, [x, y] if series is None else [x, y, series])
     require_small_multiples("bars", series, small_multiples)
+    require_series("bars", series, small_multiples=small_multiples)
+    require_series_values("bars", data, series)
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)
     require_one_row_per("bars", data, [named] if series is None else [named, series])

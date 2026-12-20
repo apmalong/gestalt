@@ -15,6 +15,7 @@ from gestalt.fields import (
     require_columns,
     require_numbers,
     require_one_row_per,
+    require_series_values,
 )
 from gestalt.form import finished, too_many_colors, verified
 from gestalt.label import LABEL_GAP, nudge, readable, shift
@@ -61,8 +62,11 @@ def slope(
     underneath, as in ``lines`` (Few, *Now You See It*, 2009; ADR 0003). A Focus of more series
     than colors is refused. The plot fills the container's width and is ``lines.HEIGHT`` px
     tall. The chart carries the gestalt theme for the background ``use_theme()`` chose.
+
+    A series column holding missing values is refused, since a series is named by its value.
     """
     require_columns("slope", data, [x, y, series])
+    require_series_values("slope", data, series)
     points = _points(data[x])
     if len(points) != 2:
         raise ValueError(f"slope() compares two points: {x!r} holds {len(points)}; use lines().")

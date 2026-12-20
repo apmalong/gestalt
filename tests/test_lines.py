@@ -170,7 +170,7 @@ def test_a_highlight_lets_more_series_than_colors_be_drawn_as_context() -> None:
     ("fields", "message"),
     [
         ({"series": "region", "highlight": "Atlantis"}, "'Atlantis' is not one of"),
-        ({"highlight": "East"}, "there is no series="),
+        ({"highlight": "East"}, "highlight= was given without series="),
         ({"series": "region", "highlight": []}, "the list is empty"),
     ],
     ids=["not a series", "no series", "empty"],
@@ -302,8 +302,8 @@ def test_more_series_than_colors_fall_back_to_small_multiples(dark: bool) -> Non
 
     assert str(warned[0].message) == (
         f"lines() tells series apart by color: 8 series is more than the {colors} "
-        f"colors of the {'dark' if dark else 'light'} palette; pass highlight= to focus on a "
-        "few. gestalt drew small multiples instead; pass small_multiples=True to ask for this."
+        f"colors of the {'dark' if dark else 'light'} palette. gestalt drew small multiples "
+        "instead; pass small_multiples=True to ask for this, or draw fewer series."
     )
     assert warned[0].filename == __file__  # reported at the caller's line
     assert len(rows(chart)) == 8

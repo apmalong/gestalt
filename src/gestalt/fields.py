@@ -48,11 +48,32 @@ def require_small_multiples(form: str, series: str | None, small_multiples: bool
         )
 
 
-def require_series(form: str, highlight: object, series: str | None) -> None:
-    """Refuse a ``highlight`` without a ``series``, for a Form whose Focus is a series."""
-    if highlight is not None and series is None:
+def require_series(
+    form: str, series: str | None, highlight: object = None, small_multiples: bool = False
+) -> None:
+    """Refuse a ``highlight``, for a Form whose Focus is a series, or ``small_multiples=True``,
+    for a Form that draws a panel per series, without a ``series``."""
+    if series is not None:
+        return
+    if highlight is not None:
         raise ValueError(
             f"{form}() puts a series in Focus: highlight= was given without series=; pass series=."
+        )
+    if small_multiples:
+        raise ValueError(
+            f"{form}() draws a panel per series: small_multiples=True was given without series=; "
+            "pass series=."
+        )
+
+
+def require_series_values(form: str, data: pd.DataFrame, series: str | None) -> None:
+    """Refuse a ``series`` column holding missing values: a series is named by its value."""
+    missing = 0 if series is None else int(data[series].isna().sum())
+    if missing:
+        values = "value" if missing == 1 else "values"
+        raise ValueError(
+            f"{form}() names each series by its value: series column {series!r} holds {missing} "
+            f"missing {values}; fill or drop them."
         )
 
 

@@ -27,7 +27,14 @@ averaged = by_month["Sales index"].mean()
 gestalt.lines(averaged, x="month", y="Sales index", series="region")
 ```
 
-Other refusals name a column that should hold numbers, a column that is not in the data, a column whose name holds a backslash (which Vega-Lite cannot read; any other name draws, dots and brackets included), or a `highlight=` value that is not in the column; the second and last list what you can pick from:
+Other refusals name:
+
+- a column that is not in the data, listing the columns you can pick from;
+- a column that should hold numbers;
+- a column whose name holds a backslash, which Vega-Lite cannot read (any other name draws, dots and brackets included);
+- a series column holding missing values;
+- `highlight=` or `small_multiples=True` given without a series;
+- a `highlight=` value that is not in the column, listing the values you can pick from:
 
 ```python
 try:
