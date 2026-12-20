@@ -78,7 +78,7 @@ Each `Problem` names its `rule` and what it measured. Here the rule is `legend o
 A Form builds the whole chart from your DataFrame and the names of its columns. Draw the same data with `gestalt.lines()`:
 
 ```python
-chart = gestalt.lines(sales, "month", "sales", "region")
+chart = gestalt.lines(sales, "month", "sales", series="region")
 chart
 ```
 
@@ -89,7 +89,7 @@ Each line is named at its end by an End label, so there is no legend to search, 
 When the chart is about one region, name it with `highlight=`:
 
 ```python
-gestalt.lines(sales, "month", "sales", "region", highlight="North")
+gestalt.lines(sales, "month", "sales", series="region", highlight="North")
 ```
 
 North takes the Highlight color, and the other regions step back into Context gray, so the reader sees North first and still has the others to compare it with.
@@ -98,7 +98,7 @@ North takes the Highlight color, and the other regions step back into Context gr
 
 About one man in twelve of European descent has a red-green color-vision deficiency ([Birch, 2012](https://doi.org/10.1364/JOSAA.29.000313)). Your browser can show you what they see:
 
-1. Save the chart without `highlight=` as a web page with `gestalt.lines(sales, "month", "sales", "region").save("sales.html")`, and open `sales.html` in Chrome or Edge. Or stay on this page: its charts work the same way.
+1. Save the chart without `highlight=` as a web page with `gestalt.lines(sales, "month", "sales", series="region").save("sales.html")`, and open `sales.html` in Chrome or Edge. Or stay on this page: its charts work the same way.
 2. Open the developer tools (F12), open the menu **⋮**, then **More tools** and **Rendering**.
 3. Under **Emulate vision deficiencies**, pick **Protanopia**, then **Deuteranopia**, then **Tritanopia**.
 

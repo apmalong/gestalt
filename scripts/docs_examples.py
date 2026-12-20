@@ -283,7 +283,7 @@ def names_by_lines() -> Any:
     sales = pd.DataFrame(quarterly_sales()).drop(columns="last")
     sales["quarter"] = pd.to_datetime(sales["quarter"])
     return gestalt.lines(
-        sales.rename(columns={"sales": "Sales ($k)"}), "quarter", "Sales ($k)", "region"
+        sales.rename(columns={"sales": "Sales ($k)"}), "quarter", "Sales ($k)", series="region"
     )
 
 
