@@ -1,7 +1,8 @@
 """Dashboards: Forms that gestalt arranges into one Spec, in the order of importance their maker
 gives (ADR 0013)."""
 
-from typing import cast
+from collections.abc import Iterable
+from typing import Any, cast
 
 import altair as alt
 
@@ -82,6 +83,10 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     chart.usermeta = {FORM_TAG: {"sections": count}}
     if title is not None:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
+    drawn = chart.vconcat
+    inner = [row for row, held in zip(drawn, sections, strict=True) if held is not None]
+    titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
+    _on_left_edge(chart, cast(list[TopLevel], titled))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
 
 
@@ -99,12 +104,42 @@ def _section(part: TopLevel) -> TopLevel:
     """A Dashboard made a Section: bare, as any part, with its title a step smaller, whether
     ``dashboard()`` set it or Altair did, and the rest of the title kept."""
     section = _bare(part)
-    if isinstance(part.title, str):
-        section.title = alt.Title(part.title, fontSize=SECTION_TITLE_SIZE)
-    elif isinstance(part.title, alt.Title):
-        section.title = part.title.copy()
-        section.title.fontSize = SECTION_TITLE_SIZE
+    section.title = _retitled(part.title, fontSize=SECTION_TITLE_SIZE)
     return section
+
+
+def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
+    """Start the title of each of ``titled``, all in ``chart``, on the chart's left edge: the
+    furthest left anything in it is drawn, such as a y axis title or a long row name.
+
+    Vega starts a title where its own chart's drawing starts, which moves with its labels, so
+    titles one above another would start at different places. Anchored instead to the plot
+    areas, which a stack lines up, and shifted by one distance, they share a single edge in any
+    renderer, and the headings read down one line: "the axes and other graphical elements of the
+    individual panels should all be aligned to each other" (Wilke, *Fundamentals of Data
+    Visualization*, 2019, section 21.2). Which edge is gestalt's own (#147). The distance is
+    measured once, without the titles themselves: labels keep their size at every container
+    width. A title placed elsewhere with Altair's ``anchor`` starts on the edge too.
+    """
+    root = layout.scene(layout.fitted(chart.to_dict(), layout.DEFAULT_WIDTH))
+    plots = [panel.box for panel in layout.panels(root)]
+    drawn = [piece.box for piece in layout.furniture(root) if piece.role != "title-text"]
+    dx = round(min(box.x1 for box in drawn + plots) - min(box.x1 for box in plots))
+    for part in titled:
+        part.title = _retitled(part.title, anchor="start", frame="group", dx=dx)
+
+
+def _retitled(title: Any, **settings: Any) -> Any:
+    """``title``, given as text or as an ``alt.Title``, with ``settings`` added and the rest
+    kept; a chart with no title keeps none."""
+    if isinstance(title, str):
+        return alt.Title(title, **settings)
+    if isinstance(title, alt.Title):
+        changed = title.copy()
+        for name, value in settings.items():
+            setattr(changed, name, value)
+        return changed
+    return title
 
 
 def _sections(part: TopLevel) -> int | None:

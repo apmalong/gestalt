@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 import gestalt
+from gestalt import layout
 from gestalt.theme import TopLevel
 
 SALES = pd.DataFrame(
@@ -57,8 +58,8 @@ def test_the_title_heads_the_whole_a_step_up_the_typographic_scale() -> None:
 
     spec = gestalt.dashboard(trend, title="Sales").to_dict()
 
-    assert spec["title"] == {"text": "Sales", "fontSize": 21}
-    assert spec["vconcat"][0]["title"] == "Trend"  # a part keeps its Form's own title
+    assert (spec["title"]["text"], spec["title"]["fontSize"]) == ("Sales", 21)
+    assert spec["vconcat"][0]["title"]["text"] == "Trend"  # a part keeps its Form's own title
 
 
 def test_no_parts_is_refused() -> None:
@@ -89,7 +90,7 @@ def test_a_dashboard_passed_as_a_part_is_a_section() -> None:
 
     spec = whole.to_dict()
     section = spec["vconcat"][1]
-    assert section["title"] == {"text": "Regions", "fontSize": 18}  # a step down from 21
+    assert (section["title"]["text"], section["title"]["fontSize"]) == ("Regions", 18)  # 21, 18
     assert len(section["vconcat"]) == 2
     assert all(key not in section for key in ("config", "usermeta", "autosize"))
     assert (spec["spacing"], section["spacing"]) == (64, 32)  # Sections a step further apart
@@ -104,10 +105,11 @@ def test_a_section_titled_with_altair_steps_its_title_down_and_keeps_the_rest() 
 
     rows = gestalt.dashboard(plain, subtitled).to_dict()["vconcat"]
 
-    assert [row["title"] for row in rows] == [
-        {"text": "Regions", "fontSize": 18},
-        {"text": "Goals", "subtitle": "This quarter", "fontSize": 18},
+    assert [(row["title"]["text"], row["title"]["fontSize"]) for row in rows] == [
+        ("Regions", 18),
+        ("Goals", 18),
     ]
+    assert rows[1]["title"]["subtitle"] == "This quarter"
 
 
 def test_a_section_inside_a_section_is_refused() -> None:
@@ -162,6 +164,51 @@ def test_stacked_parts_line_up_whatever_their_form() -> None:
     parts = [EVERY_FORM[form]() for form in ("lines", "bars", "bullet")]
 
     assert gestalt.check(gestalt.dashboard(*parts), widths=[390, 1280]) == []
+
+
+def sectioned() -> TopLevel:
+    """A titled Dashboard of two Sections: the y axis title of the lines and the bullet's longest
+    name reach furthest left, by different amounts."""
+    long_names = KPIS.assign(kpi=["Revenue", "New customers this quarter"])
+    regions = gestalt.dashboard(
+        gestalt.lines(SALES, x="month", y="Sales index", series="region", title="Trend"),
+        gestalt.bars(LAST_MONTH, x="Sales index", y="region", title="Last month"),
+        title="Regions",
+    )
+    goals = gestalt.dashboard(
+        gestalt.bullet(
+            long_names, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
+        ),
+        title="Goals",
+    )
+    return gestalt.dashboard(regions, goals, title="Sales")
+
+
+def flat() -> TopLevel:
+    """An untitled Dashboard of two parts, the second titled with Altair to sit in the middle."""
+    middle = alt.Title("Last month", anchor="middle")
+    return gestalt.dashboard(
+        gestalt.lines(SALES, x="month", y="Sales index", series="region", title="Trend"),
+        gestalt.bars(LAST_MONTH, x="Sales index", y="region").properties(title=middle),
+    )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize(
+    ("build", "count"), [(sectioned, 5), (flat, 2)], ids=["with sections", "without"]
+)
+def test_every_title_starts_on_the_dashboards_left_edge(
+    build: Callable[[], TopLevel], count: int, width: int
+) -> None:
+    root = layout.scene(layout.fitted(build().to_dict(), width))
+    pieces = layout.furniture(root)
+
+    drawn = [p.box for p in pieces if p.role != "title-text"] + [p.box for p in layout.panels(root)]
+    edge = min(box.x1 for box in drawn)
+    starts = [piece.box.x1 for piece in pieces if piece.role == "title-text"]
+
+    assert len(starts) == count
+    assert all(abs(start - edge) <= 1 for start in starts), (edge, starts)
 
 
 def test_a_background_changed_with_altair_is_named_by_its_color() -> None:
