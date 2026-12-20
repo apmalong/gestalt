@@ -406,3 +406,35 @@ def test_each_part_draws_its_own_range_frames() -> None:
     drawn = layout.frames(layout.scene(layout.fitted(whole.to_dict(), 390)))
     assert sorted(frame.axis for frame in drawn) == ["x", "x", "y"]  # scatter's two, histogram's
     assert all(frame.end > frame.start for frame in drawn)
+
+
+def test_a_renamed_range_frame_takes_a_name_no_other_part_has() -> None:
+    three = pd.DataFrame(
+        {
+            "region": ["North"] * 2 + ["South"] * 2 + ["West"] * 2,
+            "Sales index": [100, 104, 97, 95, 102, 108],
+            "Margin": [10, 12, 8, 7, 11, 13],
+        }
+    )
+    multiples = gestalt.scatter(
+        three, x="Sales index", y="Margin", series="region", small_multiples=True
+    )  # its panels' frames are named gestalt_range_frame_x_0, _x_1, _x_2
+    parts = [EVERY_FORM["scatter"](), EVERY_FORM["histogram"](), multiples]
+
+    whole = gestalt.dashboard(*parts)
+
+    drawn = layout.frames(layout.scene(layout.fitted(whole.to_dict(), 390)))
+    assert all(frame.end > frame.start for frame in drawn)
+
+
+def test_every_form_and_its_small_multiples_make_one_dashboard() -> None:
+    multiples = [
+        gestalt.lines(SALES, x="month", y="Sales index", series="region", small_multiples=True),
+        gestalt.scatter(SALES, x="Sales index", y="Sales index", series="region",
+                        small_multiples=True),
+        gestalt.histogram(SALES, x="Sales index", series="region", small_multiples=True),
+    ]  # fmt: skip
+
+    whole = gestalt.dashboard(*(drawn() for drawn in EVERY_FORM.values()), *multiples)
+
+    assert gestalt.check(whole, widths=[390, 1280]) == []
