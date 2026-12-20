@@ -32,7 +32,8 @@ of a concatenation only a title and spacing, not a fill. Tinting each Panel inst
 each Panel on its own, and drawing regions after the fact would make the Spec draw differently in
 other renderers. So a Section is set apart by space, one step up the Spacing scale: 32px between
 parts, 64px between Sections, which `check()` holds to the 1.5x Proximity ratio. Sections nest one
-level deep. Titles differ by size along a cited
+level deep: each level doubles the space around it, and a second would need a 128px step the
+Spacing scale does not have. Titles differ by size along a cited
 typographic scale, all in the theme's normal weight: the Dashboard's largest, then a Section's,
 and a part keeps the title its Form gives it.
 

@@ -257,7 +257,7 @@ def test_stacks_no_farther_apart_than_their_own_parts_are_a_section_gap_problem(
     problems = check(alt.vconcat(stack, stack, spacing=20))
 
     assert [(p.rule, p.items, p.threshold, p.width) for p in problems] == [
-        ("section gap", ("part 1", "part 2"), 1.5, None)
+        ("section gap", ("view 1", "view 2"), 1.5, None)
     ]
     assert problems[0].measured == pytest.approx(1, abs=0.05)
 
@@ -268,14 +268,24 @@ def test_stacks_twice_as_far_apart_as_their_own_parts_pass() -> None:
     assert check(alt.vconcat(stack, stack, spacing=40)) == []
 
 
-def test_a_section_gap_problem_names_the_parts_by_where_they_sit() -> None:
+def test_stacks_side_by_side_no_farther_apart_than_their_own_parts_are_a_section_gap_problem() -> (
+    None
+):
+    stack = alt.vconcat(points(), points(), spacing=20)
+
+    problems = check(alt.hconcat(stack, stack, spacing=20))
+
+    assert [(p.rule, p.items) for p in problems] == [("section gap", ("view 1", "view 2"))]
+
+
+def test_a_section_gap_problem_names_the_views_by_where_they_sit() -> None:
     # The second stack, inside the first part, holds stacks 20px apart whose panels are too.
     stack = alt.vconcat(points(), points(), spacing=20)
     inner = alt.vconcat(stack, stack, spacing=20)
 
     problems = check(alt.vconcat(points(), inner, spacing=80))
 
-    assert [(p.rule, p.items) for p in problems] == [("section gap", ("part 2.1", "part 2.2"))]
+    assert [(p.rule, p.items) for p in problems] == [("section gap", ("view 2.1", "view 2.2"))]
 
 
 def test_row_names_farther_from_their_panel_than_the_gutter_are_a_gutter_problem() -> None:

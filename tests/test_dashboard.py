@@ -96,6 +96,20 @@ def test_a_dashboard_passed_as_a_part_is_a_section() -> None:
     assert gestalt.check(whole, widths=[390, 1280]) == []
 
 
+def test_a_section_titled_with_altair_steps_its_title_down_and_keeps_the_rest() -> None:
+    plain = gestalt.dashboard(EVERY_FORM["bars"]()).properties(title="Regions")
+    subtitled = gestalt.dashboard(EVERY_FORM["dots"]()).properties(
+        title=alt.Title("Goals", subtitle="This quarter")
+    )
+
+    rows = gestalt.dashboard(plain, subtitled).to_dict()["vconcat"]
+
+    assert [row["title"] for row in rows] == [
+        {"text": "Regions", "fontSize": 18},
+        {"text": "Goals", "subtitle": "This quarter", "fontSize": 18},
+    ]
+
+
 def test_a_section_inside_a_section_is_refused() -> None:
     inner = gestalt.dashboard(EVERY_FORM["bars"]())
     middle = gestalt.dashboard(EVERY_FORM["lines"](), inner)

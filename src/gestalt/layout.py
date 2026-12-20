@@ -206,23 +206,24 @@ def _rule_box(item: dict[str, Any], x: float, y: float) -> Box:
 
 
 @dataclass(frozen=True)
-class Part:
-    """One view of a concatenation as drawn: its name, the box it draws in (plot areas, axes,
-    labels and titles), and its own views when it is a concatenation too. A part is named by
-    where it sits: ``part 2`` is the second view, ``part 2.1`` the first view inside that one."""
+class View:
+    """One of the charts a concatenation joins, as drawn, in Vega-Lite's own word: its name, the
+    box it draws in (plot areas, axes, labels and titles), and its own views when it is a
+    concatenation too. A view is named by where it sits: ``view 2`` is the second, ``view 2.1``
+    the first inside that one. In a Dashboard, the views are its Parts, numbered as given."""
 
     name: str
     box: Box
-    parts: tuple["Part", ...]
+    views: tuple["View", ...]
 
 
-def parts(root: dict[str, Any]) -> list[Part]:
+def views(root: dict[str, Any]) -> list[View]:
     """The views of the chart's concatenation, in order; none for a chart that is not one."""
     top = root.get("items", [])
-    return _parts_in(top[0], top[0].get("x", 0), top[0].get("y", 0)) if top else []
+    return _views_in(top[0], top[0].get("x", 0), top[0].get("y", 0)) if top else []
 
 
-def gaps(views: Sequence[Part]) -> list[tuple[Part, Part, float]]:
+def gaps(views: Sequence[View]) -> list[tuple[View, View, float]]:
     """The space between each two neighbouring views of one concatenation, one above the other or
     side by side; none for views laid out in a grid."""
     for across in (False, True):
@@ -240,7 +241,7 @@ def gaps(views: Sequence[Part]) -> list[tuple[Part, Part, float]]:
 _VIEW = re.compile(r"(^|_)concat_\d+_group$")
 
 
-def _parts_in(group: dict[str, Any], x: float, y: float) -> list[Part]:
+def _views_in(group: dict[str, Any], x: float, y: float) -> list[View]:
     found = []
     for mark in group.get("items", []):
         name = mark.get("name", "")
@@ -250,7 +251,7 @@ def _parts_in(group: dict[str, Any], x: float, y: float) -> list[Part]:
         for item in mark.get("items", []):
             ix, iy = x + item.get("x", 0), y + item.get("y", 0)
             box = _drawn_box({"marktype": "group", "items": [item]}, x, y)
-            found.append(Part(f"part {place}", box, tuple(_parts_in(item, ix, iy))))
+            found.append(View(f"view {place}", box, tuple(_views_in(item, ix, iy))))
     return found
 
 

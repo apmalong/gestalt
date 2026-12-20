@@ -18,7 +18,7 @@ gestalt.dashboard(
 
 ## Sections
 
-A Dashboard given as a part is a Section: parts that belong together, under a heading a step smaller than the whole's. Each Section takes a row, and Sections sit twice as far apart as the parts inside them, so each reads as one group:
+A Dashboard given as a part is a Section: parts that belong together, under a heading a step smaller than the whole's. Each Section takes a row, and Sections sit twice as far apart as the parts inside them, 64px against 32px, so each reads as one group. A Form given beside Sections sits as far from them as they do from each other:
 
 ```python
 regions = gestalt.dashboard(

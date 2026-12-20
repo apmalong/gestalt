@@ -16,20 +16,24 @@ Elements of Typographic Style*, section 3.1.1), well above the 13px Vega-Lite gi
 so it reads as heading the whole. Which step is gestalt's own (ADR 0013)."""
 
 SECTION_TITLE_SIZE = 18
-"""A Section's title size in px: the step below ``TITLE_SIZE`` on the same scale (Bringhurst,
-section 3.1.1), still above a Form's 13px, so titles step down from the whole to its Sections to
-their parts (ADR 0013)."""
+"""A Section's title size in px: the step below ``TITLE_SIZE`` on the classic typographic scale
+(Bringhurst, *The Elements of Typographic Style*, section 3.1.1), still above a Form's 13px, so
+titles step down from the whole to its Sections to their parts. Which step is gestalt's own (ADR
+0013)."""
 
 
 PART_GAP = SPACING[3]
 """Space between two parts, in px: a step above the 16px between the rows of a stacked Form, such
-as a bullet graph's, so each part reads as one Group (proximity: Kubovy, Holcombe & Wagemans,
-1998, via Wagemans et al., 2012; ADR 0004, ADR 0013)."""
+as a bullet graph's, so each part reads as one Group: a step up the Spacing scale clears the 1.5
+times that makes people group by proximity (Kubovy, Holcombe & Wagemans, "On the lawfulness of
+grouping by proximity", 1998, via Wagemans et al., "A century of Gestalt psychology in visual
+perception", 2012). The value is gestalt's own (ADR 0004, ADR 0013)."""
 
 SECTION_GAP = SPACING[4]
 """Space between two rows of a Dashboard that holds Sections, in px: a step above ``PART_GAP``,
-the space between the parts inside a Section, so each Section reads as one Group (the same
-proximity ratio; ADR 0013)."""
+the space between the parts inside a Section, so each Section reads as one Group, by the same
+proximity ratio (Kubovy, Holcombe & Wagemans, 1998, via Wagemans et al., 2012). The value is
+gestalt's own (ADR 0004, ADR 0013)."""
 
 
 def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
@@ -46,14 +50,14 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     """
     if not parts:
         raise ValueError("dashboard() arranges Forms: it was given none; pass at least one Form.")
-    for number, part in enumerate(parts, start=1):
-        sections = _sections(part)
-        if form_of(part) is None and sections is None:
+    sections = [_sections(part) for part in parts]
+    for number, (part, held) in enumerate(zip(parts, sections, strict=True), start=1):
+        if form_of(part) is None and held is None:
             raise ValueError(
                 f"dashboard() arranges Forms: part {number} is not a chart a Form or dashboard() "
                 "drew; draw it with a Form."
             )
-        if sections:
+        if held:
             raise ValueError(
                 f"dashboard() nests Sections one level deep: part {number} holds a Section of its "
                 "own; pass that Section's parts here instead."
@@ -66,8 +70,11 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
                 f"part {number} for {background}; draw every part after the same use_theme()."
             )
     config = parts[0].config
-    rows = [_bare(part) if _sections(part) is None else _section(part) for part in parts]
-    count = sum(_sections(part) is not None for part in parts)
+    rows = [
+        _bare(part) if held is None else _section(part)
+        for part, held in zip(parts, sections, strict=True)
+    ]
+    count = sum(held is not None for held in sections)
     chart = alt.vconcat(
         *rows, spacing=SECTION_GAP if count else PART_GAP, autosize=dict(layout.FIT)
     )
@@ -89,10 +96,14 @@ def _bare[C: TopLevel](part: C) -> C:
 
 
 def _section(part: TopLevel) -> TopLevel:
-    """A Dashboard made a Section: bare, as any part, with its title a step smaller."""
+    """A Dashboard made a Section: bare, as any part, with its title a step smaller, whether
+    ``dashboard()`` set it or Altair did, and the rest of the title kept."""
     section = _bare(part)
-    if isinstance(part.title, alt.Title):
-        section.title = alt.Title(part.title.text, fontSize=SECTION_TITLE_SIZE)
+    if isinstance(part.title, str):
+        section.title = alt.Title(part.title, fontSize=SECTION_TITLE_SIZE)
+    elif isinstance(part.title, alt.Title):
+        section.title = part.title.copy()
+        section.title.fontSize = SECTION_TITLE_SIZE
     return section
 
 
