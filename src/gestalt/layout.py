@@ -261,11 +261,10 @@ def _views_in(group: dict[str, Any], x: float, y: float) -> list[View]:
         name = mark.get("name", "")
         if mark.get("marktype") != "group" or not _VIEW.search(name):
             continue
-        place = ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)", name))
         for item in mark.get("items", []):
             ix, iy = x + item.get("x", 0), y + item.get("y", 0)
             box = _drawn_box({"marktype": "group", "items": [item]}, x, y)
-            found.append(View(f"view {place}", box, tuple(_views_in(item, ix, iy))))
+            found.append(View(_view_name(name), box, tuple(_views_in(item, ix, iy))))
     return found
 
 
@@ -500,64 +499,70 @@ class Ranged(NamedTuple):
 
 def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
     """The views of the chart's concatenation that should draw a channel over one range: views of
-    the same chart, the same marks on the same x and y fields, whose nearest common concatenation
-    does not resolve the channel's scale as independent, as a bullet graph does for its rows.
-    Each group holds two or more views, on a continuous scale: a range of numbers or dates."""
+    the same chart, the same marks other than text on the same x and y fields, unless a
+    concatenation they sit in resolves the channel's scale as independent in its Spec, as a
+    bullet graph does for its rows. Each group holds two or more views, on a continuous scale: a
+    range of numbers or dates."""
+    if not any(key in spec for key in _CONCATS):
+        return []
     domains = _domains(spec)
-    groups: dict[tuple[Any, ...], list[tuple[Ranged, tuple[int, ...]]]] = {}
-    for prefix, leaf, ancestors in _leaves(spec, "", ()):
+    groups: dict[tuple[str, _Drawing], list[Ranged]] = {}
+    for prefix, leaf, independent in _leaves(spec, "", frozenset()):
         for channel in ("x", "y"):
-            domain = next(
-                (domains[name] for name in _scale_names(prefix, channel) if name in domains), None
-            )
-            if domain is not None:
-                place = ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)_", prefix))
-                ranged = Ranged(f"view {place}", prefix, channel, domain)
-                key = (channel, _drawing(leaf, {}))
-                groups.setdefault(key, []).append((ranged, tuple(map(id, ancestors))))
-    held = []
-    for members in groups.values():
-        for group in _apart(members, spec):
-            if len(group) > 1:
-                held.append(group)
-    return held
+            names = [name for name in _scale_names(prefix, channel) if name in domains]
+            if names and channel not in independent:
+                ranged = Ranged(_view_name(prefix), prefix, channel, domains[names[0]])
+                groups.setdefault((channel, _drawing(leaf, {})), []).append(ranged)
+    return [group for group in groups.values() if len(group) > 1]
 
 
 _CONCATS = ("vconcat", "hconcat", "concat")
+"""The properties that hold the views of a concatenation."""
 
 
 def _leaves(
-    spec: dict[str, Any], prefix: str, ancestors: tuple[dict[str, Any], ...]
-) -> Iterator[tuple[str, dict[str, Any], tuple[dict[str, Any], ...]]]:
+    spec: dict[str, Any], prefix: str, independent: frozenset[str]
+) -> Iterator[tuple[str, dict[str, Any], frozenset[str]]]:
     """Each view that is not itself a concatenation, with its place in Vega-Lite's names and the
-    concatenations it sits in, outermost first."""
+    channels a concatenation it sits in resolves as independent."""
     for key in _CONCATS:
         if key in spec:
+            scales = spec.get("resolve", {}).get("scale", {})
+            held = independent | {c for c, how in scales.items() if how == "independent"}
             for i, child in enumerate(spec[key]):
-                yield from _leaves(child, f"{prefix}concat_{i}_", (*ancestors, spec))
+                yield from _leaves(child, f"{prefix}concat_{i}_", held)
             return
-    yield prefix, spec, ancestors
+    yield prefix, spec, independent
 
 
-def _drawing(spec: dict[str, Any], encoding: dict[str, Any]) -> tuple[Any, ...]:
-    """What a view draws, to tell one chart from another: its marks and the fields on its x and
-    y, each layer taking its parent's encoding."""
+class _Drawing(NamedTuple):
+    """What a view draws, to tell one chart from another: its marks, and the fields on its x
+    and y as ``(channel, field)``."""
+
+    marks: frozenset[str]
+    fields: frozenset[tuple[str, str]]
+
+
+def _drawing(spec: dict[str, Any], encoding: dict[str, Any]) -> _Drawing:
+    """What ``spec`` draws, each layer taking its parent's encoding. Text is left out: one line
+    chart names its lines at their ends and another in a legend, and they are still one chart."""
     shared = {**encoding, **spec.get("encoding", {})}
     marks: set[str] = set()
     fields: set[tuple[str, str]] = set()
     mark = spec.get("mark")
-    if mark is not None:
-        marks.add(mark if isinstance(mark, str) else str(mark.get("type")))
+    kind = mark if isinstance(mark, str) else str(mark.get("type")) if mark else None
+    if kind is not None and kind != "text":
+        marks.add(kind)
         fields |= {
             (c, str(shared[c]["field"]))
             for c in ("x", "y")
             if isinstance(shared.get(c), dict) and "field" in shared[c]
         }
     for child in [*spec.get("layer", []), *([spec["spec"]] if "spec" in spec else [])]:
-        child_marks, child_fields = _drawing(child, shared)
-        marks |= set(child_marks)
-        fields |= set(child_fields)
-    return tuple(sorted(marks)), tuple(sorted(fields))
+        drawn = _drawing(child, shared)
+        marks |= drawn.marks
+        fields |= drawn.fields
+    return _Drawing(frozenset(marks), frozenset(fields))
 
 
 def _scale_names(prefix: str, channel: str) -> list[str]:
@@ -567,33 +572,10 @@ def _scale_names(prefix: str, channel: str) -> list[str]:
     return ["".join(steps[:k]) + channel for k in range(len(steps), -1, -1)]
 
 
-def _apart(
-    members: list[tuple[Ranged, tuple[int, ...]]], spec: dict[str, Any]
-) -> list[list[Ranged]]:
-    """``members`` split where their nearest common concatenation resolves the channel's scale as
-    independent: views on either side keep their own ranges."""
-    concats = {id(node): node for _, node, ancestors in _leaves(spec, "", ()) for node in ancestors}
-    groups: list[list[tuple[Ranged, tuple[int, ...]]]] = []
-    for member in members:
-        for group in groups:
-            if all(not _independent(member, other, concats) for other in group):
-                group.append(member)
-                break
-        else:
-            groups.append([member])
-    return [[ranged for ranged, _ in group] for group in groups]
-
-
-def _independent(
-    a: tuple[Ranged, tuple[int, ...]],
-    b: tuple[Ranged, tuple[int, ...]],
-    concats: dict[int, dict[str, Any]],
-) -> bool:
-    common = [x for x, y in zip(a[1], b[1], strict=False) if x == y]
-    if not common:
-        return False
-    resolve = concats[common[-1]].get("resolve", {}).get("scale", {})
-    return bool(resolve.get(a[0].channel) == "independent")
+def _view_name(name: str) -> str:
+    """A view's name by where it sits, ``view 2.1``, from its Vega-Lite name, such as
+    ``concat_1_concat_0_group``."""
+    return "view " + ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)", name))
 
 
 _CONTINUOUS = frozenset({"linear", "log", "pow", "sqrt", "symlog", "time", "utc"})

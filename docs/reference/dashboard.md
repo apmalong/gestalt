@@ -39,7 +39,7 @@ A value keeps one color across the Dashboard, so a region read in the trend is f
 
 ## Ranges
 
-Parts of the same Form on the same fields, such as two line charts of the sales index, draw each axis over one range, the smallest that holds every one of theirs, so their lines compare by position as small multiples do. Parts of different Forms keep their own ranges, and a bullet graph keeps a range for each of its rows.
+Parts of the same Form on the same fields, such as two line charts of the sales index, draw each axis over one range, the smallest that holds every one of theirs, dates included, so a trend over fewer months is drawn across the months of the longest, so their lines compare by position as small multiples do. Parts of different Forms keep their own ranges, and a bullet graph keeps a range for each of its rows.
 
 ## Refusals
 

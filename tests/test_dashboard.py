@@ -370,3 +370,29 @@ def test_parts_of_different_forms_on_the_same_fields_keep_their_own_ranges() -> 
     whole = gestalt.dashboard(trend, latest)
 
     assert ranges_of(whole) == {}
+
+
+def test_lines_with_and_without_series_share_their_ranges_over_every_date() -> None:
+    regions = gestalt.lines(SALES, x="month", y="Sales index", series="region")
+    later = SALES[SALES.region == "North"].assign(month=SALES.month + pd.DateOffset(months=2))
+    north = gestalt.lines(later, x="month", y="Sales index")
+
+    drawn = ranges_of(gestalt.dashboard(regions, north))
+
+    assert drawn[("view 1", "x")] == drawn[("view 2", "x")]
+    assert drawn[("view 1", "y")] == drawn[("view 2", "y")]
+
+
+def test_the_rows_of_two_bullet_graphs_keep_their_own_ranges() -> None:
+    first = gestalt.bullet(
+        KPIS, x="actual", y="kpi", target="goal", ranges=["poor", "fair", "good"]
+    )
+    second = gestalt.bullet(
+        KPIS.assign(kpi=["Orders", "Returns"]),
+        x="actual",
+        y="kpi",
+        target="goal",
+        ranges=["poor", "fair", "good"],
+    )
+
+    assert ranges_of(gestalt.dashboard(first, second)) == {}
