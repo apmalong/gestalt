@@ -48,14 +48,15 @@ def forms() -> dict[str, Form]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``gestalt`` command with ``argv`` (``sys.argv[1:]`` when ``None``)."""
-    parser = _parser()
-    arguments = vars(parser.parse_args(argv))
+    arguments = vars(_parser().parse_args(argv))
     form: Form = arguments.pop("form")
     dark: bool = arguments.pop("dark")
+    command: argparse.ArgumentParser = arguments.pop("command")
     name: str | None = arguments.pop("_file")
-    if name is not None and not Path(name).is_file():
-        parser.error(f"no such file: {name}")
-    raw = sys.stdin.buffer.read() if name is None else Path(name).read_bytes()
+    try:
+        raw = sys.stdin.buffer.read() if name is None else Path(name).read_bytes()
+    except OSError as error:
+        command.error(f"cannot read {name}: {error.strerror}")
     active = alt.theme.active
     gestalt.use_theme(dark=dark)
     try:
@@ -139,8 +140,9 @@ _EXTENSIONS = {
 }
 """The formats a Command reads, by a file's extension."""
 
-INSTALL_PARQUET = "pip install 'gestalt[parquet] @ git+https://github.com/apmalong/gestalt'"
-"""The command that installs gestalt with pyarrow, which reads Parquet."""
+_INSTALL_PARQUET = 'pip install "gestalt[parquet] @ git+https://github.com/apmalong/gestalt"'
+"""The command that installs gestalt with pyarrow, which reads Parquet, in quotes that every
+shell reads alike."""
 
 
 def _read_table(raw: bytes, name: str | None) -> pd.DataFrame:
@@ -158,15 +160,7 @@ def _read_table(raw: bytes, name: str | None) -> pd.DataFrame:
             if name is None
             else f"{refusal}: the file is empty; write a table to it."
         )
-    if kind == "Parquet":
-        return _with_dates(_read_parquet(raw, refusal))
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ValueError(
-            f"{refusal} in UTF-8: it holds bytes that are not UTF-8; save the table as UTF-8."
-        ) from None
-    return _with_dates(_read_json(text, refusal) if kind == "JSON" else _read_csv(text, refusal))
+    return _with_dates(_READERS[kind](raw, refusal))
 
 
 def _sniffed(raw: bytes) -> str:
@@ -177,8 +171,19 @@ def _sniffed(raw: bytes) -> str:
     return "JSON" if raw.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] in (b"[", b"{") else "CSV"
 
 
-def _read_csv(text: str, refusal: str) -> pd.DataFrame:
-    """The CSV table ``text``; a row with more fields than the header is refused."""
+def _text(raw: bytes, refusal: str) -> str:
+    """``raw`` read as UTF-8, with or without a byte order mark."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(
+            f"{refusal} in UTF-8: it holds bytes that are not UTF-8; save the table as UTF-8."
+        ) from None
+
+
+def _read_csv(raw: bytes, refusal: str) -> pd.DataFrame:
+    """The CSV table ``raw``; a row with more fields than the header is refused."""
+    text = _text(raw, refusal)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", pd.errors.ParserWarning)
@@ -189,15 +194,29 @@ def _read_csv(text: str, refusal: str) -> pd.DataFrame:
         ) from None
 
 
-def _read_json(text: str, refusal: str) -> pd.DataFrame:
-    """The JSON table ``text``: an array of records, or one record per line."""
+def _read_json(raw: bytes, refusal: str) -> pd.DataFrame:
+    """The JSON table ``raw``: an array of records, or one record per line, each value a string,
+    number, bool or null, read as the type JSON gives it (``"02134"`` stays text)."""
+    text = _text(raw, refusal)
     lines = text.lstrip()[:1] == "{"
     try:
-        return pd.read_json(io.StringIO(text), lines=lines, convert_dates=False)
+        table = pd.read_json(io.StringIO(text), lines=lines, dtype=False, convert_dates=False)
+        records = all(isinstance(name, str) for name in table.columns)  # scalars get number names
     except ValueError:
+        records = False
+    if not records:
         raise ValueError(
             f"{refusal}: it is neither an array of records nor one record per line; fix the table."
-        ) from None
+        )
+    if table.empty:
+        raise ValueError(f"{refusal}: it holds no records; give it at least one.")
+    for name in table.columns:
+        if table[name].map(lambda value: isinstance(value, dict | list)).any():
+            raise ValueError(
+                f"{refusal}: a value in {name!r} is an object or a list; flatten the records to "
+                "one value per field."
+            )
+    return table
 
 
 def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
@@ -206,13 +225,16 @@ def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
         return pd.read_parquet(io.BytesIO(raw))
     except ImportError:
         raise ValueError(
-            f"gestalt reads a Parquet table with pyarrow: it is not installed; install the extra: "
-            f"{INSTALL_PARQUET}"
+            f"{refusal}: pyarrow is not installed; install the extra: {_INSTALL_PARQUET}"
         ) from None
     except (ValueError, OSError):
         raise ValueError(
             f"{refusal}: it is not a Parquet file pyarrow can read; fix the file."
         ) from None
+
+
+_READERS = {"CSV": _read_csv, "JSON": _read_json, "Parquet": _read_parquet}
+"""How each format a Command reads is read."""
 
 
 def _with_dates(table: pd.DataFrame) -> pd.DataFrame:
@@ -251,11 +273,11 @@ def _parser() -> argparse.ArgumentParser:
             help=summary,
             description=f"{summary} Reads a table, CSV, JSON or Parquet, from FILE or stdin.",
         )
-        command.set_defaults(form=form)
+        command.set_defaults(form=form, command=command)
         for parameter in list(inspect.signature(form).parameters.values())[1:]:
             _add_flag(command, parameter)
         command.add_argument("--dark", action="store_true", help="draw for a dark background")
-        command.add_argument(
+        command.add_argument(  # a name no Form parameter takes, so the two never clash
             "_file",
             nargs="?",
             metavar="FILE",

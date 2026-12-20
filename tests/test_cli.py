@@ -368,8 +368,8 @@ def test_parquet_without_pyarrow_is_refused_with_the_install_command(tmp_path: P
 
     assert (refused.returncode, refused.stdout) == (1, "")
     assert refused.stderr == (
-        "gestalt reads a Parquet table with pyarrow: it is not installed; install the extra: "
-        "pip install 'gestalt[parquet] @ git+https://github.com/apmalong/gestalt'\n"
+        "gestalt reads a Parquet table on stdin: pyarrow is not installed; install the extra: "
+        'pip install "gestalt[parquet] @ git+https://github.com/apmalong/gestalt"\n'
     )
 
 
@@ -380,8 +380,9 @@ def test_a_file_that_does_not_exist_is_a_misuse(tmp_path: Path) -> None:
     assert "missing.csv" in misused.stderr
 
 
-def test_json_that_is_not_a_table_is_refused() -> None:
-    refused = gestalt_command(*BARS, stdin="[1, 2")
+@pytest.mark.parametrize("stdin", ["[1, 2", "[1, 2]"], ids=["malformed", "scalars"])
+def test_json_that_is_not_a_table_is_refused(stdin: str) -> None:
+    refused = gestalt_command(*BARS, stdin=stdin)
 
     assert (refused.returncode, refused.stdout) == (1, "")
     assert refused.stderr == (
@@ -401,3 +402,42 @@ def test_an_empty_file_is_refused(tmp_path: Path) -> None:
         refused.stderr
         == f"gestalt reads a CSV table from {table}: the file is empty; write a table to it.\n"
     )
+
+
+def test_json_keeps_its_types() -> None:
+    codes = '[{"zip": "02134", "sales": 13}, {"zip": "10001", "sales": 12}]'
+    drawn = gestalt_command("bars", "--x", "sales", "--y", "zip", stdin=codes)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    rows = [row for dataset in spec(drawn.stdout)["datasets"].values() for row in dataset]
+    assert {"zip": "02134", "sales": 13} in rows
+
+
+@pytest.mark.parametrize(
+    ("stdin", "reason"),
+    [
+        ("[]", "it holds no records"),
+        (
+            '[{"region": {"name": "East"}, "sales": 13}]',
+            "a value in 'region' is an object or a list",
+        ),
+        (
+            '{"region": {"0": "East"}, "sales": {"0": 13}}',
+            "a value in 'region' is an object or a list",
+        ),
+    ],
+    ids=["empty", "nested", "column-oriented"],
+)
+def test_json_that_is_not_a_table_of_values_is_refused(stdin: str, reason: str) -> None:
+    refused = gestalt_command(*BARS, stdin=stdin)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr.startswith(f"gestalt reads a JSON table on stdin: {reason}; ")
+
+
+def test_a_directory_is_a_misuse(tmp_path: Path) -> None:
+    misused = gestalt_command(*BARS, str(tmp_path), stdin="")
+
+    assert misused.returncode == 2
+    assert misused.stderr.startswith("usage: gestalt bars")
+    assert f"cannot read {tmp_path}" in misused.stderr
