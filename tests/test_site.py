@@ -24,6 +24,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import docs_hooks  # noqa: E402
 from docs_hooks import GESTALT, HELP_COLUMNS  # noqa: E402
 
+pytestmark = pytest.mark.xdist_group("site")
+"""Every test here reads one site, built once by the module's fixture: run in parallel, they share
+one worker, or each worker would build the site again."""
+
 WIDTHS = list(FORM_WIDTHS)
 SECTIONS = ["Tutorials", "How-to guides", "Reference", "Explanation"]
 FORMS = sorted(

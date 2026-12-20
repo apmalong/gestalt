@@ -36,13 +36,14 @@ dev = [
     "pandas-stubs>=3.1.2.261202",
     "pyarrow>=26.0.1",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
     "types-markdown>=3.11.4.20261217",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -n auto --dist loadgroup"
 
 [tool.ruff]
 line-length = 100
