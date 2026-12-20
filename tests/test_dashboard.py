@@ -166,10 +166,9 @@ def test_stacked_parts_line_up_whatever_their_form() -> None:
     assert gestalt.check(gestalt.dashboard(*parts), widths=[390, 1280]) == []
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-def test_every_title_starts_on_the_dashboards_left_edge(width: int) -> None:
-    # The y axis title of the lines and the bullet's longest name reach furthest left, by
-    # different amounts; every title starts where the furthest reaches.
+def sectioned() -> TopLevel:
+    """A titled Dashboard of two Sections: the y axis title of the lines and the bullet's longest
+    name reach furthest left, by different amounts."""
     long_names = KPIS.assign(kpi=["Revenue", "New customers this quarter"])
     regions = gestalt.dashboard(
         gestalt.lines(SALES, x="month", y="Sales index", series="region", title="Trend"),
@@ -182,14 +181,33 @@ def test_every_title_starts_on_the_dashboards_left_edge(width: int) -> None:
         ),
         title="Goals",
     )
-    whole = gestalt.dashboard(regions, goals, title="Sales")
+    return gestalt.dashboard(regions, goals, title="Sales")
 
-    root = layout.scene(layout.fitted(whole.to_dict(), width))
-    drawn = [piece.box for piece in layout.furniture(root)] + [p.box for p in layout.panels(root)]
+
+def flat() -> TopLevel:
+    """An untitled Dashboard of two parts, the second titled with Altair to sit in the middle."""
+    middle = alt.Title("Last month", anchor="middle")
+    return gestalt.dashboard(
+        gestalt.lines(SALES, x="month", y="Sales index", series="region", title="Trend"),
+        gestalt.bars(LAST_MONTH, x="Sales index", y="region").properties(title=middle),
+    )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize(
+    ("build", "count"), [(sectioned, 5), (flat, 2)], ids=["with sections", "without"]
+)
+def test_every_title_starts_on_the_dashboards_left_edge(
+    build: Callable[[], TopLevel], count: int, width: int
+) -> None:
+    root = layout.scene(layout.fitted(build().to_dict(), width))
+    pieces = layout.furniture(root)
+
+    drawn = [p.box for p in pieces if p.role != "title-text"] + [p.box for p in layout.panels(root)]
     edge = min(box.x1 for box in drawn)
-    starts = [piece.box.x1 for piece in layout.furniture(root) if piece.role == "title-text"]
+    starts = [piece.box.x1 for piece in pieces if piece.role == "title-text"]
 
-    assert len(starts) == 5  # Sales, Regions, Trend, Last month, Goals
+    assert len(starts) == count
     assert all(abs(start - edge) <= 1 for start in starts), (edge, starts)
 
 

@@ -5,7 +5,6 @@ from collections.abc import Iterable
 from typing import Any, cast
 
 import altair as alt
-from altair.vegalite.v5.api import ChartType
 
 from gestalt import layout
 from gestalt.form import FORM_TAG, form_of, verified
@@ -86,7 +85,8 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
         chart = chart.properties(title=alt.Title(title, fontSize=TITLE_SIZE))
     drawn = chart.vconcat
     inner = [row for row, held in zip(drawn, sections, strict=True) if held is not None]
-    _on_left_edge(chart, [chart, *drawn, *(part for row in inner for part in row.vconcat)])
+    titled = [chart, *drawn, *(part for row in inner for part in row.vconcat)]
+    _on_left_edge(chart, cast(list[TopLevel], titled))
     return verified(chart, "dashboard() draws only dashboards that pass check()")
 
 
@@ -108,7 +108,7 @@ def _section(part: TopLevel) -> TopLevel:
     return section
 
 
-def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[ChartType]) -> None:
+def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
     """Start the title of each of ``titled``, all in ``chart``, on the chart's left edge: the
     furthest left anything in it is drawn, such as a y axis title or a long row name.
 
@@ -118,18 +118,20 @@ def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[ChartType]) -> None:
     renderer, and the headings read down one line: "the axes and other graphical elements of the
     individual panels should all be aligned to each other" (Wilke, *Fundamentals of Data
     Visualization*, 2019, section 21.2). Which edge is gestalt's own (#147). The distance is
-    measured once: labels keep their size at every container width.
+    measured once, without the titles themselves: labels keep their size at every container
+    width. A title placed elsewhere with Altair's ``anchor`` starts on the edge too.
     """
     root = layout.scene(layout.fitted(chart.to_dict(), layout.DEFAULT_WIDTH))
-    edge = min(view.box.x1 for view in layout.views(root))
-    plots = min(panel.box.x1 for panel in layout.panels(root))
+    plots = [panel.box for panel in layout.panels(root)]
+    drawn = [piece.box for piece in layout.furniture(root) if piece.role != "title-text"]
+    dx = round(min(box.x1 for box in drawn + plots) - min(box.x1 for box in plots))
     for part in titled:
-        part.title = _retitled(part.title, frame="group", dx=edge - plots)
+        part.title = _retitled(part.title, anchor="start", frame="group", dx=dx)
 
 
 def _retitled(title: Any, **settings: Any) -> Any:
     """``title``, given as text or as an ``alt.Title``, with ``settings`` added and the rest
-    kept; no title stays none."""
+    kept; a chart with no title keeps none."""
     if isinstance(title, str):
         return alt.Title(title, **settings)
     if isinstance(title, alt.Title):

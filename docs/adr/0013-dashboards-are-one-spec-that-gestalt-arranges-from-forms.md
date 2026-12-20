@@ -35,9 +35,9 @@ parts, 64px between Sections, which `check()` holds to the 1.5x Proximity ratio.
 level deep: each level doubles the space around it, and a second would need a 128px step the
 Spacing scale does not have. Titles differ by size along a cited
 typographic scale, all in the theme's normal weight: the Dashboard's largest, then a Section's,
-and a part keeps the title its Form gives it. Every title starts on the Dashboard's left edge, the
-furthest left anything in it is drawn, so the headings read down one line whatever the labels
-beside each chart (#147; Wilke 2019, section 21.2).
+and a part keeps the text and size of the title its Form gives it. Every title starts on the
+Dashboard's left edge, the furthest left anything in it is drawn, so the headings read down one
+line whatever the labels beside each chart (#147; Wilke 2019, section 21.2).
 
 *Amended in milestone 11 (#137).* This ADR first spaced parts 16px apart and Sections 32px. A
 stacked Form, such as a bullet graph or small multiples of bars, already puts its own rows 16px
