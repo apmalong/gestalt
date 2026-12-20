@@ -8,6 +8,7 @@ import vl_convert as vlc
 
 import gestalt
 from gestalt.palettes import CONTEXT_GRAY, categorical, diverging, sequential
+from gestalt.theme import INK
 
 
 def test_the_theme_removes_non_data_ink() -> None:
@@ -106,3 +107,26 @@ def _hex(fill: str) -> str:
         return fill
     r, g, b = (int(n) for n in re.findall(r"\d+", fill))
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_a_facet_names_its_panels_in_ink_at_the_start_and_its_field_in_context_gray(
+    dark: bool,
+) -> None:
+    gestalt.use_theme(dark=dark)
+    data = pd.DataFrame(
+        {"x": [1, 2, 1, 2], "y": [3, 4, 5, 6], "region": ["East"] * 2 + ["West"] * 2}
+    )
+    chart = alt.Chart(data).mark_line().encode(x="x", y="y").facet(column="region")
+
+    svg = vlc.vegalite_to_svg(chart.to_dict())
+
+    def drawn(text: str) -> str:
+        found = re.search(rf"<text ([^>]*)>{text}</text>", svg)
+        assert found is not None, text
+        return found.group(1)
+
+    ink = INK["dark" if dark else "light"]
+    assert f'fill="{ink}"' in drawn("East")
+    assert 'text-anchor="start"' in drawn("East")
+    assert f'fill="{CONTEXT_GRAY}"' in drawn("region")

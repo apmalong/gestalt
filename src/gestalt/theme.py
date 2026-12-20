@@ -89,6 +89,14 @@ def theme_config(dark: bool = False) -> alt.theme.ThemeConfig:
                 "columnPadding": SPACING[1],
                 "offset": SPACING[2],
             },
+            # A facet names each Panel in ink at its start, as gestalt's own small multiples do,
+            # and titles the field it splits by in Context gray, as an axis is titled.
+            "header": {
+                "labelColor": ink,
+                "labelAnchor": "start",
+                "titleColor": CONTEXT_GRAY,
+                "titleFontWeight": "normal",
+            },
             "title": {"color": ink, "anchor": "start", "fontWeight": "normal"},
             "mark": {"color": ink},
             "range": ranges,
