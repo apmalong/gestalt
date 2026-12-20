@@ -4,6 +4,7 @@ The `gestalt` command line does each job in its own Command:
 
 - a Form Command makes a Spec from a table
 - `gestalt check` checks the Spec
+- `gestalt dashboard` arranges several Specs into one Dashboard
 - `gestalt render` turns it into an image or a page
 
 Each Command reads stdin and writes stdout, so you join them with pipes the way you would any other Unix tool. [Command line](../reference/cli.md) lists every Command and flag.
@@ -25,6 +26,19 @@ gestalt lines --x month --y "Sales index" --series region < sales.csv \
 gestalt bars --x "Sales index" --y region --highlight North --dark \
   < last_month.csv | gestalt render png > bars.png
 ```
+
+## Make a Dashboard
+
+`gestalt dashboard` arranges Specs into one Dashboard, as [`dashboard()`](../reference/dashboard.md) does: one part to a row, in the order given, most important first. Write each part's Spec to a file, then name the files in that order:
+
+```pipeline
+gestalt lines --x month --y "Sales index" --series region --title "Sales index by month" \
+  < sales.csv > trend.json
+gestalt bars --x "Sales index" --y region --title "Last month" < last_month.csv > latest.json
+gestalt dashboard trend.json latest.json --title Sales | gestalt render svg > dashboard.svg
+```
+
+With no files named, it reads one Spec on each line of stdin, the way Form Commands write them, so `(gestalt lines … < sales.csv; gestalt bars … < last_month.csv) | gestalt dashboard` works in bash. A Dashboard's Spec given as a part is a Section. `gestalt dashboard` refuses what `dashboard()` refuses, with the same message.
 
 ## Read a refusal
 
