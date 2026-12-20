@@ -38,26 +38,26 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    slopegraph: two points, each series named with its value at both ends, no axes) and
    `histogram` (Freedman–Diaconis bins, a range frame on x). `check()` gains the range frame
    (ADR 0009).
-9. **Docs site** (#91): a documentation site for people who use gestalt, in Diátaxis's four
+9. **Docs site** (done, #91): a documentation site for people who use gestalt, in Diátaxis's four
    sections (tutorials, how-to guides, reference, explanation), built by MkDocs with the Material
    theme. Every example on the site runs at build time and draws its chart live on light and dark;
    each Form's reference page carries its chart and `check()` result. It replaces the single-page
    gallery and the README's per-Form sections. `mkdocs build --strict` is a gate.
-10. **API usability and the CLI** (#108): Forms that read and refuse by one rule, with every
+10. **API usability and the CLI** (done, #108): Forms that read and refuse by one rule, with every
    parameter after `x` and `y` keyword-only; and a `gestalt` command line of single-purpose
    Commands that pass Specs through pipes, which a shell or a service can call at any step
    (ADR 0012).
-11. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
-   unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
-   tutorial and the README install it by that name. The docs site becomes versioned with mike:
-   `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
-   follows ADR 0011.
-12. **Composition and dashboards:** several charts together, side by side, overlaid or nested
+11. **Composition and dashboards:** several charts together, side by side, overlaid or nested
    (Munzner), placed by importance (Few), up to dashboards built with the API and the CLI whose
    every part holds to the principles; combining Forms through a gestalt function that lifts each
    part's theme to the top and checks the whole (#104, ADR 0012); aspect ratio compared with arc-length
    banking, as a warning (Talbot et al.). Starts with its own design session, which decides
    enclosure. Panels of different sizes still fail panel alignment (ADR 0004).
+12. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
+   unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
+   tutorial and the README install it by that name. The docs site becomes versioned with mike:
+   `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
+   follows ADR 0011.
 
 Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, and Focus that
 follows the reader's pointer.

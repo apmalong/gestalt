@@ -1,8 +1,8 @@
 # The CLI pipes Vega-Lite JSON between single-purpose commands
 
 gestalt's command line composes the Unix way, so that a shell pipeline or a service can build a
-chart one step at a time, and so that milestone 12's dashboards can be built from the
-same parts. Three choices make that work (#108).
+chart one step at a time, and so that the dashboards of the Composition and dashboards milestone
+can be built from the same parts. Three choices make that work (#108).
 
 **A Spec is the unit.** What flows between Commands is the chart's Vega-Lite JSON: one line of
 compact JSON with its data inline, written to stdout and read from stdin. Vega-Lite is an open
@@ -29,7 +29,8 @@ which cannot hand a chart to another tool or take one from it; and Specs without
 which would draw differently wherever no gestalt theme is on. The cost of the choices made: a
 large table makes a large Spec, since its data is inline, and combining Specs needs gestalt's own
 function to lift each part's theme to the top, since Vega-Lite allows config only at a Spec's top
-level and Altair refuses it inside a concatenation (#104, milestone 12).
+level and Altair refuses it inside a concatenation (#104, the Composition and dashboards
+milestone).
 
 ## Consequences
 
