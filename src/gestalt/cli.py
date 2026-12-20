@@ -4,10 +4,11 @@ chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012).
 Each Command's flags are read from its Form's signature, so a new Form gets its Command with no
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
 ``--small-multiples``), ``x`` and ``y`` included; a parameter without a default is a required
-flag; a ``bool`` is a switch; a list is a repeated flag. stderr carries the messages the Python
-API gives. The exit code is 0 when a chart was drawn (a ``FallbackWarning`` goes to stderr), 1
-when gestalt refused, and 2 when the Command was misused. A Command reads nothing but its
-arguments and stdin, and asks nothing of the network.
+flag; a ``bool`` is a switch; a list is a repeated flag. A value of the data, such as
+``--highlight 2027``, takes the type of the column it names before the Form sees it. stderr
+carries the messages the Python API gives. The exit code is 0 when a chart was drawn (a
+``FallbackWarning`` goes to stderr), 1 when gestalt refused, and 2 when the Command was misused.
+A Command reads nothing but its arguments and stdin, and asks nothing of the network.
 """
 
 import argparse
@@ -18,6 +19,7 @@ import sys
 import types
 import warnings
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import Any, BinaryIO, TextIO, get_args, get_origin
 
 import altair as alt
@@ -50,9 +52,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     gestalt.use_theme(dark=dark)
     try:
         data = _read_table(sys.stdin.buffer)
+        typed = _typed(form, arguments, data)
         with warnings.catch_warnings(record=True) as warned:
             warnings.simplefilter("always")
-            drawn = form(data, **arguments).to_dict()
+            drawn = form(data, **typed).to_dict()
     except ValueError as refusal:
         _write(sys.stderr, str(refusal))
         return REFUSED
@@ -62,6 +65,60 @@ def main(argv: Sequence[str] | None = None) -> int:
         _write(sys.stderr, str(warning.message))
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
     return 0
+
+
+def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
+    """``arguments`` with each value given for a parameter that takes the data's values (such as
+    ``highlight``) in the type of the column it names: the series, or else the axis of names or
+    dates, ``y`` then ``x``. A value takes the type of the first of those columns that holds it,
+    or else of the first column, so a value that matches nothing gets the Form's own refusal."""
+    named = (
+        [arguments.get("series")] if arguments.get("series") else [arguments.get(a) for a in "yx"]
+    )
+    columns = [data[name] for name in named if name in data.columns]
+    typed = dict(arguments)
+    for parameter in inspect.signature(form).parameters.values():
+        given = arguments.get(parameter.name)
+        if _takes_values(parameter.annotation) and isinstance(given, list) and columns:
+            typed[parameter.name] = [_in_type(value, columns) for value in given]
+    return typed
+
+
+def _takes_values(annotation: Any) -> bool:
+    """Whether ``annotation`` takes the data's values rather than a column's name: it allows a
+    date, alone or in a union or a list."""
+    parts = get_args(annotation) or (annotation,)
+    return any(
+        part is datetime or (part is not annotation and _takes_values(part)) for part in parts
+    )
+
+
+def _in_type(value: str, columns: list[pd.Series]) -> Any:
+    """``value`` in the type of the first of ``columns`` that holds it, or else of the first."""
+    for column in columns:
+        converted = _as(value, column)
+        if converted is not None and converted in set(column.dropna().tolist()):
+            return converted
+    converted = _as(value, columns[0])
+    return value if converted is None else converted
+
+
+def _as(value: str, column: pd.Series) -> Any:
+    """``value`` in the type of ``column``'s values, or ``None`` if it cannot take it."""
+    if isinstance(column.dtype, pd.CategoricalDtype):
+        return _as(value, pd.Series(column.cat.categories))
+    try:
+        if pd.api.types.is_bool_dtype(column):
+            return {"true": True, "false": False}.get(value.lower())
+        if pd.api.types.is_integer_dtype(column):
+            return int(value)
+        if pd.api.types.is_float_dtype(column):
+            return float(value)
+        if pd.api.types.is_datetime64_any_dtype(column):
+            return pd.Timestamp(value)
+    except ValueError:
+        return None
+    return value
 
 
 def _read_table(stdin: BinaryIO) -> pd.DataFrame:

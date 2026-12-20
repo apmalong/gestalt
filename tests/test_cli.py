@@ -188,3 +188,51 @@ def test_a_table_that_cannot_be_read_is_refused(stdin: bytes, refusal: str) -> N
     refused = gestalt_command("bars", "--x", "sales", "--y", "region", stdin=stdin)
 
     assert (refused.returncode, refused.stdout, refused.stderr) == (1, "", refusal + "\n")
+
+
+YEARS = "region,year,sales\nEast,2026,10\nEast,2027,14\nWest,2026,8\nWest,2027,9\n"
+
+
+def test_a_value_takes_the_type_of_the_column_it_names() -> None:
+    args = ("dots", "--x", "sales", "--y", "region", "--series", "year", "--highlight", "2027")
+    drawn = gestalt_command(*args, stdin=YEARS)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(YEARS))
+    expected = gestalt.dots(table, "sales", "region", series="year", highlight=2027)
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_a_date_takes_the_type_of_the_column_of_dates_it_names() -> None:
+    months = "month,sales\n2026-01-01,3\n2026-02-01,5\n2026-03-01,4\n"
+    args = ("bars", "--x", "month", "--y", "sales", "--highlight", "2026-02-01")
+    drawn = gestalt_command(*args, stdin=months)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
+    expected = gestalt.bars(table, "month", "sales", highlight=pd.Timestamp("2026-02-01"))
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_values_given_more_than_once_each_take_the_columns_type() -> None:
+    args = ("dots", "--x", "sales", "--y", "region", "--series", "year")
+    drawn = gestalt_command(*args, "--highlight", "2026", "--highlight", "2027", stdin=YEARS)
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    gestalt.use_theme()
+    table = pd.read_csv(io.StringIO(YEARS))
+    expected = gestalt.dots(table, "sales", "region", series="year", highlight=[2026, 2027])
+    assert spec(drawn.stdout) == expected.to_dict()
+
+
+def test_a_value_that_matches_nothing_gets_the_forms_own_refusal() -> None:
+    args = ("dots", "--x", "sales", "--y", "region", "--series", "year", "--highlight", "2030")
+    refused = gestalt_command(*args, stdin=YEARS)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    table = pd.read_csv(io.StringIO(YEARS))
+    with pytest.raises(ValueError) as api:
+        gestalt.dots(table, "sales", "region", series="year", highlight=2030)
+    assert refused.stderr == f"{api.value}\n"
