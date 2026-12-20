@@ -25,6 +25,7 @@ Rule = Literal[
     "label contrast",
     "legend order",
     "shared scales",
+    "shared ranges",
     "panel height",
     "range frame",
     "fits its container",
@@ -96,6 +97,7 @@ def check(
     # Line ends sit at the same heights at every width: legend order is measured once.
     first = scenes[0][2]
     once = _legend_order(first) + _panel_heights(first) + _shared_scales(spec)
+    once += _shared_ranges(scenes[0][1])
     return problems + once + _one_color(spec, first)
 
 
@@ -266,6 +268,24 @@ def _shared_scales(spec: Any) -> list[Problem]:
         scales = facet.get("resolve", {}).get("scale", {})
         found += [c for c in ("x", "y") if scales.get(c) == "independent" and c not in found]
     return [_problem("shared scales", (channel,), 1, 0, None) for channel in found]
+
+
+def _shared_ranges(spec: dict[str, Any]) -> list[Problem]:
+    """Shared ranges: views of the same chart, the same marks on the same fields, draw each axis
+    over one range, so they compare by position as a facet's Panels do: Tufte's constancy of
+    design, "Constancy of design puts the emphasis on changes in data, not changes in data
+    frames" (*Envisioning Information*, 1990, ch. 4; ADR 0013). Different charts keep their own,
+    and so do views whose concatenation resolves the scale as independent, as a bullet graph's
+    rows do. ``items`` names the channel and the views; ``measured`` is how many ranges they
+    draw. A range does not change with the width, so it is measured on the first drawing only.
+    """
+    problems = []
+    for group in layout.shared_ranges(spec):
+        drawn = {ranged.domain for ranged in group}
+        if len(drawn) > 1:
+            items = (group[0].channel, *(ranged.view for ranged in group))
+            problems.append(_problem("shared ranges", items, len(drawn), 1, None))
+    return problems
 
 
 def _panel_heights(root: dict[str, Any]) -> list[Problem]:

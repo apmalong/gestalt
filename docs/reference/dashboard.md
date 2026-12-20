@@ -37,6 +37,10 @@ gestalt.dashboard(regions, goals, title="Sales")
 
 A value keeps one color across the Dashboard, so a region read in the trend is found by the same color in every other part: the first part to color a value fixes its color, later parts follow, and Context gray stays gray. A Highlight follows too: a highlighted region takes the color the trend gave it. A value no earlier part colored keeps its own color, or takes the first palette color no other value has; the values of one Highlight keep one color together.
 
+## Ranges
+
+Parts of the same Form on the same fields, such as two line charts of the sales index, draw each axis over one range, the smallest that holds every one of theirs, dates included, so a trend over fewer months is drawn across the months of the longest, so their lines compare by position as small multiples do. Parts of different Forms keep their own ranges, and a bullet graph keeps a range for each of its rows.
+
 ## Refusals
 
 `dashboard()` arranges only charts a Form or `dashboard()` drew, all for one background. It refuses, with a `ValueError` that says what to change:
