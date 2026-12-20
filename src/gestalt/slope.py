@@ -37,6 +37,7 @@ def slope(
     data: pd.DataFrame,
     x: str,
     y: str,
+    *,
     series: str,
     highlight: Value | Sequence[Value] | None = None,
     title: str | None = None,

@@ -50,6 +50,7 @@ _START, _END, _COUNT = "gestalt_bin_start", "gestalt_bin_end", "Count"
 def histogram(
     data: pd.DataFrame,
     x: str,
+    *,
     series: str | None = None,
     highlight: Value | Sequence[Value] | None = None,
     small_multiples: bool = False,

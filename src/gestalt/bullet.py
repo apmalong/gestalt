@@ -39,6 +39,7 @@ def bullet(
     data: pd.DataFrame,
     x: str,
     y: str,
+    *,
     target: str,
     ranges: Sequence[str],
     title: str | None = None,

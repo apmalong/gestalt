@@ -44,6 +44,7 @@ def bars(
     data: pd.DataFrame,
     x: str,
     y: str,
+    *,
     series: str | None = None,
     highlight: Value | Sequence[Value] | None = None,
     small_multiples: bool = False,
