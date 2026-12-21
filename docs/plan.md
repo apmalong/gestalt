@@ -55,7 +55,7 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    value keeps one color across the Dashboard, and parts of the same Form on the same fields share
    ranges. `check()` gains four rules: fits its container, section gap, shared ranges, one color
    per value.
-12. **Banking** (#157): `lines()` compares its plot's width-to-height ratio at 390px with
+12. **Banking** (done, #157): `lines()` compares its plot's width-to-height ratio at 390px with
    arc-length banking (Talbot et al. 2011) and raises a `BankingWarning`, with the height that
    banks it, when the plot is under half the banked ratio; it never refuses (ADR 0004, as
    amended). Wider than banked never warns; `check()`, small multiples and the other Forms are
