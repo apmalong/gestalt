@@ -64,7 +64,7 @@ A refusal goes to stderr with exit code 1, the same message the Python API gives
 
 ## Status
 
-gestalt is in development and not yet on PyPI. Done: seven Forms, the theme for light and dark backgrounds, `check()`, the docs site, the command line, dashboards that arrange several Forms by importance into one checked Spec ([ADR 0013](docs/adr/0013-dashboards-are-one-spec-that-gestalt-arranges-from-forms.md)), and banking, a warning when a line chart is drawn too tall for its slopes. Next: a 0.1 release. [`docs/plan.md`](docs/plan.md) holds the order and scope.
+gestalt is in development and not yet on PyPI. Done: seven Forms, the theme for light and dark backgrounds, `check()`, the docs site, the command line, dashboards that arrange several Forms by importance into one checked Spec ([ADR 0013](docs/adr/0013-dashboards-are-one-spec-that-gestalt-arranges-from-forms.md)), and banking, a warning when a line chart is drawn too tall for its slopes. In progress: exploratory testing, then a 0.1 release. [`docs/plan.md`](docs/plan.md) holds the order and scope.
 
 ## Development
 

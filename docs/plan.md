@@ -60,7 +60,12 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    banks it, when the plot is under half the banked ratio; it never refuses (ADR 0004, as
    amended). Wider than banked never warns; `check()`, small multiples and the other Forms are
    not banked.
-13. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
+13. **Exploratory testing** (#161): before the release, gestalt is tested as Bach & Bolton describe
+   in *Taking Testing Seriously: The Rapid Software Testing Approach* (2025): sessions with
+   charters (Session-Based Test Management) that first survey the product, then test the risks
+   the survey finds, judged against Bolton's FEW HICCUPPS oracles and gestalt's own records. It
+   ends when the owner judges the risks to releasing 0.1 known well enough to decide.
+14. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
    unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
    tutorial and the README install it by that name. The docs site becomes versioned with mike:
    `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
