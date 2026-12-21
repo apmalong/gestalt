@@ -33,6 +33,11 @@ class FallbackWarning(UserWarning):
     """A Form drew a Fallback in place of the chart asked for; the message says why."""
 
 
+class BankingWarning(UserWarning):
+    """``lines()`` drew a chart too tall for its slopes to read well; the message gives the
+    height that banks it."""
+
+
 def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
     chart: C, refusal: str, fallback: F | None = None, instead: str = ""
 ) -> C | F:

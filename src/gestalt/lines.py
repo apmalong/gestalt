@@ -1,6 +1,7 @@
 """The lines Form: change over time, each line named where it ends (Tufte, Few, Wilke)."""
 
 import json
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,8 +19,17 @@ from gestalt.fields import (
     require_series,
     require_series_values,
 )
-from gestalt.form import SMALL_MULTIPLES_INSTEAD, fallen_back, finished, too_many_colors, verified
+from gestalt.form import (
+    SMALL_MULTIPLES_INSTEAD,
+    WIDTHS,
+    BankingWarning,
+    fallen_back,
+    finished,
+    too_many_colors,
+    verified,
+)
 from gestalt.label import LAST, with_end_labels
+from gestalt.layout import Line, banked_ratio, plot_size
 from gestalt.palettes import CONTEXT_GRAY, categorical
 from gestalt.small_multiples import rows
 from gestalt.theme import active_background
@@ -33,6 +43,12 @@ recedes, so it is drawn thinner as well as gray; 1.5px against Altair's 2px is g
 FOCUS_STROKE = 2.5
 """Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
 well as a stronger color, so the Focus still stands out where color alone is not seen."""
+BANKING_MARGIN = 2
+"""How many times narrower than its banked ratio a plot is drawn before ``lines()`` warns that its
+slopes read steeper than they are: gestalt's own margin, so a chart near its banking stays quiet.
+Wider than banked never warns: Talbot, Gerth & Hanrahan found aspect ratios near or wider than
+banking read best ("An Empirical Model of Slope Ratio Comparisons", 2012), and Tufte prefers
+charts wider than tall (*The Visual Display of Quantitative Information*, 1983, p. 190)."""
 
 
 def lines(
@@ -86,6 +102,11 @@ def lines(
     take none (ADR 0006).
 
     A series column holding missing values is refused, since a series is named by its value.
+
+    A chart drawn much taller than its data's arc-length banking, at a phone's width, raises a
+    ``BankingWarning`` that gives the height that banks it (Talbot, Gerth & Hanrahan, 2011;
+    ADR 0004): its slopes read steeper than they are. It is only a warning, and a chart drawn
+    wider than banked never raises it. Small multiples are not banked.
     """
     require_columns("lines", data, [x, y] if series is None else [x, y, series])
     require_series("lines", series, highlight=highlight)
@@ -130,10 +151,14 @@ def lines(
         .encode(x=x_axis, y=y_axis)
         .properties(width="container", height=HEIGHT)
     )
+    paths = _drawn_lines(data, x, y, series)
     if series is None:
-        return verified(
-            finished(alt.layer(points), title, "lines"),
-            "lines() draws only lines that pass check()",
+        return _banked(
+            verified(
+                finished(alt.layer(points), title, "lines"),
+                "lines() draws only lines that pass check()",
+            ),
+            paths,
         )
     chart, context = points, []
     if highlight is not None:
@@ -146,12 +171,38 @@ def lines(
         [*context, chart.encode(color=color.legend(None))], points, series, line_colors
     )
     with_legend = chart.encode(color=color)
-    return verified(
-        finished(named, title, "lines"),
-        "lines() names each line at its end, but these names cannot all be placed legibly",
-        fallback=finished(alt.layer(*context, with_legend), title, "lines"),
-        instead="gestalt drew a legend instead, in the order the lines end.",
+    return _banked(
+        verified(
+            finished(named, title, "lines"),
+            "lines() names each line at its end, but these names cannot all be placed legibly",
+            fallback=finished(alt.layer(*context, with_legend), title, "lines"),
+            instead="gestalt drew a legend instead, in the order the lines end.",
+        ),
+        paths,
     )
+
+
+def _banked[C: alt.TopLevelMixin](chart: C, paths: list[Line]) -> C:
+    """``chart``, with a ``BankingWarning`` if its plot, drawn at the narrowest of ``WIDTHS``, is
+    under the banked ratio of ``paths`` by more than ``BANKING_MARGIN`` times
+    (``layout.banked_ratio``: Talbot, Gerth & Hanrahan, 2011): drawn that much taller, its slopes
+    read steeper than they are. It only warns: the chart is the one asked for (ADR 0004)."""
+    banked = banked_ratio(paths)
+    if banked is None:
+        return chart
+    width = min(WIDTHS)
+    across, down = plot_size(chart.to_dict(), width)
+    if across / down >= banked / BANKING_MARGIN:
+        return chart
+    warnings.warn(
+        f"lines() draws this chart {across / down:.1f}:1 at {width}px, taller than the "
+        f"{banked:.1f}:1 arc-length banking suggests (Talbot et al. 2011), so its slopes read "
+        f"steeper; to draw it wider, lower its height: "
+        f"`.properties(height={max(1, round(across / banked))})`.",
+        BankingWarning,
+        stacklevel=3,
+    )
+    return chart
 
 
 def focus_layers(drawn: alt.Chart, focus: list[Any], series: str) -> tuple[alt.Chart, alt.Chart]:
@@ -183,11 +234,28 @@ def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:
     return channel(name, type=kind)
 
 
+def _drawn_lines(data: pd.DataFrame, x: str, y: str, series: str | None) -> list[Line]:
+    """Each line as its points, left to right, in numbers: x as ``_across`` places it."""
+    points = pd.DataFrame({"x": _across(data[x]), "y": data[y]}).dropna()
+    groups = [points] if series is None else [g for _, g in points.groupby(data[series])]
+    return [list(zip(g["x"], g["y"], strict=True)) for g in (g.sort_values("x") for g in groups)]
+
+
+def _across(column: pd.Series) -> pd.Series:
+    """Where each value of the x column is drawn, as a number: a category at its place in
+    order, a date in seconds from the first, a number as itself."""
+    kind = field_type(column)
+    if kind == "nominal":
+        return column.map({value: i for i, value in enumerate(categories(column))})
+    if kind == "temporal":
+        seconds: pd.Series = (column - column.min()).dt.total_seconds()
+        return seconds
+    return column
+
+
 def _last_points(data: pd.DataFrame, x: str, y: str, series: list[str]) -> Any:
     """Which rows are their line's last point: the one with a y drawn farthest right."""
-    at = data[x]
-    if field_type(at) == "nominal":
-        at = at.map({value: i for i, value in enumerate(categories(at))})
+    at = _across(data[x])
     drawn = at[data[y].notna()]
     if not series:
         return data.index == drawn.idxmax()

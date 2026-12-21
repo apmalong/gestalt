@@ -122,6 +122,16 @@ def test_a_fallback_draws_with_its_warning_on_stderr() -> None:
     assert "vconcat" in spec(drawn.stdout)
 
 
+def test_a_chart_too_tall_to_bank_draws_with_its_warning_on_stderr() -> None:
+    zigzag = "".join(f"{week},{10 * (week % 2)}\n" for week in range(12))
+    drawn = gestalt_command("lines", "--x", "week", "--y", "sales", stdin="week,sales\n" + zigzag)
+
+    assert drawn.returncode == 0
+    assert drawn.stderr.startswith("lines() draws this chart ")
+    assert "taller than the 11.0:1 arc-length banking suggests" in drawn.stderr
+    assert "layer" in spec(drawn.stdout)
+
+
 def test_a_refusal_writes_the_forms_message_on_stderr_and_nothing_on_stdout() -> None:
     refused = gestalt_command(
         "lines", "--x", "month", "--y", "sales", stdin=SALES.replace("region", "地域")

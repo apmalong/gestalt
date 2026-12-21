@@ -55,8 +55,11 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    value keeps one color across the Dashboard, and parts of the same Form on the same fields share
    ranges. `check()` gains four rules: fits its container, section gap, shared ranges, one color
    per value.
-12. **Banking:** aspect ratio compared with arc-length banking, reported only as a warning
-   (Talbot et al. 2011; ADR 0004). Starts with its own design session.
+12. **Banking** (#157): `lines()` compares its plot's width-to-height ratio at 390px with
+   arc-length banking (Talbot et al. 2011) and raises a `BankingWarning`, with the height that
+   banks it, when the plot is under half the banked ratio; it never refuses (ADR 0004, as
+   amended). Wider than banked never warns; `check()`, small multiples and the other Forms are
+   not banked.
 13. **Release 0.1:** choose a distribution name, since `gestalt` is taken on PyPI by an
    unrelated project (the import name stays `gestalt`), and publish gestalt under it; the
    tutorial and the README install it by that name. The docs site becomes versioned with mike:

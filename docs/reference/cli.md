@@ -4,7 +4,7 @@ The `gestalt` command line gives each Form a Command that reads a table and writ
 
 Every Command exits with:
 
-- **0** when it did its job: a Form Command drew its chart (a `FallbackWarning` still goes to stderr), `gestalt check` passed the Spec, `gestalt dashboard` wrote the Dashboard's Spec, or `gestalt render` wrote the file.
+- **0** when it did its job: a Form Command drew its chart (a `FallbackWarning` or `BankingWarning` still goes to stderr), `gestalt check` passed the Spec, `gestalt dashboard` wrote the Dashboard's Spec, or `gestalt render` wrote the file.
 - **1** when gestalt refused, or `gestalt check` found Problems. The message on stderr is the one the Python API gives.
 - **2** when the Command was misused, such as a missing flag, an unknown format or a file that cannot be read.
 

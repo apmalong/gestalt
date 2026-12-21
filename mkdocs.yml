@@ -97,6 +97,7 @@ nav:
       - Command line: reference/cli.md
       - Theme: reference/theme.md
       - FallbackWarning: reference/fallback-warning.md
+      - BankingWarning: reference/banking-warning.md
       - Glossary: reference/glossary.md
   # scripts/docs_hooks.py adds Design decisions (docs/adr/) and Research (docs/research/).
   - Explanation:

@@ -155,6 +155,11 @@ The fixed set of distances gestalt spaces things by. Inside a Group takes one st
 at least the next step up.
 _Avoid_: Spacing tokens, grid
 
+**Banking**:
+Choosing a line chart's width-to-height ratio from its data, so its slopes read well; gestalt
+computes it by arc length and only warns.
+_Avoid_: Aspect-ratio correction, auto-sizing
+
 ## Composition
 
 **Dashboard**:
