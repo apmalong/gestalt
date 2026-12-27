@@ -26,16 +26,17 @@ goes out through DuckDB's community extensions, whose build takes a folder of a 
 DuckDB, so carrying it would turn gestalt's one wheel into many and tie its releases to DuckDB's;
 and DuckDB refuses an extension not signed by its own repositories unless told otherwise.
 
-**Rows go over as JSON lines, with `DECIMAL` cast to `DOUBLE`.** Measured with DuckDB 2.0.1 and the
-Commands as they are, no format carries every type unaided:
+**Rows go over as JSON lines, with `DECIMAL` cast to `DOUBLE`.** Measured with DuckDB 2.0.1:
 
 | Column | CSV | Parquet | JSON lines |
 |---|---|---|---|
-| `DATE` | drawn | fails, even in a column not drawn | drawn |
-| `DECIMAL`, so the `sum` of one | drawn | refused: "holds object" | refused: DuckDB's shell writes it as text |
+| `DATE` | drawn | drawn | drawn |
+| `DECIMAL`, so the `sum` of one | drawn | drawn | refused: DuckDB's shell writes it as text |
 | Text of digits, such as `'001'` | read as the number 1 | stays text | stays text |
 
-JSON lines with that one cast is the only choice that draws all three as they are.
+CSV loses text of digits, which nothing downstream can put back. Parquet keeps all three, but
+gestalt reads it only with pyarrow, the `parquet` extra, and the extension would have to write it.
+JSON lines needs neither, only the one cast.
 
 ## Considered options
 
