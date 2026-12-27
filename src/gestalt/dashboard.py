@@ -1,4 +1,7 @@
-"""Dashboards: Forms that gestalt arranges into one Spec, most important first (ADR 0013)."""
+"""Dashboards: Forms that gestalt arranges into one Spec, most important first (ADR 0013).
+
+Their maker gives the order of importance.
+"""
 
 import itertools
 import json
@@ -170,7 +173,7 @@ def _drawings(node: Any) -> Iterator[Any]:
 def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
     """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes a field.
 
-    A fixed value, such as a frame's place at the plot's edge or a rule at zero, has none of its
+    A fixed value, such as a frame's place at the plot's edge or a rule at zero, has no scale of its
     own.
     """
     encoding = getattr(drawing, "encoding", alt.Undefined)

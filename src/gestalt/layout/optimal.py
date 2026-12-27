@@ -74,8 +74,9 @@ def spread(
 def _pool(values: Sequence[float]) -> list[float]:
     """The nondecreasing sequence nearest ``values`` in total absolute distance.
 
-    Pool adjacent violators, each pool taking the median of its values (Robertson, Wright & Dykstra,
-    *Order Restricted Statistical Inference*, 1988, on isotonic regression under absolute error).
+    It is found by pooling adjacent violators, each pool taking the median of its values (Robertson,
+    Wright & Dykstra, *Order Restricted Statistical Inference*, 1988, on isotonic regression under
+    absolute error).
     """
     pools: list[list[float]] = []
     for value in values:

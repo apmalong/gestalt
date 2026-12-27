@@ -175,9 +175,9 @@ def use_theme(dark: bool = False) -> None:
 
 
 def themed[C: TopLevel](chart: C) -> C:
-    """A copy of ``chart`` carrying the config of the gestalt theme now active.
+    """A copy of ``chart`` carrying the gestalt theme's config for the active background.
 
-    It looks the same wherever it is shown or saved, with or without ``use_theme()``.
+    The chart then looks the same wherever it is shown or saved, with or without ``use_theme()``.
     """
     copy = cast(C, chart.copy())
     config = theme_config(active_look().dark)["config"]

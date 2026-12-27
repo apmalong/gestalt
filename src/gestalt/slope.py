@@ -193,8 +193,8 @@ def _leaders(
 def _points(column: pd.Series) -> list[Any]:
     """The points ``x`` holds, left to right.
 
-    A categorical's in its own order, dates and numbers sorted, anything else as the data gives
-    them. Categories the data does not use are no points.
+    A categorical's points come in its own order, dates and numbers are sorted, and anything else is
+    as the data gives it. Categories the data does not use are no points.
     """
     found = list(column.dropna().drop_duplicates())
     if isinstance(column.dtype, pd.CategoricalDtype):
@@ -205,8 +205,8 @@ def _points(column: pd.Series) -> list[Any]:
 def _heading(point: Any) -> str:
     """A point as its column's heading.
 
-    A whole number without decimals, a date at the start of a year as the year, any other date as
-    the day (gestalt's own: the shortest heading that still names the point).
+    A whole number is written without decimals, a date at the start of a year as the year, any other
+    date as the day (gestalt's own: the shortest heading that still names the point).
     """
     if isinstance(point, pd.Timestamp):
         return str(point.year) if (point.month, point.day) == (1, 1) else point.strftime("%Y-%m-%d")

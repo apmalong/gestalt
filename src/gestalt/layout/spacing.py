@@ -50,7 +50,7 @@ def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
 def misalignment(first: Panel, second: Panel, across: bool) -> float:
     """How far apart the edges are that neighbours should share.
 
-    They share tops for Panels side by side, where a row is read from, and lefts and rights for
+    Those are tops for Panels side by side, where a row is read from, and lefts and rights for
     Panels one above the other (ADR 0004, as amended). Panels side by side of the same height then
     share their bottoms too.
     """
@@ -82,8 +82,8 @@ _PANEL_LABELS = ("axis-label", "header-label")
 def inner_spacing(cells: Sequence[Panel], pieces: Sequence[Furniture]) -> float:
     """The widest spacing inside any Panel, between its plot area and its nearest labels.
 
-    The labels are axis labels or a facet name on one side. Each label belongs to the Panel it sits
-    nearest.
+    It is measured on each side of the plot area, to the nearest axis label or facet name there.
+    Each label belongs to the Panel it sits nearest.
     """
     nearest: dict[tuple[str, str], float] = {}
     for piece in pieces:
@@ -155,7 +155,7 @@ def strays(
 ) -> Iterator[tuple[Label, Shape, float]]:
     """Each label not ``ratio`` times nearer a mark it names than the nearest it does not.
 
-    Each comes with that mark and the ratio of the two distances.
+    Each comes with the nearest mark it does not name and the ratio of the two distances.
 
     A label that names no mark, or touches one it names, has nothing to stray from; one that
     touches a mark it does not name is a covering instead.

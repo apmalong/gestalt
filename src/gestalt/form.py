@@ -129,7 +129,7 @@ def named(problem: Problem) -> str:
 
 
 def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
-    """``chart`` as ``form`` returns it: with the active theme, its title and a tag.
+    """``chart`` as ``form`` returns it: themed for the active background, titled and tagged.
 
     The tag names ``form``, the Form that drew it, and every column name is escaped where Vega-Lite
     reads it as a field. The chart fits its container's width, as a combined chart does only when

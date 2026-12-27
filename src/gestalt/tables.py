@@ -131,8 +131,8 @@ _READERS = {"CSV": _read_csv, "JSON": _read_json, "Parquet": _read_parquet}
 def _with_dates(table: pd.DataFrame) -> pd.DataFrame:
     """``table`` with each column of text that holds only ISO 8601 dates read as dates.
 
-    This is needed since a CSV carries no types. Only ISO 8601 is read, so ``01/02/2026`` (January
-    or February) is never guessed.
+    A CSV carries no types, so its dates and times arrive as text. Only ISO 8601 is read, so
+    ``01/02/2026`` (January or February) is never guessed.
     """
     dates = {}
     for name in table.columns:

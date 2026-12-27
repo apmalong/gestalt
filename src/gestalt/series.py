@@ -50,10 +50,10 @@ def in_focus(
 def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
     """The color encoding that draws ``focus`` in the Highlight and the rest in Context gray.
 
-    This is how Few, *Now You See It* (2009), sets apart the data that matters. ``data`` marks the
-    rows in Focus in its ``FOCUS`` column. Each value's color is named on a scale of ``field``, so a
-    Dashboard can find it and keep it one color across its parts (ADR 0013); dates, which a scale of
-    names cannot match, are drawn by the ``FOCUS`` mark instead.
+    Few, *Now You See It* (2009). ``data`` marks the rows in Focus in its ``FOCUS`` column. Each
+    value's color is named on a scale of ``field``, so a Dashboard can find it and keep it one color
+    across its parts (ADR 0013); dates, which a scale of names cannot match, are drawn by the
+    ``FOCUS`` mark instead.
     """
     strong = active_look().highlight
     if field_type(data[field]) == "temporal":
@@ -125,9 +125,9 @@ def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
 def focus_layers(drawn: alt.Chart, focus: list[Any], series: str) -> tuple[alt.Chart, alt.Chart]:
     """The lines of ``drawn`` split in two layers, to draw in this order.
 
-    First come the series outside ``focus`` in Context gray, ``CONTEXT_STROKE`` wide, and the series
-    in it ``FOCUS_STROKE`` wide, for the caller to color. Layers, not one conditional color, so a
-    line in Focus never passes under a gray one (Few, *Now You See It*, 2009; ADR 0003).
+    First come the series outside ``focus``, in Context gray, ``CONTEXT_STROKE`` wide; then the
+    series in it, ``FOCUS_STROKE`` wide, for the caller to color. Layers, not one conditional color,
+    so a line in Focus never passes under a gray one (Few, *Now You See It*, 2009; ADR 0003).
     """
     in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
     context = (

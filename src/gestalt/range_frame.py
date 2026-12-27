@@ -51,11 +51,11 @@ def frame(
     ink: str,
     suffix: str = "",
 ) -> alt.Chart:
-    """The range frame along ``axis``, from the ``start`` field to the ``end`` field.
+    """The range frame along ``axis``: a rule in ink over the extent of the data.
 
-    It is a rule in ink from the smallest value of the ``start`` field to the largest of the ``end``
-    field (one field for points, each bar's two ends for bars), at the plot's bottom (x) or left (y)
-    edge, named for ``check()`` (ADR 0009). ``suffix`` tells apart the frames of several panels.
+    The rule runs from the smallest value of the ``start`` field to the largest of the ``end`` field
+    (one field for points, each bar's two ends for bars), at the plot's bottom (x) or left (y) edge,
+    named for ``check()`` (ADR 0009). ``suffix`` tells apart the frames of several panels.
     """
     across = {"y": alt.value("height")} if axis == "x" else {"x": alt.value(0)}
     ends = {

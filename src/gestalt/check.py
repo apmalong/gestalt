@@ -179,13 +179,12 @@ def _section_gaps(views: Sequence[layout.View], width: int | None) -> list[Probl
 def _fit(extent: float, width: int | None) -> list[Problem]:
     """Fits its container: a chart that fills its container is drawn no wider than it.
 
-    A chart that takes its width from its container is drawn no wider than it, axes, legends and
-    titles included, so the reader never scrolls across to see all of it, as WCAG 2.1 asks of text
-    (success criterion 1.4.10, reflow; it exempts content that needs a two-dimensional layout, such
-    as charts, so holding charts to it is gestalt's own choice). A chart of its own size is not held
-    to it. The 1px allowed is gestalt's own. Vega-Lite fits a single view to its container by
-    default; a stack of views fits only when its Spec asks to, with ``autosize: {"type": "fit-x",
-    "contains": "padding"}`` (ADR 0013).
+    Axes, legends and titles are included, so the reader never scrolls across to see all of it, as
+    WCAG 2.1 asks of text (success criterion 1.4.10, reflow; it exempts content that needs a
+    two-dimensional layout, such as charts, so holding charts to it is gestalt's own choice). A
+    chart of its own size is not held to it. The 1px allowed is gestalt's own. Vega-Lite fits a
+    single view to its container by default; a stack of views fits only when its Spec asks to, with
+    ``autosize: {"type": "fit-x", "contains": "padding"}`` (ADR 0013).
     """
     if width is None or extent <= width + MAX_OVERFLOW:
         return []
@@ -212,13 +211,13 @@ def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
 def _one_color(spec: dict[str, Any], root: dict[str, Any]) -> list[Problem]:
     """One color per value: each value of a field is drawn in one color across the chart.
 
-    Wherever a chart colors by a field, each value of it is drawn in one color, so a reader who has
-    learned a value's color finds it again in every part: Tufte's constancy of design, which "puts
-    the emphasis on changes in data, not changes in data frames" (*Envisioning Information*, 1990,
-    p. 67; ADR 0013). Context gray and the theme's ink are no color of a value's own, so a value
-    drawn in them in one part and in color in another passes; nor does text, which takes its mark's
-    hue at text contrast (ADR 0005). ``colors`` lists the colors drawn and ``measured`` how many
-    there are. Colors do not change with the width, so they are measured on the first drawing only.
+    A reader who has learned a value's color then finds it again in every part: Tufte's constancy of
+    design, which "puts the emphasis on changes in data, not changes in data frames" (*Envisioning
+    Information*, 1990, p. 67; ADR 0013). Context gray and the theme's ink are no color of a value's
+    own, so a value drawn in them in one part and in color in another passes; nor does text, which
+    takes its mark's hue at text contrast (ADR 0005). ``colors`` lists the colors drawn and
+    ``measured`` how many there are. Colors do not change with the width, so they are measured on
+    the first drawing only.
     """
     drawn: dict[tuple[str, str], set[str]] = {}
     for found in layout.value_colors(spec, root):
@@ -237,12 +236,12 @@ def _one_color(spec: dict[str, Any], root: dict[str, Any]) -> list[Problem]:
 def _legend_order(root: dict[str, Any]) -> list[Problem]:
     """Legend order: a legend that names the chart's lines lists them in the order they end.
 
-    Lines end top to bottom; the legend is read in reading order, so a horizontal legend runs left
-    to right. Huestegge & Philipp, "Effects of spatial compatibility on integration processes in
-    graph comprehension" (2011), measured that a legend in the order of the data cuts the time to
-    understand a graph and the glances between data and legend. Lines ending at the same height may
-    be listed in either order. In a concatenation, a legend is held to the lines of its own view
-    only.
+    That order goes by the height of their ends, top to bottom; the legend is read in reading order,
+    so a horizontal legend runs left to right. Huestegge & Philipp, "Effects of spatial
+    compatibility on integration processes in graph comprehension" (2011), measured that a legend in
+    the order of the data cuts the time to understand a graph and the glances between data and
+    legend. Lines ending at the same height may be listed in either order. In a concatenation, a
+    legend is held to the lines of its own view only.
     """
     lines = [shape for shape in layout.shapes(root) if shape.kind == "line" and shape.segments]
     problems = []
