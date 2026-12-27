@@ -308,7 +308,6 @@ def test_a_highlight_that_matches_nothing_is_refused_as_it_was_given() -> None:
         ([b"a", b"b", None], "bytes"),
         ([Decimal(1), 2, 3], "Decimal"),
         (pd.to_timedelta([1, 2, 3], unit="h"), "Timedelta"),
-        (pd.Categorical(DAYS), "date"),
         (pd.cut([1, 5, 9], 3), "Interval"),
     ],
     ids=lambda value: value if isinstance(value, str) else "",
@@ -324,3 +323,135 @@ def test_a_drawn_column_a_spec_cannot_hold_is_refused_by_name(
 
     with pytest.raises(ValueError, match=refusal):
         form(pd.DataFrame({"key": held, "price": [3.1, 5.25, 4.5]}), "key", "price")
+
+
+HOURS = pd.DataFrame(
+    {
+        "hour": [1, 2] * 2,
+        "shop": ["a", "b"] * 2,
+        "sales": [1.0, 3.0, 2.0, 4.0],
+        "day": ["2026-01-01"] * 2 + ["2026-02-01"] * 2,
+    }
+)
+"""Two series, each a day written as text."""
+
+BY_DAY: dict[str, Callable[..., Any]] = {
+    "lines": lambda data, **k: gestalt.lines(data, "hour", "sales", series="day", **k),
+    "lines small multiples": lambda data, **k: gestalt.lines(
+        data, "hour", "sales", series="day", small_multiples=True, **k
+    ),
+    "bars": lambda data, **k: gestalt.bars(
+        data, "sales", "shop", series="day", small_multiples=True, **k
+    ),
+    "dots": lambda data, **k: gestalt.dots(data, "sales", "shop", series="day", **k),
+    "scatter": lambda data, **k: gestalt.scatter(data, "hour", "sales", series="day", **k),
+    "slope": lambda data, **k: gestalt.slope(data, "hour", "sales", series="day", **k),
+    "histogram": lambda data, **k: gestalt.histogram(
+        data, "sales", series="day", small_multiples=True, **k
+    ),
+}
+"""A call to every Form that takes a series, drawing a series per day."""
+
+
+@pytest.mark.parametrize("form", BY_DAY)
+def test_a_series_of_dates_is_named_by_its_days(form: str) -> None:
+    dates = HOURS.assign(day=pd.to_datetime(HOURS["day"]))
+
+    drawn = BY_DAY[form](dates).to_dict()
+
+    assert drawn == BY_DAY[form](HOURS).to_dict()
+
+
+@pytest.mark.parametrize(
+    "day",
+    [date(2026, 2, 1), datetime(2026, 2, 1), pd.Timestamp("2026-02-01")],
+    ids=["date", "datetime", "pandas"],
+)
+@pytest.mark.parametrize("form", BY_DAY)
+def test_highlight_names_a_series_of_dates_by_its_date(form: str, day: date) -> None:
+    dates = HOURS.assign(day=pd.to_datetime(HOURS["day"]))
+
+    drawn = BY_DAY[form](dates, highlight=day).to_dict()
+
+    assert drawn == BY_DAY[form](HOURS, highlight="2026-02-01").to_dict()
+
+
+@pytest.mark.parametrize("day", [date(2026, 2, 1), datetime(2026, 2, 1)], ids=["date", "datetime"])
+def test_a_date_highlights_its_day_in_the_time_zone_of_the_series(day: date) -> None:
+    zoned = HOURS.assign(day=pd.to_datetime(HOURS["day"]).dt.tz_localize("America/New_York"))
+
+    drawn = BY_DAY["lines"](zoned, highlight=[day]).to_dict()
+
+    assert drawn == BY_DAY["lines"](HOURS, highlight=["2026-02-01"]).to_dict()
+
+
+def test_a_highlight_that_is_no_day_of_the_series_is_refused() -> None:
+    dates = HOURS.assign(day=pd.to_datetime(HOURS["day"]))
+
+    with pytest.raises(ValueError, match=r"2030, 1, 1\) is not .* from 2026-02-01, 2026-01-01\."):
+        gestalt.lines(dates, "hour", "sales", series="day", highlight=date(2030, 1, 1))
+
+
+@pytest.mark.parametrize(
+    ("moments", "names"),
+    [
+        (["2026-01-01 09:30", "2026-01-01 14:00"], ["2026-01-01 09:30", "2026-01-01 14:00"]),
+        (["2026-01-01 09:30:05", "2026-01-01"], ["2026-01-01 09:30:05", "2026-01-01"]),
+        (
+            ["2026-01-01 09:30:05.25", "2026-01-01 09:30:05.5"],
+            ["2026-01-01 09:30:05.250000", "2026-01-01 09:30:05.500000"],
+        ),
+    ],
+    ids=["minutes", "seconds beside a day", "fractions"],
+)
+def test_a_series_of_times_is_named_with_its_time(moments: list[str], names: list[str]) -> None:
+    at = pd.to_datetime(pd.Series(moments), format="ISO8601").repeat(2).reset_index(drop=True)
+    named = pd.Series(names).repeat(2).reset_index(drop=True)
+
+    drawn = BY_DAY["lines"](HOURS.assign(day=at)).to_dict()
+
+    assert drawn == BY_DAY["lines"](HOURS.assign(day=named)).to_dict()
+
+
+def test_an_hour_the_clock_repeats_is_two_series() -> None:
+    utc = pd.Series(pd.to_datetime(["2026-11-01 05:30", "2026-11-01 06:30"], utc=True)).repeat(2)
+    repeated = utc.dt.tz_convert("America/New_York").reset_index(drop=True)
+
+    drawn = BY_DAY["lines"](HOURS.assign(day=repeated)).to_dict()
+
+    (rows,) = drawn["datasets"].values()
+    assert {row["day"] for row in rows} == {
+        "2026-11-01 01:30:00-04:00",
+        "2026-11-01 01:30:00-05:00",
+    }
+
+
+def test_a_date_keeps_one_color_across_a_dashboard_whose_parts_hold_times() -> None:
+    days = HOURS.assign(day=pd.to_datetime(HOURS["day"]))
+    times = days.assign(day=pd.to_datetime(["2026-03-01 09:30"] * 2 + ["2026-02-01 00:00"] * 2))
+
+    drawn = gestalt.dashboard(BY_DAY["scatter"](days), BY_DAY["scatter"](times)).to_dict()
+
+    scales = [part["layer"][0]["encoding"]["color"]["scale"] for part in drawn["vconcat"]]
+    first, second = (dict(zip(s["domain"], s["range"], strict=True)) for s in scales)
+    assert first["2026-02-01"] == second["2026-02-01"]
+
+
+@pytest.mark.parametrize("form", BY_DAY)
+def test_a_categorical_of_dates_draws_as_its_dates(form: str) -> None:
+    dates = HOURS.assign(day=pd.Categorical(pd.to_datetime(HOURS["day"])))
+
+    drawn = BY_DAY[form](dates).to_dict()
+
+    assert drawn == BY_DAY[form](HOURS).to_dict()
+
+
+@pytest.mark.parametrize("options", [{}, {"highlight": date(2026, 2, 1)}], ids=["plain", "focus"])
+def test_lines_refuses_a_series_of_dates_that_is_its_own_x(options: dict[str, Any]) -> None:
+    refusal = (
+        r"lines\(\) draws a line per series: 'day' is both x and the series, so each line would be "
+        "one point; pass another series"
+    )
+
+    with pytest.raises(ValueError, match=refusal):
+        gestalt.lines(AS_PANDAS_HOLDS, "day", "price", series="day", **options)

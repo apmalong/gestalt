@@ -10,6 +10,7 @@ from gestalt.fields import (
     Value,
     by_median,
     categories,
+    dates_as_names,
     drawn_columns,
     field_type,
     highlighted,
@@ -78,11 +79,13 @@ def bars(
     gray. The chart carries the gestalt theme for the background ``use_theme()`` chose.
 
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
-    so is a series column holding missing values, since a series is named by its value.
+    so is a series column holding missing values, since a series is named by its value: a date
+    by its day, and its time unless that is midnight.
     """
     data = drawn_columns("bars", data, [x, y] if series is None else [x, y, series])
     require_series("bars", series, small_multiples=small_multiples, multiples_only=True)
     require_series_values("bars", data, series)
+    data, highlight = dates_as_names(data, series, highlight, [x, y])
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)
     require_one_row_per("bars", data, [named] if series is None else [named, series])

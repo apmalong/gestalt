@@ -9,6 +9,7 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    dates_as_names,
     drawn_columns,
     field_type,
     highlighted,
@@ -77,11 +78,13 @@ def scatter(
     chart carries the gestalt theme for the background ``use_theme()`` chose.
 
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
-    so is a series column holding missing values, since a series is named by its value.
+    so is a series column holding missing values, since a series is named by its value: a date
+    by its day, and its time unless that is midnight.
     """
     data = drawn_columns("scatter", data, [x, y] if series is None else [x, y, series])
     require_series("scatter", series, highlight=highlight, small_multiples=small_multiples)
     require_series_values("scatter", data, series)
+    data, highlight = dates_as_names(data, series, highlight, [x, y])
     for field in (x, y):
         if field_type(data[field]) == "temporal":
             raise ValueError(

@@ -10,6 +10,7 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    dates_as_names,
     drawn_columns,
     field_type,
     highlighted,
@@ -63,10 +64,12 @@ def slope(
     than colors is refused. The plot fills the container's width and is ``lines.HEIGHT`` px
     tall. The chart carries the gestalt theme for the background ``use_theme()`` chose.
 
-    A series column holding missing values is refused, since a series is named by its value.
+    A series column holding missing values is refused, since a series is named by its value: a
+    date by its day, and its time unless that is midnight.
     """
     data = drawn_columns("slope", data, [x, y, series])
     require_series_values("slope", data, series)
+    data, highlight = dates_as_names(data, series, highlight, [x, y])
     points = _points(data[x])
     if len(points) != 2:
         raise ValueError(f"slope() compares two points: {x!r} holds {len(points)}; use lines().")
