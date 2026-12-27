@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Sequence
+from decimal import Decimal
 
 import altair as alt
 import numpy as np
@@ -160,7 +161,8 @@ def _edges(values: pd.Series) -> Edges:
     """The bin edges for ``values``: multiples of a nice width.
 
     They run from at or below the smallest value to past the largest, so the largest lies inside the
-    last bin.
+    last bin. They are counted out in decimal, so they are the round numbers they read as at any
+    scale. A bin is at least two float spacings wide, so that its edges stay apart (gestalt's own).
     """
     n = len(values)
     q1, q3 = values.quantile([0.25, 0.75])
@@ -170,12 +172,12 @@ def _edges(values: pd.Series) -> Edges:
     step = _nice(width)
     if (values % 1 == 0).all():
         step = max(step, 1.0)
-    while (high - low) / step >= MAX_BINS:
+    finest = 2 * math.ulp(max(abs(low), abs(high)))
+    while (high - low) / step >= MAX_BINS or step < finest:
         step = _next_nice(step)
-    start = math.floor(low / step) * step
-    count = math.floor((high - start) / step) + 1
-    edges: Edges = np.round(start + step * np.arange(count + 1), 10)
-    return edges
+    unit = Decimal(f"{step:.0e}")  # a nice step has one digit
+    first, last = (math.floor(Decimal(repr(end)) / unit) for end in (low, high))
+    return np.array([float(unit * i) for i in range(first, last + 2)])
 
 
 def _nice(width: float) -> float:
@@ -186,9 +188,13 @@ def _nice(width: float) -> float:
 
 
 def _next_nice(step: float) -> float:
-    """The next ``NICE_STEPS`` step wider than ``step``."""
-    power = 10 ** math.floor(math.log10(step))
-    return float(next(c for c in [d * power for d in NICE_STEPS] + [10 * power] if c > step))
+    """The next ``NICE_STEPS`` step wider than ``step``, itself a nice step.
+
+    Read off its one digit, since powers of ten as floats can miss it at large scales.
+    """
+    digit, power = f"{step:.0e}".split("e")
+    wider = next(d for d in (*NICE_STEPS, 10) if d > int(digit))
+    return float(f"{wider}e{power}")
 
 
 def _counted(values: pd.Series, edges: Edges) -> pd.DataFrame:
