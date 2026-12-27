@@ -30,9 +30,12 @@ _FIELD_LISTS = ("fold", "groupby")
 
 
 def escaped[C: TopLevel](chart: C) -> C:
-    """A copy of ``chart`` in which each column of its data is named so Vega-Lite reads it as
-    written: escaped wherever it is read as a field, and given as a field rather than in Altair's
-    shorthand. Its axis titles, legend titles and descriptions read as the column is named."""
+    """A copy of ``chart`` whose columns are named so Vega-Lite reads them as written.
+
+    Each name is escaped wherever it is read as a field, and given as a field rather than in
+    Altair's shorthand. The chart's axis titles, legend titles and descriptions read as the column
+    is named.
+    """
     copy = cast(C, chart.copy(deep=True))
     columns = _columns(copy)
     escapes = {name: re.sub(r"([.\[\]])", r"\\\1", name) for name in columns}
@@ -46,9 +49,11 @@ def _properties(node: object) -> object:
 
 
 def names_a_field(channel: alt.SchemaBase) -> bool:
-    """Whether ``channel`` encodes a field, given as one or in Altair's shorthand. It is read from
-    what the channel holds: Altair cannot write every channel apart from its chart, whose data
-    gives a field its type (#171)."""
+    """Whether ``channel`` encodes a field, given as one or in Altair's shorthand.
+
+    It is read from what the channel holds: Altair cannot write every channel apart from its chart,
+    whose data gives a field its type (#171).
+    """
     held = _properties(channel)
     if not isinstance(held, dict):
         return False
@@ -68,8 +73,11 @@ def _columns(node: object) -> dict[str, pd.Series]:
 
 
 def _escape(node: object, escapes: dict[str, str], columns: dict[str, pd.Series]) -> None:
-    """Write, in place, each column that ``node`` or anything in it reads as a field as its name
-    in ``escapes``: a channel's shorthand becomes its field and type."""
+    """Write each column ``node`` reads as a field as its name in ``escapes``, in place.
+
+    That covers every column read by anything in ``node``. A channel's shorthand becomes its field
+    and type.
+    """
     held = _properties(node)
     if isinstance(held, list):
         for item in held:
@@ -99,8 +107,10 @@ def _escape(node: object, escapes: dict[str, str], columns: dict[str, pd.Series]
 
 
 def _named(shorthand: object, escapes: dict[str, str]) -> tuple[str, str | None] | None:
-    """The column Altair's ``shorthand`` names, and its type if it gives one; ``None`` for
-    shorthand that names no column, such as ``count()``."""
+    """The column Altair's ``shorthand`` names, and its type if it gives one.
+
+    ``None`` for shorthand that names no column, such as ``count()``.
+    """
     if not isinstance(shorthand, str):
         return None
     if shorthand in escapes:
@@ -111,19 +121,23 @@ def _named(shorthand: object, escapes: dict[str, str]) -> tuple[str, str | None]
 
 
 def _title_as_written(channel: dict[str, Any], column: str) -> None:
-    """Title a channel whose field is escaped, and that has no title of its own, with its column
-    as written: Vega-Lite reads the escaped field back for a screen reader, but titles an axis or
-    legend with it escaped. A channel that aggregates, bins or takes a time unit keeps the title
-    Vega-Lite gives it."""
+    """Title a channel whose field is escaped with its column as written.
+
+    A channel with a title of its own keeps it. Vega-Lite reads the escaped field back for a screen
+    reader, but titles an axis or legend with it escaped. A channel that aggregates, bins or takes a
+    time unit keeps the title Vega-Lite gives it.
+    """
     derived = ("aggregate", "bin", "timeUnit", "title")
     if "title" in channel and all(channel.get(k, alt.Undefined) is alt.Undefined for k in derived):
         channel["title"] = column
 
 
 def _sort_by_domain(channel: dict[str, Any]) -> None:
-    """Make the list of values that orders a channel's escaped field its scale's domain too:
-    Vega-Lite 5 and 6 drop the order a ``sort`` list gives an escaped field, but keep a domain's.
-    A channel with no scale (a facet's) is left as it is."""
+    """Make the list that orders a channel's escaped field its scale's domain too.
+
+    Vega-Lite 5 and 6 drop the order a ``sort`` list gives an escaped field, but keep a domain's. A
+    channel with no scale (a facet's) is left as it is.
+    """
     order, scale = channel.get("sort"), channel.get("scale")
     if isinstance(order, alt.SortArray):
         order = order.to_dict()

@@ -80,9 +80,11 @@ def rows(
 
 
 def named_at_left(name: Any, ink: str, middle: float) -> dict[str, Any]:
-    """Axis settings that write ``name`` as the title of a panel's left axis: level, in ink,
-    right-aligned against the panel and centred ``middle`` px from its top, as the sparkline
-    tables of Tufte's *Beautiful Evidence* (2006) name their rows."""
+    """Axis settings that write ``name`` as the title of a panel's left axis.
+
+    The title is level, in ink, right-aligned against the panel and centred ``middle`` px from its
+    top, as the sparkline tables of Tufte's *Beautiful Evidence* (2006) name their rows.
+    """
     return {
         "title": str(name),
         "titleAngle": 0,
@@ -95,9 +97,12 @@ def named_at_left(name: Any, ink: str, middle: float) -> dict[str, Any]:
 
 
 def ends_at_right(first: bool) -> dict[str, Any]:
-    """Axis settings for a row's numbers at its right: two, the axis' ends (gestalt's own
-    choice), shown on the ``first`` row only, since one axis serves rows on a shared scale
-    (Tufte, *Envisioning Information*, 1990). The others keep the room, so the plots line up."""
+    """Axis settings for a row's numbers at its right.
+
+    There are two, the axis' ends (gestalt's own choice), shown on the ``first`` row only, since one
+    axis serves rows on a shared scale (Tufte, *Envisioning Information*, 1990). The others keep the
+    room, so the plots line up.
+    """
     return {
         "title": None,
         "orient": "right",
@@ -108,12 +113,14 @@ def ends_at_right(first: bool) -> dict[str, Any]:
 
 
 def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VConcatChart:
-    """``panels`` one above another on shared scales, ``spacing`` px apart: by default a Group
-    step, wider than the spacing inside a panel, so each reads as its own Group (proximity: ADR
-    0004). The Form that finishes it fits the whole to the container's width, names and axes
-    included (``form.finished``): Vega-Lite would otherwise give each plot the whole width and
-    hang the names outside it, and gives side-by-side panels the whole width each (ADR 0008,
-    0013)."""
+    """``panels`` one above another on shared scales, ``spacing`` px apart.
+
+    The spacing is by default a Group step, wider than the spacing inside a panel, so each reads as
+    its own Group (proximity: ADR 0004). The Form that finishes it fits the whole to the container's
+    width, names and axes included (``form.finished``): Vega-Lite would otherwise give each plot the
+    whole width and hang the names outside it, and gives side-by-side panels the whole width each
+    (ADR 0008, 0013).
+    """
     chart: alt.VConcatChart = alt.vconcat(*panels, spacing=spacing).resolve_scale(
         x="shared", y="shared"
     )

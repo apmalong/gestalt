@@ -44,8 +44,10 @@ class FallbackWarning(UserWarning):
 
 
 class BankingWarning(UserWarning):
-    """``lines()`` drew a chart too tall for its slopes to read well; the message gives the
-    height that banks it."""
+    """``lines()`` drew a chart too tall for its slopes to read well.
+
+    The message gives the height that banks it.
+    """
 
 
 def warn(message: str, category: type[UserWarning]) -> None:
@@ -56,9 +58,12 @@ def warn(message: str, category: type[UserWarning]) -> None:
 def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
     chart: C, refusal: str, fallback: F | None = None, instead: str = ""
 ) -> C | F:
-    """``chart`` if it passes ``check()`` at ``WIDTHS``; else ``fallback``, with a
-    ``FallbackWarning`` that gives ``refusal`` and ``instead``, if the fallback passes; else a
-    ``GestaltError`` with ``refusal``. Both messages end with what ``check()`` found."""
+    """``chart`` if it passes ``check()`` at ``WIDTHS``, or else its ``fallback``.
+
+    The fallback must pass too, and comes with a ``FallbackWarning`` that gives ``refusal`` and
+    ``instead``; without one that passes, a ``GestaltError`` gives ``refusal``. Both messages end
+    with what ``check()`` found.
+    """
     problems = check(chart, widths=WIDTHS)
     if not problems:
         return chart
@@ -70,15 +75,20 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
 
 
 def checked[C: TopLevel](form: FormName, chart: C, title: str | None, kind: str) -> C:
-    """``chart``, finished under its ``title`` as ``form`` draws it, if it passes ``check()``; else
-    a ``GestaltError`` that says ``form`` draws only ``kind``, such as "bar charts", that do."""
+    """``chart``, finished under its ``title`` as ``form`` draws it, if it passes ``check()``.
+
+    If it does not, raises a ``GestaltError`` that says ``form`` draws only ``kind``, such as "bar
+    charts", that do.
+    """
     return verified(finished(chart, title, form), f"{form}() draws only {kind} that pass check()")
 
 
 def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -> F:
-    """``fallback``, for a chart that could not be drawn at all, with a ``FallbackWarning`` that
-    gives ``refusal`` and ``instead``, if it passes ``check()`` at ``WIDTHS``; else a
-    ``GestaltError`` with ``refusal`` alone (ADR 0006)."""
+    """``fallback``, with a ``FallbackWarning``, for a chart that could not be drawn at all.
+
+    The warning gives ``refusal`` and ``instead``. If the fallback does not pass ``check()`` at
+    ``WIDTHS``, a ``GestaltError`` gives ``refusal`` alone (ADR 0006).
+    """
     if check(fallback, widths=WIDTHS):
         raise GestaltError(f"{refusal}.")
     warn(f"{refusal}. {instead}", FallbackWarning)
@@ -86,9 +96,11 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
 
 
 def too_many_colors(form: FormName, colored: list[Any]) -> str | None:
-    """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
-    if they can: the reader could not tell apart more than the palette has. It is the start of a
-    ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
+    """Why the series ``colored`` cannot each take a color of their own, or ``None`` if they can.
+
+    The reader could not tell apart more categorical colors than the palette has. The reason starts
+    a ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change.
+    """
     look = active_look()
     if len(colored) <= len(look.colors):
         return None
@@ -117,10 +129,12 @@ def named(problem: Problem) -> str:
 
 
 def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
-    """``chart`` carrying the theme for the active background, its title, if any, and a tag
-    naming ``form``, the Form that drew it, with every column name escaped where Vega-Lite reads it
-    as a field. It fits its container's width, as a combined chart does only when asked (ADR
-    0013)."""
+    """``chart`` as ``form`` returns it: with the active theme, its title and a tag.
+
+    The tag names ``form``, the Form that drew it, and every column name is escaped where Vega-Lite
+    reads it as a field. The chart fits its container's width, as a combined chart does only when
+    asked (ADR 0013).
+    """
     themed_chart = themed(escaped(chart))
     tagged = cast(
         C, themed_chart.properties(usermeta={FORM_TAG: {"form": form}}, autosize=dict(FIT))
@@ -129,15 +143,19 @@ def finished[C: TopLevel](chart: C, title: str | None, form: FormName) -> C:
 
 
 def plain(value: object) -> object:
-    """``value`` as its Spec writes it: an Altair object, such as one a chart read back from its
-    Spec holds (``alt.Chart.from_dict``), becomes the JSON it stands for; anything else is
-    returned as it is."""
+    """``value`` as its Spec writes it.
+
+    An Altair object, such as one a chart read back from its Spec holds (``alt.Chart.from_dict``),
+    becomes the JSON it stands for; anything else is returned as it is.
+    """
     return value.to_dict() if isinstance(value, alt.SchemaBase) else value
 
 
 def form_of(chart: object) -> str | None:
-    """The name of the Form that drew ``chart``, from the tag it carries, or ``None`` for a chart
-    no Form drew."""
+    """The name of the Form that drew ``chart``, from the tag it carries.
+
+    ``None`` for a chart no Form drew.
+    """
     usermeta = plain(getattr(chart, "usermeta", alt.Undefined))
     if not isinstance(usermeta, dict):
         return None

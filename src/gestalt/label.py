@@ -23,6 +23,7 @@ def with_end_labels(
     drawn: list[alt.Chart], points: alt.Chart, series: str, colors: dict[Any, str]
 ) -> alt.LayerChart:
     """The ``drawn`` layers with each series of ``points`` named at the right end of its line.
+
     ``points`` holds every series, its data marking each line's last point in a ``LAST`` column.
 
     Wilke, *Fundamentals of Data Visualization* (2019), ch. 20: a legend makes the reader look
@@ -57,9 +58,12 @@ def with_end_labels(
 
 
 def nudge(names: alt.Chart, drawn: list[alt.Chart], series: str) -> dict[str, float]:
-    """Move the ``names``, a text layer naming each series, apart wherever they would collide
-    (``_moves``), measured over the ``drawn`` layers in the theme the chart will carry, whose font
-    sets the names' heights. Returns each series' move in px, by its name as Vega writes it."""
+    """Move the ``names``, a text layer naming each series, apart wherever they would collide.
+
+    The moves (``_moves``) are measured over the ``drawn`` layers in the theme the chart will carry,
+    whose font sets the names' heights. Returns each series' move in px, by its name as Vega writes
+    it.
+    """
     shifts = _moves(themed(_layered(drawn, names)).to_dict(), series)
     if any(shifts.values()):
         names.mark.dy = alt.ExprRef(shift(shifts, series))
@@ -78,8 +82,10 @@ def _layered(drawn: list[alt.Chart], names: alt.Chart) -> alt.LayerChart:
 
 
 def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:
-    """How far to move each series' name, in px, so that no two names collide: vertically only,
-    keeping their order, by the least total distance, ``LABEL_GAP`` apart and within the plot.
+    """How far to move each series' name, in px, so that no two names collide.
+
+    Names move vertically only, keeping their order, by the least total distance, ``LABEL_GAP``
+    apart and within the plot.
 
     Imhof, "Positioning names on maps" (1975), via Christensen, Marks & Shieber (1995): names must
     not overlap, and each stays as near its feature as the others allow. Vertical positions depend
@@ -104,8 +110,10 @@ def _moves(spec: dict[str, Any], series: str) -> dict[str, float]:
 
 
 def readable(color: str, background: str) -> str:
-    """``color`` with its lightness moved away from ``background`` just far enough to stand
-    4.5:1 against it as text; a color that already does is returned as it is (ADR 0005)."""
+    """``color``, its lightness moved just far enough from ``background`` to read as text.
+
+    That is 4.5:1 against it; a color that already does is returned as it is (ADR 0005).
+    """
     if Color(color).contrast(background, method="wcag21") >= MIN_TEXT_CONTRAST:
         return color
     lab = Color(color).convert("lab")

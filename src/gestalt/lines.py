@@ -176,10 +176,13 @@ def lines(
 
 
 def _banked[C: alt.TopLevelMixin](chart: C, paths: list[Line]) -> C:
-    """``chart``, with a ``BankingWarning`` if its plot, drawn at the narrowest of ``WIDTHS``, is
-    under the banked ratio of ``paths`` by more than ``BANKING_MARGIN`` times
-    (``layout.banked_ratio``: Talbot, Gerth & Hanrahan, 2011): drawn that much taller, its slopes
-    read steeper than they are. It only warns: the chart is the one asked for (ADR 0004)."""
+    """``chart``, with a ``BankingWarning`` if its slopes read steeper than banking suggests.
+
+    It warns if the plot, drawn at the narrowest of ``WIDTHS``, is under the banked ratio of
+    ``paths`` by more than ``BANKING_MARGIN`` times (``layout.banked_ratio``: Talbot, Gerth &
+    Hanrahan, 2011): drawn that much taller, its slopes read steeper than they are. It only warns:
+    the chart is the one asked for (ADR 0004).
+    """
     banked = banked_ratio(paths)
     if banked is None:
         return chart
@@ -215,8 +218,10 @@ def _drawn_lines(data: pd.DataFrame, x: str, y: str, series: str | None) -> list
 
 
 def _across(column: pd.Series) -> pd.Series:
-    """Where each value of the x column is drawn, as a number: a category at its place in
-    order, a date in seconds from the first, a number as itself."""
+    """Where each value of the x column is drawn, as a number.
+
+    A category is drawn at its place in order, a date in seconds from the first, a number as itself.
+    """
     kind = field_type(column)
     if kind == "nominal":
         return column.map({value: i for i, value in enumerate(categories(column))})

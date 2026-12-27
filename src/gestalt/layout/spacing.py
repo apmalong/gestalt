@@ -9,8 +9,10 @@ from gestalt.layout.scenegraph import Furniture, Label, Panel, Shape, View
 
 
 def gaps(views: Sequence[View]) -> list[tuple[View, View, float]]:
-    """The space between each two neighbouring views of one concatenation, one above the other or
-    side by side; none for views laid out in a grid."""
+    """The space between each two neighbouring views of one concatenation.
+
+    The two sit one above the other or side by side; there is none for views laid out in a grid.
+    """
     for across in (False, True):
         ordered = sorted(views, key=lambda v: near_edge(v.box, across))
         spaces = [
@@ -23,8 +25,10 @@ def gaps(views: Sequence[View]) -> list[tuple[View, View, float]]:
 
 
 def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
-    """Each pair of Panels side by side (``True``) or one above the other (``False``), with no
-    Panel between them; the left or upper one first."""
+    """Each pair of Panels side by side (``True``) or one above the other (``False``).
+
+    They have no Panel between them; the left or upper one first.
+    """
     for a, b in combinations(cells, 2):
         for across in (True, False):
             first, second = sorted((a, b), key=lambda p: near_edge(p.box, across))
@@ -44,9 +48,12 @@ def neighbours(cells: Sequence[Panel]) -> Iterator[tuple[Panel, Panel, bool]]:
 
 
 def misalignment(first: Panel, second: Panel, across: bool) -> float:
-    """How far apart the edges are that neighbours should share: tops for Panels side by side,
-    where a row is read from, and lefts and rights for Panels one above the other (ADR 0004, as
-    amended). Panels side by side of the same height then share their bottoms too."""
+    """How far apart the edges are that neighbours should share.
+
+    They share tops for Panels side by side, where a row is read from, and lefts and rights for
+    Panels one above the other (ADR 0004, as amended). Panels side by side of the same height then
+    share their bottoms too.
+    """
     a, b = first.box, second.box
     if across:
         return abs(a.y1 - b.y1)
@@ -73,8 +80,11 @@ _PANEL_LABELS = ("axis-label", "header-label")
 
 
 def inner_spacing(cells: Sequence[Panel], pieces: Sequence[Furniture]) -> float:
-    """The widest spacing inside any Panel: between its plot area and its nearest axis labels or
-    facet name on one side. Each label belongs to the Panel it sits nearest."""
+    """The widest spacing inside any Panel, between its plot area and its nearest labels.
+
+    The labels are axis labels or a facet name on one side. Each label belongs to the Panel it sits
+    nearest.
+    """
     nearest: dict[tuple[str, str], float] = {}
     for piece in pieces:
         if piece.role not in _PANEL_LABELS or not cells:
@@ -103,9 +113,11 @@ def _sides(plot: Box, box: Box) -> Iterator[tuple[str, float]]:
 
 
 def end_heights(lines: Sequence[Shape], names: Sequence[str]) -> dict[str, float] | None:
-    """How high each named line ends, as its y (smaller is higher), when ``names`` name the
-    lines one to one: each is the value, on one field, of exactly one series. ``None`` when no
-    field does, as for a legend of groups that each hold several lines."""
+    """How high each named line ends, as its y, when ``names`` name the lines one to one.
+
+    A smaller y is higher. ``names`` do so when each is the value, on one field, of exactly one
+    series. ``None`` when no field does, as for a legend of groups that each hold several lines.
+    """
     for field in sorted({key for line in lines for key in line.identity}):
         named: dict[str, list[Shape]] = {}
         for line in lines:
@@ -141,8 +153,9 @@ def coverings(
 def strays(
     found: Sequence[Label], marks: Sequence[Shape], ratio: float
 ) -> Iterator[tuple[Label, Shape, float]]:
-    """Each label that is not ``ratio`` times nearer a mark it names than the nearest mark it does
-    not, with that mark and the ratio of the two distances.
+    """Each label not ``ratio`` times nearer a mark it names than the nearest it does not.
+
+    Each comes with that mark and the ratio of the two distances.
 
     A label that names no mark, or touches one it names, has nothing to stray from; one that
     touches a mark it does not name is a covering instead.

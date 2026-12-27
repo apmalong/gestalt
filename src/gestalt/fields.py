@@ -1,5 +1,8 @@
-"""What a Form reads from the table it is given: the columns it draws, their types, their order,
-whether it can draw them at all, and which of their values ``highlight=`` puts in Focus."""
+"""What a Form reads from the table it is given.
+
+That is the columns it draws, their types, their order, whether it can draw them at all, and which
+of their values ``highlight=`` puts in Focus.
+"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -50,10 +53,12 @@ def read_table(
     small_multiples: bool = False,
     multiples_only: bool = False,
 ) -> Table:
-    """The table ``form`` draws: the columns on its ``axes`` and its ``series``, read and refused in
-    the one order every such Form shares. ``names_series`` is for a Form whose Focus is always a
-    series, ``small_multiples`` for one that needs a series to draw them, and ``multiples_only``
-    for one that draws a series no other way (``require_series``)."""
+    """The table ``form`` draws: the columns on its ``axes`` and its ``series``.
+
+    They are read and refused in the one order every such Form shares. ``names_series`` is for a
+    Form whose Focus is always a series, ``small_multiples`` for one that needs a series to draw
+    them, and ``multiples_only`` for one that draws a series no other way (``require_series``).
+    """
     data = drawn_columns(form, data, axes if series is None else [*axes, series])
     require_series(
         form,
@@ -67,10 +72,12 @@ def read_table(
 
 
 def drawn_columns(form: FormName, data: pd.DataFrame, fields: list[str]) -> pd.DataFrame:
-    """The columns of ``data`` that ``form`` draws, its ``fields``, read ``as_drawn``: a Spec holds
-    no other column, so one no chart asked for can neither break it nor travel in it (ADR 0015).
-    A field that is not a column of ``data``, whose name holds a backslash, or whose values a Spec
-    cannot hold is refused."""
+    """The columns of ``data`` that ``form`` draws, its ``fields``, read ``as_drawn``.
+
+    A Spec holds no other column, so one no chart asked for can neither break it nor travel in it
+    (ADR 0015). A field that is not a column of ``data``, whose name holds a backslash, or whose
+    values a Spec cannot hold is refused.
+    """
     for field in fields:
         if field not in data.columns:
             columns = ", ".join(map(str, data.columns))
@@ -98,9 +105,11 @@ _DATES = ("date", "datetime", "datetime64")
 
 
 def as_drawn(data: pd.DataFrame) -> pd.DataFrame:
-    """``data`` with each column of Python dates or datetimes read as pandas dates, and each of
-    ``Decimal`` as floats: databases and Parquet give both, and pandas holds them as objects,
-    whose type a Form cannot tell. A categorical of dates is read as its dates, too."""
+    """``data`` with its Python dates as pandas dates, and its ``Decimal`` numbers as floats.
+
+    Databases and Parquet give both, and pandas holds them as objects, whose type a Form cannot
+    tell. A categorical of dates is read as its dates, too.
+    """
     read = data.copy()
     for name in data.columns:
         kind = types.infer_dtype(data[name])
@@ -115,8 +124,10 @@ def as_drawn(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def _unreadable(column: pd.Series) -> str | None:
-    """The type of the first value of ``column`` that a Spec's JSON has no way to write, or
-    ``None`` when it can write them all."""
+    """The type of the first value of ``column`` that a Spec's JSON has no way to write.
+
+    ``None`` when it can write them all.
+    """
     if isinstance(column.dtype, pd.CategoricalDtype):
         column = pd.Series(column.cat.categories)
     if types.is_numeric_dtype(column) or types.is_datetime64_any_dtype(column):
@@ -138,8 +149,10 @@ def require_numbers(form: FormName, data: pd.DataFrame, fields: list[str]) -> No
 
 
 def require_finite(form: FormName, does: str, data: pd.DataFrame, fields: list[str]) -> None:
-    """Refuse a field of numbers that holds an infinity, which has no place on an axis; ``does``
-    is what the Form does with the values, such as "counts"."""
+    """Refuse a field of numbers that holds an infinity, which has no place on an axis.
+
+    ``does`` is what the Form does with the values, such as "counts".
+    """
     for field in fields:
         if np.isinf(data[field]).any():
             raise GestaltError(
@@ -156,10 +169,13 @@ def require_series(
     small_multiples: bool = False,
     multiples_only: bool = False,
 ) -> None:
-    """Refuse, without a ``series``, a ``highlight`` (for a Form whose Focus is a series) or
-    ``small_multiples=True`` (for a Form that draws a Panel per series); and, for a Form that
-    draws a series only as small multiples (``multiples_only``), a ``series`` without
-    ``small_multiples=True``."""
+    """Refuse arguments that need a ``series`` without one, or a ``series`` a Form cannot draw.
+
+    Without a ``series``, refuse a ``highlight`` (for a Form whose Focus is a series) or
+    ``small_multiples=True`` (for a Form that draws a Panel per series); and, for a Form that draws
+    a series only as small multiples (``multiples_only``), a ``series`` without
+    ``small_multiples=True``.
+    """
     if series is not None:
         if multiples_only and not small_multiples:
             raise GestaltError(
@@ -195,12 +211,13 @@ def dates_as_names(
     highlight: Value | Sequence[Value] | None,
     axes: list[str],
 ) -> tuple[pd.DataFrame, Any]:
-    """``data`` with a ``series`` of dates written as names, and ``highlight`` with its dates
-    written the same way: a series is told apart by name, and Vega-Lite's scales of names match
-    no date. A date at midnight is its day, 2026-01-01, and any other is its day and time
-    (gestalt's own). Each is named by itself, whatever else the series holds, so a Dashboard finds
-    the same date in each part (ADR 0013). A ``series`` that is also one of the ``axes`` stays
-    dates, as its axis draws it."""
+    """``data`` with a ``series`` of dates written as names, and ``highlight`` to match.
+
+    A series is told apart by name, and Vega-Lite's scales of names match no date. A date at
+    midnight is its day, 2026-01-01, and any other is its day and time (gestalt's own). Each is
+    named by itself, whatever else the series holds, so a Dashboard finds the same date in each part
+    (ADR 0013). A ``series`` that is also one of the ``axes`` stays dates, as its axis draws it.
+    """
     if series is None or series in axes or field_type(data[series]) != "temporal":
         return data, highlight
     names = _names(data[series])
@@ -221,9 +238,11 @@ def dates_as_names(
 
 
 def _names(dates: pd.Series) -> dict[Any, str]:
-    """The name of each of ``dates``: its day, then its time unless it is midnight, to the minute
-    or as much finer as it is. An hour a clock repeats would name two dates alike, so those
-    ``dates`` are written in full, with their offsets."""
+    """The name of each of ``dates``: its day, then its time unless it is midnight.
+
+    The time is written to the minute or as much finer as it is. An hour a clock repeats would name
+    two dates alike, so those ``dates`` are written in full, with their offsets.
+    """
     moments = list(dates.drop_duplicates())
     names = {
         moment: str(moment.tz_localize(None)).removesuffix(" 00:00:00").removesuffix(":00")
@@ -247,8 +266,10 @@ def require_one_row_per(form: FormName, data: pd.DataFrame, keys: list[str]) -> 
 def highlighted(
     form: FormName, highlight: Value | Sequence[Value], values: list[Any], field: str
 ) -> list[Any]:
-    """The ``values`` of ``field`` that ``highlight`` names, in their order; an empty list or a
-    value not among them is refused."""
+    """The ``values`` of ``field`` that ``highlight`` names, in their order.
+
+    An empty list or a value not among them is refused.
+    """
     given: list[Any] = (
         list(highlight)
         if isinstance(highlight, Sequence) and not isinstance(highlight, str)
@@ -267,8 +288,11 @@ def highlighted(
 
 
 def _as_held(value: Any) -> Any:
-    """``value`` as a column ``as_drawn`` holds it: a date as pandas', at midnight if it has no
-    time, a ``Decimal`` as a float, a numpy scalar as Python's own."""
+    """``value`` as a column ``as_drawn`` holds it.
+
+    A date is held as pandas', at midnight if it has no time, a ``Decimal`` as a float, a numpy
+    scalar as Python's own.
+    """
     if isinstance(value, date | np.datetime64):
         return pd.Timestamp(value)
     if isinstance(value, Decimal):
@@ -277,15 +301,20 @@ def _as_held(value: Any) -> Any:
 
 
 def by_median(data: pd.DataFrame, names: str, values: str) -> list[Any]:
-    """The ``names`` in order of their median ``values``, largest first: a name's own value when
-    it has one row (Cleveland, *Visualizing Data*, 1993, orders a dot plot's rows by median)."""
+    """The ``names`` in order of their median ``values``, largest first.
+
+    The median is a name's own value when it has one row (Cleveland, *Visualizing Data*, 1993,
+    orders a dot plot's rows by median).
+    """
     medians = data.groupby(names, sort=False, observed=True)[values].median()
     return list(medians.sort_values(ascending=False, kind="stable").index)
 
 
 def field_type(column: pd.Series) -> FieldType:
-    """A column's Vega-Lite type, from its dtype: dates are temporal, numbers quantitative, and
-    anything else nominal."""
+    """A column's Vega-Lite type, from its dtype.
+
+    Dates are temporal, numbers quantitative, and anything else nominal.
+    """
     if types.is_datetime64_any_dtype(column):
         return "temporal"
     if types.is_numeric_dtype(column) and not types.is_bool_dtype(column):

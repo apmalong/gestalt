@@ -1,5 +1,7 @@
-"""What the Forms that tell series apart by color share: the Focus, each series' color, and what
-they draw when there are more series than colors."""
+"""What the Forms that tell series apart by color share.
+
+That is the Focus, each series' color, and what they draw when there are more series than colors.
+"""
 
 import json
 from collections.abc import Callable
@@ -33,9 +35,12 @@ well as a stronger color, so the Focus still stands out where color alone is not
 def in_focus(
     data: pd.DataFrame, field: str, focus: list[Any] | None
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """``data`` with the rows whose ``field`` is in ``focus`` marked and drawn last, so they sit
-    on top, and the color encoding that draws them in the Highlight and the rest in Context
-    gray: Few, *Now You See It* (2009). Without a Focus, the data as given and no encoding."""
+    """``data`` with its rows in Focus drawn last, and the color encoding that shows them.
+
+    The rows whose ``field`` is in ``focus`` are marked, and sit on top. The encoding draws them in
+    the Highlight and the rest in Context gray: Few, *Now You See It* (2009). Without a Focus, the
+    data as given and no encoding.
+    """
     if focus is None:
         return data, {}
     marked = data.assign(**{FOCUS: data[field].isin(focus)}).sort_values(FOCUS, kind="stable")
@@ -43,11 +48,13 @@ def in_focus(
 
 
 def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
-    """The color encoding that draws the values of ``field`` in ``focus`` in the Highlight and
-    the rest in Context gray: Few, *Now You See It* (2009). ``data`` marks the rows in Focus in
-    its ``FOCUS`` column. Each value's color is named on a scale of ``field``, so a Dashboard
-    can find it and keep it one color across its parts (ADR 0013); dates, which a scale of names
-    cannot match, are drawn by the ``FOCUS`` mark instead."""
+    """The color encoding that draws ``focus`` in the Highlight and the rest in Context gray.
+
+    This is how Few, *Now You See It* (2009), sets apart the data that matters. ``data`` marks the
+    rows in Focus in its ``FOCUS`` column. Each value's color is named on a scale of ``field``, so a
+    Dashboard can find it and keep it one color across its parts (ADR 0013); dates, which a scale of
+    names cannot match, are drawn by the ``FOCUS`` mark instead.
+    """
     strong = active_look().highlight
     if field_type(data[field]) == "temporal":
         return alt.condition(f"datum.{FOCUS}", alt.value(strong), alt.value(CONTEXT_GRAY))
@@ -73,10 +80,12 @@ def told_apart(
     together: Callable[[dict[str, Any]], alt.LayerChart],
     apart: Callable[[], alt.VConcatChart],
 ) -> alt.LayerChart | alt.VConcatChart:
-    """The values of ``series`` told apart by color in one view, a chart of ``kind``: ``together``
-    draws it, given the color encoding, whose legend follows ``order``. More series than the
-    palette has colors are drawn ``apart``, as small multiples, with a ``FallbackWarning`` (ADR
-    0006, 0007)."""
+    """The values of ``series`` told apart by color in one view, a chart of ``kind``.
+
+    ``together`` draws it, given the color encoding, whose legend follows ``order``. More series
+    than the palette has colors are drawn ``apart``, as small multiples, with a ``FallbackWarning``
+    (ADR 0006, 0007).
+    """
     if focus is not None:
         require_colors(form, focus)
         colored = [name for name in order if name in focus]
@@ -90,9 +99,12 @@ def told_apart(
 
 
 def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
-    """The color of each series of ``field``: those in ``colored`` take the categorical colors
-    in turn, the rest of ``order`` Context gray, and a legend above the plot names the colored
-    ones in that order, so legend and marks read alike (Huestegge & Philipp, 2011)."""
+    """The color of each series of ``field``.
+
+    Those in ``colored`` take the categorical colors in turn, the rest of ``order`` Context gray,
+    and a legend above the plot names the colored ones in that order, so legend and marks read alike
+    (Huestegge & Philipp, 2011).
+    """
     look = active_look()
     palette = dict(zip(colored, look.colors, strict=False))
     legend = alt.Legend(
@@ -111,10 +123,12 @@ def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
 
 
 def focus_layers(drawn: alt.Chart, focus: list[Any], series: str) -> tuple[alt.Chart, alt.Chart]:
-    """The lines of ``drawn`` split in two layers, to draw in this order: the series outside
-    ``focus`` in Context gray, ``CONTEXT_STROKE`` wide, and the series in it ``FOCUS_STROKE``
-    wide, for the caller to color. Layers, not one conditional color, so a line in Focus never
-    passes under a gray one (Few, *Now You See It*, 2009; ADR 0003)."""
+    """The lines of ``drawn`` split in two layers, to draw in this order.
+
+    First come the series outside ``focus`` in Context gray, ``CONTEXT_STROKE`` wide, and the series
+    in it ``FOCUS_STROKE`` wide, for the caller to color. Layers, not one conditional color, so a
+    line in Focus never passes under a gray one (Few, *Now You See It*, 2009; ADR 0003).
+    """
     in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
     context = (
         drawn.mark_line(strokeWidth=CONTEXT_STROKE)

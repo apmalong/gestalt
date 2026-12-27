@@ -26,6 +26,7 @@ class Box:
 
     @property
     def height(self) -> float:
+        """Its height in px."""
         return self.y2 - self.y1
 
     def overlap(self, other: "Box") -> float:
@@ -42,21 +43,27 @@ class Box:
 
 
 def near_edge(box: Box, across: bool) -> float:
+    """Where ``box`` starts: its left edge ``across`` the chart, or else its top."""
     return box.x1 if across else box.y1
 
 
 def far_edge(box: Box, across: bool) -> float:
+    """Where ``box`` ends: its right edge ``across`` the chart, or else its bottom."""
     return box.x2 if across else box.y2
 
 
 def in_line(a: Box, b: Box, across: bool) -> bool:
-    # Side by side means overlapping vertically; one above the other, horizontally.
+    """Whether two boxes sit side by side (``across``), or else one above the other.
+
+    Side by side means overlapping vertically; one above the other, horizontally.
+    """
     if across:
         return a.y1 < b.y2 and b.y1 < a.y2
     return a.x1 < b.x2 and b.x1 < a.x2
 
 
 def encloses(outer: Box, inner: Box) -> bool:
+    """Whether ``inner`` lies wholly inside ``outer``, edges included."""
     return (
         outer.x1 <= inner.x1 and outer.y1 <= inner.y1
         and outer.x2 >= inner.x2 and outer.y2 >= inner.y2
@@ -64,6 +71,7 @@ def encloses(outer: Box, inner: Box) -> bool:
 
 
 def segment_distance(box: Box, segment: Segment) -> float:
+    """The shortest gap between the box and the segment, 0 when they touch."""
     if clipped_length(box, segment) > 0:
         return 0.0
     x1, y1, x2, y2 = segment

@@ -1,8 +1,9 @@
-"""The ``gestalt`` command line: one Command per Form, reading a table on stdin and writing the
-chart's Spec, one line of self-contained Vega-Lite JSON, on stdout (ADR 0012); ``gestalt
-check``, which passes a Spec that follows the layout rules through unchanged; ``gestalt
-dashboard``, which arranges Specs into a Dashboard (ADR 0013); and ``gestalt render``, which
-turns a Spec into SVG, PNG, PDF or HTML.
+"""The ``gestalt`` command line: Commands that draw, check, arrange and render Specs.
+
+There is one Command per Form, reading a table on stdin and writing the chart's Spec, one line of
+self-contained Vega-Lite JSON, on stdout (ADR 0012); ``gestalt check``, which passes a Spec that
+follows the layout rules through unchanged; ``gestalt dashboard``, which arranges Specs into a
+Dashboard (ADR 0013); and ``gestalt render``, which turns a Spec into SVG, PNG, PDF or HTML.
 
 Each Command's flags are read from its Form's signature, so a new Form gets its Command with no
 code here: a parameter becomes a flag of the same name (``small_multiples`` is
@@ -93,9 +94,12 @@ def _draw(arguments: dict[str, Any]) -> int:
 
 
 class _Source(NamedTuple):
-    """Where a Command reads a Spec, as its refusals name it: what the Command reads from where
-    ("gestalt check reads a Spec on stdin"), why an empty source is refused and what to change,
-    what to give it instead, and the Spec itself ("it", or "line 2")."""
+    """Where a Command reads a Spec, as its refusals name it.
+
+    It holds what the Command reads from where ("gestalt check reads a Spec on stdin"), why an empty
+    source is refused and what to change, what to give it instead, and the Spec itself ("it", or
+    "line 2").
+    """
 
     reads: str
     empty: str = "stdin was empty; pipe a Spec in."
@@ -104,10 +108,13 @@ class _Source(NamedTuple):
 
 
 def _check(arguments: dict[str, Any]) -> int:
-    """Run ``gestalt check``: pass the Spec on stdin through unchanged if it follows the layout
-    rules at each width, or else write each Problem on stderr and nothing on stdout. The widths
-    are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
-    was checked at them, where ``check()`` alone measures at one width."""
+    """Run ``gestalt check``: pass the Spec on stdin through if it follows the layout rules.
+
+    It must follow them at each width, and comes out unchanged; or else each Problem is written on
+    stderr and nothing on stdout. The widths are the Forms' own (``WIDTHS``) unless given: a Form
+    Command's Spec passes, since its Form was checked at them, where ``check()`` alone measures at
+    one width.
+    """
     raw = sys.stdin.buffer.read()
     source = _Source("gestalt check reads a Spec on stdin")
     chart = alt.Chart.from_dict(_spec(raw, source))
@@ -124,10 +131,12 @@ def _check(arguments: dict[str, Any]) -> int:
 
 
 def _dashboard(arguments: dict[str, Any]) -> int:
-    """Run ``gestalt dashboard``: arrange the Specs in the files given, or one on each line of
-    stdin, into a Dashboard, most important first, as ``dashboard()`` does, and write its Spec.
-    Each Spec is read back as the chart it describes, so ``dashboard()`` refuses what it would
-    refuse in Python, with the same message."""
+    """Run ``gestalt dashboard``: arrange Specs into a Dashboard, most important first.
+
+    The Specs are in the files given, or one on each line of stdin. They are arranged as
+    ``dashboard()`` does, and the Dashboard's Spec is written. Each Spec is read back as the chart
+    it describes, so ``dashboard()`` refuses what it would refuse in Python, with the same message.
+    """
     command: argparse.ArgumentParser = arguments["command"]
     names: list[str] = arguments["files"]
     try:
@@ -150,8 +159,10 @@ def _dashboard(arguments: dict[str, Any]) -> int:
 
 
 def _spec_per_line(raw: bytes, source: _Source) -> list[dict[str, Any]]:
-    """The Specs on the lines of ``raw``, read from ``source``, one to a line, as Form Commands
-    write them; blank lines are skipped."""
+    """The Specs on the lines of ``raw``, read from ``source``, one to a line.
+
+    This is how Form Commands write them; blank lines are skipped.
+    """
     lines = [(number, line) for number, line in enumerate(raw.splitlines(), 1) if line.strip()]
     if not lines:
         raise GestaltError(f"{source.reads}: {source.empty}")
@@ -159,8 +170,11 @@ def _spec_per_line(raw: bytes, source: _Source) -> list[dict[str, Any]]:
 
 
 def _chart(spec: dict[str, Any]) -> TopLevel:
-    """The chart ``spec`` describes, read back so it can be a part of another: its data written
-    into each view that names it, since a part holds no datasets of its own, and no schema."""
+    """The chart ``spec`` describes, read back so it can be a part of another.
+
+    Its data is written into each view that names it, since a part holds no datasets of its own, and
+    no schema.
+    """
     datasets = spec.get("datasets", {})
     inlined = _inlined(
         {k: v for k, v in spec.items() if k not in ("$schema", "datasets")}, datasets
@@ -206,7 +220,8 @@ def _render(arguments: dict[str, Any]) -> int:
     A chart that fills its container is drawn in one ``--width`` px wide as a page draws it, and
     as ``check`` measures it (``layout.fitted``): whole, axes and legend included, if it is a
     single view or layer or a stack that asks to fit; any other combined chart has each part fill a
-    container that wide. Any other chart is drawn at its own size."""
+    container that wide. Any other chart is drawn at its own size.
+    """
     source = _Source("gestalt render reads a Spec on stdin")
     spec = _spec(sys.stdin.buffer.read(), source)
     if layout.fills_container(spec):
@@ -218,8 +233,11 @@ def _render(arguments: dict[str, Any]) -> int:
 
 
 def _drawn[T](source: _Source, draw: Callable[[], T]) -> T:
-    """What ``draw`` returns; a Spec vl-convert cannot draw (such as one whose expression does not
-    parse), read from ``source``, is refused with vl-convert's own reason."""
+    """What ``draw`` returns, or a refusal if vl-convert cannot draw the Spec.
+
+    A Spec vl-convert cannot draw (such as one whose expression does not parse), read from
+    ``source``, is refused with vl-convert's own reason.
+    """
     try:
         return draw()
     except layout.UndrawableError as failure:  # a header line, then Vega's reason
@@ -264,8 +282,11 @@ _INLINE = {"values", "datasets"}
 
 
 def _loads(spec: Any) -> bool:
-    """Whether ``spec`` names a URL to load, anywhere outside its data: data, an image, a lookup
-    or a map, the ways a Spec asks the network for something, which a Command never does."""
+    """Whether ``spec`` names a URL to load, anywhere outside its data.
+
+    It may load data, an image, a lookup or a map, the ways a Spec asks the network for something,
+    which a Command never does.
+    """
     if isinstance(spec, list):
         return any(map(_loads, spec))
     if not isinstance(spec, dict):
@@ -274,9 +295,11 @@ def _loads(spec: Any) -> bool:
 
 
 def _found(problem: Problem) -> str:
-    """``problem`` on one line, named as the Forms' refusals name it, with the width it was
-    measured at and the measured value against the threshold. A label's own line breaks become
-    spaces, so each Problem keeps to one line."""
+    """``problem`` on one line, named as the Forms' refusals name it.
+
+    It gives the width it was measured at and the measured value against the threshold. A label's
+    own line breaks become spaces, so each Problem keeps to one line.
+    """
     at = "" if problem.width is None else f" at {problem.width}px"
     found = (
         f"gestalt check found {named(problem)}{at}: measured {problem.measured:g}, threshold "
@@ -286,10 +309,12 @@ def _found(problem: Problem) -> str:
 
 
 def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[str, Any]:
-    """``arguments`` with each value given for a parameter that takes the data's values (such as
-    ``highlight``) in the type of the column it names, so ``--highlight 2027`` is the number
-    2027. A value that cannot take that type stays as written; either way the Form's own
-    refusal applies to a value that matches nothing."""
+    """``arguments``, with values of the data in the type of the column they name.
+
+    A value of the data is one given for a parameter that takes them (such as ``highlight``), so
+    ``--highlight 2027`` is the number 2027. A value that cannot take that type stays as written;
+    either way the Form's own refusal applies to a value that matches nothing.
+    """
     column = _named_column(arguments, data)
     typed = dict(arguments)
     for parameter in inspect.signature(form).parameters.values():
@@ -300,9 +325,11 @@ def _typed(form: Form, arguments: dict[str, Any], data: pd.DataFrame) -> dict[st
 
 
 def _named_column(arguments: dict[str, Any], data: pd.DataFrame) -> pd.Series | None:
-    """The column a value of the data names, by the Forms' one rule: the series, or else the axis
-    of names or dates, ``y`` then ``x``. ``None`` when there is none, as for a Form that refuses
-    ``highlight`` without a series."""
+    """The column a value of the data names, by the Forms' one rule.
+
+    That is the series, or else the axis of names or dates, ``y`` then ``x``. ``None`` when there is
+    none, as for a Form that refuses ``highlight`` without a series.
+    """
     if arguments.get("series") in data.columns:
         series: pd.Series = data[arguments["series"]]
         return series
@@ -311,8 +338,10 @@ def _named_column(arguments: dict[str, Any], data: pd.DataFrame) -> pd.Series | 
 
 
 def _takes_values(annotation: Any) -> bool:
-    """Whether ``annotation`` takes the data's values (a ``Value``, alone or in a list) rather
-    than a column's name."""
+    """Whether ``annotation`` takes the data's values rather than a column's name.
+
+    The data's values are a ``Value``, alone or in a list.
+    """
     parts = set(get_args(annotation))
     lists = {get_args(part)[0] for part in parts if get_origin(part) is collections.abc.Sequence}
     return set(get_args(Value)) <= parts | {p for v in lists for p in get_args(v)}
@@ -340,8 +369,10 @@ def _as(value: str, column: pd.Series) -> Any:
 
 
 def _write(stream: TextIO, line: str) -> None:
-    """Write ``line`` to ``stream`` as UTF-8, ended by ``\\n``, whatever the platform's code page
-    and line ending."""
+    """Write ``line`` to ``stream`` as UTF-8, ended by ``\\n``.
+
+    The platform's code page and line ending make no difference.
+    """
     stream.buffer.write(f"{line}\n".encode())
     stream.flush()
 
