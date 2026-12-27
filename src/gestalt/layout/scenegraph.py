@@ -331,7 +331,7 @@ def frame_name(axis: Literal["x", "y"], suffix: str = "") -> str:
 
 def frame_axis(name: str) -> Literal["x", "y"] | None:
     """The axis a mark named ``name`` frames, or ``None`` if it is no range frame. Vega-Lite adds
-    ``placed_marks`` to a mark's name."""
+    ``_marks`` to a mark's name."""
     if name.startswith(frame_name("x")):
         return "x"
     if name.startswith(frame_name("y")):

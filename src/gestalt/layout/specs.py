@@ -1,4 +1,4 @@
-"""Read a Spec: its widths and views, and the colors and ranges its encodings are drawn with."""
+"""Read a Spec, size it to a width, and match its colors and ranges to what it draws."""
 
 import re
 from collections.abc import Iterator
