@@ -23,6 +23,10 @@ LINE_WIDTH = 1
 DOT_SIZE = 12
 """Area of the dots, in px²: small, as on the sparklines in Tufte, *Beautiful Evidence* (2006)."""
 
+PANEL_HEIGHT = 150
+"""The plot's height in px of a Panel that keeps its axes and title, as in ``scatter`` and
+``histogram``: half of ``form.HEIGHT``, so a few stack within a screen. gestalt's own choice."""
+
 _DOT_FILL = "gestalt_dot_fill"
 """The data column holding each dot's color."""
 

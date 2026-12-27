@@ -43,7 +43,7 @@ Parts of the same Form on the same fields, such as two line charts of the sales 
 
 ## Refusals
 
-`dashboard()` arranges only charts a Form or `dashboard()` drew, all for one background. It refuses, with a `ValueError` that says what to change:
+`dashboard()` arranges only charts a Form or `dashboard()` drew, all for one background. It refuses, with a [`GestaltError`](gestalt-error.md) that says what to change:
 
 - no parts
 - a part no Form drew, such as a chart built with Altair alone; a Form's chart changed with Altair's own methods is still a part

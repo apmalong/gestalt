@@ -6,6 +6,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import drawn_columns, require_numbers, require_one_row_per
 from gestalt.form import finished, verified
 from gestalt.palettes import band_colors, bands
@@ -65,7 +66,7 @@ def bullet(
     one that fails is refused (ADR 0006).
     """
     if not MIN_RANGES <= len(ranges) <= MAX_RANGES:
-        raise ValueError(
+        raise GestaltError(
             f"bullet() draws one band per range: {len(ranges)} ranges given; pass "
             f"{MIN_RANGES} to {MAX_RANGES}."
         )

@@ -20,6 +20,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
+from statistics import median
 from typing import Any, Literal, NamedTuple
 
 import vl_convert
@@ -37,6 +38,9 @@ _TEXT_SHAPE = (
     "text", "font", "fontSize", "fontWeight", "fontStyle", "align", "baseline",
     "angle", "dx", "dy", "limit", "lineHeight", "radius", "theta",
 )  # fmt: skip
+
+CONCATS = ("vconcat", "hconcat", "concat")
+"""The properties that hold the views of a concatenation."""
 
 
 @dataclass(frozen=True)
@@ -463,7 +467,7 @@ def _color_fields(spec: dict[str, Any], prefix: str, encoding: dict[str, Any]) -
             for i, view in enumerate(spec["layer"])
             for name, title in _color_fields(view, f"{prefix}layer_{i}_", shared).items()
         }
-    for key in ("vconcat", "hconcat", "concat"):
+    for key in CONCATS:
         if key in spec:
             return {
                 name: title
@@ -505,7 +509,7 @@ def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
     concatenation they sit in resolves the channel's scale as independent in its Spec, as a
     bullet graph does for its rows. Each group holds two or more views, on a continuous scale: a
     range of numbers or dates."""
-    if not any(key in spec for key in _CONCATS):
+    if not any(key in spec for key in CONCATS):
         return []
     domains = _domains(spec)
     groups: dict[tuple[str, _Drawing], list[Ranged]] = {}
@@ -518,16 +522,12 @@ def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
     return [group for group in groups.values() if len(group) > 1]
 
 
-_CONCATS = ("vconcat", "hconcat", "concat")
-"""The properties that hold the views of a concatenation."""
-
-
 def _leaves(
     spec: dict[str, Any], prefix: str, independent: frozenset[str]
 ) -> Iterator[tuple[str, dict[str, Any], frozenset[str]]]:
     """Each view that is not itself a concatenation, with its place in Vega-Lite's names and the
     channels a concatenation it sits in resolves as independent."""
-    for key in _CONCATS:
+    for key in CONCATS:
         if key in spec:
             scales = spec.get("resolve", {}).get("scale", {})
             held = independent | {c for c, how in scales.items() if how == "independent"}
@@ -743,16 +743,10 @@ def _pool(values: Sequence[float]) -> list[float]:
     pools: list[list[float]] = []
     for value in values:
         pools.append([value])
-        while len(pools) > 1 and _median(pools[-2]) > _median(pools[-1]):
+        while len(pools) > 1 and median(pools[-2]) > median(pools[-1]):
             last = pools.pop()
             pools[-1] = pools[-1] + last
-    return [_median(pool) for pool in pools for _ in pool]
-
-
-def _median(values: Sequence[float]) -> float:
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+    return [median(pool) for pool in pools for _ in pool]
 
 
 def fills_container(spec: Any) -> bool:
@@ -773,7 +767,7 @@ def facets(spec: Any) -> list[dict[str, Any]]:
         return []
     encoding = spec.get("encoding", {})
     faceted = "facet" in spec or any(c in encoding for c in ("row", "column", "facet"))
-    parts = [spec[k] for k in ("spec", "layer", "concat", "hconcat", "vconcat") if k in spec]
+    parts = [spec[k] for k in ("spec", "layer", *CONCATS) if k in spec]
     return ([spec] if faceted else []) + facets(parts)
 
 
@@ -802,30 +796,6 @@ def fitted(spec: dict[str, Any], width: int) -> dict[str, Any]:
 def background(spec: dict[str, Any]) -> str:
     """The color a chart is drawn on: its own background, its config's, or Vega's white."""
     return str(spec.get("background", spec.get("config", {}).get("background", "white")))
-
-
-class DrawnLine(NamedTuple):
-    """One series' line as Vega drew it: the layer it is in (0 for an unlayered chart), the
-    series' value, and its stroke color."""
-
-    layer: int
-    series: str
-    color: str
-
-
-def drawn_lines(root: dict[str, Any], titles: Collection[str]) -> list[DrawnLine]:
-    """Every line in the scenegraph whose series is one of the fields ``titles`` (as titled in
-    the descriptions), in drawing order."""
-    found = []
-    for mark, _, _ in _marks(root):
-        items = mark.get("items", [])
-        if mark.get("marktype") != "line" or mark.get("role") != "mark" or not items:
-            continue
-        name = series_of(_fields(items[0]), titles)
-        if name is not None and "stroke" in items[0]:
-            layer = re.match(r"layer_(\d+)_", str(mark.get("name", "")))
-            found.append(DrawnLine(int(layer[1]) if layer else 0, name, str(items[0]["stroke"])))
-    return found
 
 
 def series_of(fields: Fields, titles: Collection[str]) -> str | None:

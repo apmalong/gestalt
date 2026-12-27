@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -17,13 +16,6 @@ CARS = pd.DataFrame(
         "mpg": [38.0, 33.5, 31.0, 26.0, 22.5, 19.0, 15.5],
     }
 )
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def layers(chart: Any) -> list[dict[str, Any]]:
@@ -89,7 +81,7 @@ def test_data_scatter_cannot_draw_is_refused_with_the_rule_it_breaks(
 ) -> None:
     gestalt.use_theme()
 
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(message)):
         gestalt.scatter(data, **fields)
 
 
@@ -154,7 +146,7 @@ def test_a_focus_of_more_series_than_colors_is_refused() -> None:
     gestalt.use_theme()
     focus = [f"B{i}" for i in range(6)]
 
-    with pytest.raises(ValueError, match="highlight fewer"):
+    with pytest.raises(gestalt.GestaltError, match="highlight fewer"):
         gestalt.scatter(many_series(8), x="weight", y="mpg", series="batch", highlight=focus)
 
 

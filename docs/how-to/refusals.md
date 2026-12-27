@@ -1,6 +1,6 @@
 # Read a refusal or a FallbackWarning
 
-A Form checks the chart it builds before it returns it ([ADR 0006](../adr/0006-forms-verify-what-they-build-and-fall-back-with-a-warning.md)). When your data defeats it, the Form either draws a Fallback, another chart that passes, and warns with a `FallbackWarning`, or refuses with a `ValueError`. Both messages say the same three things: what the Form does, what in your data stops it, and what to change.
+A Form checks the chart it builds before it returns it ([ADR 0006](../adr/0006-forms-verify-what-they-build-and-fall-back-with-a-warning.md)). When your data defeats it, the Form either draws a Fallback, another chart that passes, and warns with a `FallbackWarning`, or refuses with a [`GestaltError`](../reference/gestalt-error.md). Both messages say the same three things: what the Form does, what in your data stops it, and what to change.
 
 `sales` holds five regions' monthly sales index over two years, in the columns `month`, `region` and `Sales index`.
 
@@ -15,7 +15,7 @@ online, in_store = sales.assign(channel="online"), sales.assign(channel="store")
 by_channel = pd.concat([online, in_store])
 try:
     gestalt.lines(by_channel, x="month", y="Sales index", series="region")
-except ValueError as refusal:
+except gestalt.GestaltError as refusal:
     print(refusal)
 ```
 
@@ -39,7 +39,7 @@ Other refusals name:
 ```python
 try:
     gestalt.lines(sales, x="month", y="Sales index", series="region", highlight="Midlands")
-except ValueError as refusal:
+except gestalt.GestaltError as refusal:
     print(refusal)
 ```
 

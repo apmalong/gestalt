@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -12,13 +11,6 @@ from gestalt.palettes import CONTEXT_GRAY, highlight
 WIDTHS = [390, 1280]
 
 SALES = pd.DataFrame({"region": ["West", "East", "North"], "sales": [20.0, 50.0, 35.0]})
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def bar_layer(chart: Any) -> dict[str, Any]:
@@ -97,7 +89,7 @@ def test_negative_values_grow_from_a_zero_rule_in_ink() -> None:
 def test_bars_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, Any], message: str
 ) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(gestalt.GestaltError, match=message):
         gestalt.bars(data, **fields)
 
 
@@ -122,7 +114,7 @@ def test_highlighted_bars_take_the_highlight_and_the_rest_context_gray(dark: boo
 
 
 def test_a_highlight_that_names_no_bar_is_refused() -> None:
-    with pytest.raises(ValueError, match="'Atlantis' is not one of them; pick from"):
+    with pytest.raises(gestalt.GestaltError, match="'Atlantis' is not one of them; pick from"):
         gestalt.bars(SALES, x="sales", y="region", highlight="Atlantis")
 
 

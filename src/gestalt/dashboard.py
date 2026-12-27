@@ -10,6 +10,8 @@ from typing import Any, cast
 import altair as alt
 
 from gestalt import layout
+from gestalt.errors import GestaltError
+from gestalt.field_names import names_a_field
 from gestalt.form import FORM_TAG, form_of, plain, verified
 from gestalt.label import readable
 from gestalt.palettes import BACKGROUND_COLORS, categorical
@@ -54,23 +56,23 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
     Form is checked at (ADR 0006).
     """
     if not parts:
-        raise ValueError("dashboard() arranges Forms: it was given none; pass at least one Form.")
+        raise GestaltError("dashboard() arranges Forms: it was given none; pass at least one Form.")
     sections = [_sections(part) for part in parts]
     for number, (part, held) in enumerate(zip(parts, sections, strict=True), start=1):
         if form_of(part) is None and held is None:
-            raise ValueError(
+            raise GestaltError(
                 f"dashboard() arranges Forms: part {number} is not a chart a Form or dashboard() "
                 "drew; draw it with a Form."
             )
         if held:
-            raise ValueError(
+            raise GestaltError(
                 f"dashboard() nests Sections one level deep: part {number} holds a Section of its "
                 "own; pass that Section's parts here instead."
             )
     backgrounds = [_background(part) for part in parts]
     for number, background in enumerate(backgrounds[1:], start=2):
         if background != backgrounds[0]:
-            raise ValueError(
+            raise GestaltError(
                 f"dashboard() draws for one background: part 1 was drawn for {backgrounds[0]} and "
                 f"part {number} for {background}; draw every part after the same use_theme()."
             )
@@ -140,7 +142,7 @@ def _all_drawings(chart: Any) -> Iterator[Any]:
 def _views(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
     """Each view of ``node`` that is not a concatenation, by its place in Vega-Lite's names
     (``concat_1_concat_0_``), as ``layout.shared_ranges`` names it."""
-    for key in ("vconcat", "hconcat", "concat"):
+    for key in layout.CONCATS:
         children = getattr(node, key, alt.Undefined)
         if isinstance(children, list):
             for i, child in enumerate(children):
@@ -159,16 +161,6 @@ def _drawings(node: Any) -> Iterator[Any]:
         yield from _drawings(spec)
 
 
-def _names_a_field(channel: alt.SchemaBase) -> bool:
-    """Whether ``channel`` encodes a field, given as one or in Altair's shorthand. It is read from
-    what the channel holds: Altair cannot write every channel apart from its chart, whose data
-    gives a field its type (#171)."""
-    if channel._kwds.get("field", alt.Undefined) is not alt.Undefined:
-        return True
-    shorthand = channel._kwds.get("shorthand")
-    return isinstance(shorthand, str) and "field" in alt.utils.parse_shorthand(shorthand)
-
-
 def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
     """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes a field:
     a fixed value, such as a frame's place at the plot's edge or a rule at zero, has none of its
@@ -177,7 +169,7 @@ def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
     encoded = (
         getattr(encoding, channel, alt.Undefined) if isinstance(encoding, alt.SchemaBase) else None
     )
-    if not isinstance(encoded, alt.SchemaBase) or not _names_a_field(encoded):
+    if not isinstance(encoded, alt.SchemaBase) or not names_a_field(encoded):
         return
     # Item access: on a channel, the attribute ``scale`` is Altair's method for setting it. A
     # channel object Altair built from a Spec holds no key it was not given.
@@ -268,7 +260,7 @@ def _fix_colors(
             fixed[(scale.field, json.dumps(value))], (value, color)
         )
         if color_first != color:
-            raise ValueError(
+            raise GestaltError(
                 f"dashboard() gives each value one color: {scale.field!r} values {first!r} and "
                 f"{value!r} share a color in one part and are told apart in a later one; put "
                 "the part that tells them apart first."
@@ -293,7 +285,7 @@ class _Palette:
         """Its first color not in ``taken``; refuses a field that has used every color."""
         free = [color for color in self.colors if color not in taken]
         if not free:
-            raise ValueError(
+            raise GestaltError(
                 f"dashboard() gives each value one color: {field!r} has more colored values "
                 f"across its parts than the {len(self.colors)} colors of the "
                 f"{'dark' if self.dark else 'light'} palette; color fewer values."
@@ -327,7 +319,7 @@ class _ColorScale:
 def _color_scales(chart: Any) -> Iterator[_ColorScale]:
     """Each color encoding in ``chart`` that names a color for each value of a field, in reading
     order: layers and stacked views in turn."""
-    for key in ("layer", "vconcat", "hconcat", "concat"):
+    for key in ("layer", *layout.CONCATS):
         views = getattr(chart, key, alt.Undefined)
         if isinstance(views, list):
             for view in views:

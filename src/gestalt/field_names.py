@@ -37,14 +37,27 @@ def escaped[C: TopLevel](chart: C) -> C:
     return copy
 
 
-def _properties(node: object) -> object:
+def properties(node: object) -> object:
     """What ``node`` holds: an Altair object's properties, or ``node`` itself."""
     return node._kwds if isinstance(node, alt.SchemaBase) else node
 
 
+def names_a_field(channel: alt.SchemaBase) -> bool:
+    """Whether ``channel`` encodes a field, given as one or in Altair's shorthand. It is read from
+    what the channel holds: Altair cannot write every channel apart from its chart, whose data
+    gives a field its type (#171)."""
+    held = properties(channel)
+    if not isinstance(held, dict):
+        return False
+    if held.get("field", alt.Undefined) is not alt.Undefined:
+        return True
+    shorthand = held.get("shorthand")
+    return isinstance(shorthand, str) and "field" in alt.utils.parse_shorthand(shorthand)
+
+
 def _columns(node: object) -> dict[str, pd.Series]:
     """Each column of every DataFrame ``node`` draws, wherever its layers keep them, by name."""
-    held = _properties(node)
+    held = properties(node)
     if isinstance(held, pd.DataFrame):
         return {str(name): held[name] for name in held.columns}
     children = held.values() if isinstance(held, dict) else held if isinstance(held, list) else []
@@ -54,32 +67,32 @@ def _columns(node: object) -> dict[str, pd.Series]:
 def _escape(node: object, escapes: dict[str, str], columns: dict[str, pd.Series]) -> None:
     """Write, in place, each column that ``node`` or anything in it reads as a field as its name
     in ``escapes``: a channel's shorthand becomes its field and type."""
-    properties = _properties(node)
-    if isinstance(properties, list):
-        for item in properties:
+    held = properties(node)
+    if isinstance(held, list):
+        for item in held:
             _escape(item, escapes, columns)
         return
-    if not isinstance(properties, dict):
+    if not isinstance(held, dict):
         return
     column = None
-    for key, value in list(properties.items()):
+    for key, value in list(held.items()):
         value = value.to_dict() if isinstance(value, alt.FieldName) else value
         if key == "shorthand" and (named := _named(value, escapes)) is not None:
             column, kind = named
-            properties["shorthand"] = alt.Undefined
-            properties["field"] = escapes[column]
-            if "type" in properties and properties["type"] is alt.Undefined:
-                properties["type"] = kind or field_type(columns[column])
+            held["shorthand"] = alt.Undefined
+            held["field"] = escapes[column]
+            if "type" in held and held["type"] is alt.Undefined:
+                held["type"] = kind or field_type(columns[column])
         elif key == "field" and isinstance(value, str) and value in escapes:
             column = value
-            properties["field"] = escapes[column]
+            held["field"] = escapes[column]
         elif key in _FIELD_LISTS and isinstance(value, list):
-            properties[key] = [escapes.get(v, v) if isinstance(v, str) else v for v in value]
+            held[key] = [escapes.get(v, v) if isinstance(v, str) else v for v in value]
         elif not isinstance(value, pd.DataFrame):
             _escape(value, escapes, columns)
     if column is not None and escapes[column] != column and isinstance(node, FieldChannelMixin):
-        _title_as_written(properties, column)
-        _sort_by_domain(properties)
+        _title_as_written(held, column)
+        _sort_by_domain(held)
 
 
 def _named(shorthand: object, escapes: dict[str, str]) -> tuple[str, str | None] | None:

@@ -6,6 +6,7 @@ from typing import Any, Literal, cast
 import altair as alt
 
 from gestalt.check import Problem, check
+from gestalt.errors import GestaltError
 from gestalt.field_names import escaped
 from gestalt.layout import FIT
 from gestalt.palettes import categorical
@@ -20,6 +21,10 @@ line (ADR 0013)."""
 
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
+HEIGHT = 300
+"""The height in px of a Form's plot drawn in one view, its width filling the container, so Forms
+of different kinds sit beside each other. gestalt's own choice: tall enough for five End labels to
+clear each other with room to spare, short enough to sit beside text."""
 
 
 SMALL_MULTIPLES_INSTEAD = (
@@ -43,7 +48,7 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
 ) -> C | F:
     """``chart`` if it passes ``check()`` at ``WIDTHS``; else ``fallback``, with a
     ``FallbackWarning`` that gives ``refusal`` and ``instead``, if the fallback passes; else a
-    ``ValueError`` with ``refusal``. Both messages end with what ``check()`` found."""
+    ``GestaltError`` with ``refusal``. Both messages end with what ``check()`` found."""
     problems = check(chart, widths=WIDTHS)
     if not problems:
         return chart
@@ -51,15 +56,15 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
     if fallback is not None and not check(fallback, widths=WIDTHS):
         warnings.warn(f"{found}. {instead}", FallbackWarning, stacklevel=3)
         return fallback
-    raise ValueError(f"{found}; change what it names.")
+    raise GestaltError(f"{found}; change what it names.")
 
 
 def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -> F:
     """``fallback``, for a chart that could not be drawn at all, with a ``FallbackWarning`` that
     gives ``refusal`` and ``instead``, if it passes ``check()`` at ``WIDTHS``; else a
-    ``ValueError`` with ``refusal`` alone (ADR 0006)."""
+    ``GestaltError`` with ``refusal`` alone (ADR 0006)."""
     if check(fallback, widths=WIDTHS):
-        raise ValueError(refusal)
+        raise GestaltError(refusal)
     warnings.warn(f"{refusal} {instead}", FallbackWarning, stacklevel=3)
     return fallback
 

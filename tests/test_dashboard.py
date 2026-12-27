@@ -66,7 +66,7 @@ def test_the_title_heads_the_whole_a_step_up_the_typographic_scale() -> None:
 
 def test_no_parts_is_refused() -> None:
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) arranges Forms: it was given none; pass at least one Form\.$",
     ):
         gestalt.dashboard()
@@ -77,7 +77,7 @@ def test_a_chart_no_form_drew_is_refused() -> None:
     by_hand = alt.Chart(LAST_MONTH).mark_bar().encode(x="Sales index", y="region")
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) arranges Forms: part 2 is not a chart a Form or dashboard\(\) drew; "
         r"draw it with a Form\.$",
     ):
@@ -119,7 +119,7 @@ def test_a_section_inside_a_section_is_refused() -> None:
     middle = gestalt.dashboard(EVERY_FORM["lines"](), inner)
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) nests Sections one level deep: part 2 holds a Section of its own; "
         r"pass that Section's parts here instead\.$",
     ):
@@ -147,7 +147,7 @@ def test_parts_drawn_for_different_backgrounds_are_refused() -> None:
     dark = EVERY_FORM["dots"]()
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) draws for one background: part 1 was drawn for light and part 2 "
         r"for dark; draw every part after the same use_theme\(\)\.$",
     ):
@@ -293,7 +293,7 @@ def test_values_highlighted_in_one_color_and_told_apart_later_are_refused() -> N
     trend = gestalt.lines(TREND, x="month", y="Sales index", series="region")
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) gives each value one color: 'region' values 'North' and 'South' "
         r"share a color in one part and are told apart in a later one; put the part that "
         r"tells them apart first\.$",
@@ -306,7 +306,7 @@ def test_more_colored_values_of_a_field_than_the_palette_holds_are_refused() -> 
     second = QUARTERS.assign(region=QUARTERS.region.map({"South": "D", "West": "E", "North": "F"}))
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) gives each value one color: 'region' has more colored values "
         r"across its parts than the 5 colors of the light palette; color fewer values\.$",
     ):
@@ -321,7 +321,7 @@ def test_a_background_changed_with_altair_is_named_by_its_color() -> None:
     red = EVERY_FORM["dots"]().configure(background="#ff0000")
 
     with pytest.raises(
-        ValueError,
+        gestalt.GestaltError,
         match=r"^dashboard\(\) draws for one background: part 1 was drawn for light and part 2 "
         r"for #ff0000; draw every part after the same use_theme\(\)\.$",
     ):

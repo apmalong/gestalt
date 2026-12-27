@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -68,13 +67,6 @@ TRIPS = pd.DataFrame(
         "line": ["Red"] * 17 + ["Blue"] * 17,
     }
 )
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def frames(spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -190,5 +182,5 @@ def test_data_a_histogram_cannot_draw_is_refused_with_the_rule_it_breaks(
     gestalt.use_theme()
     arguments: dict[str, Any] = {"data": TRIPS, "x": "minutes"} | kwargs
 
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(message)):
         gestalt.histogram(**arguments)

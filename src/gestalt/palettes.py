@@ -5,6 +5,8 @@ from typing import Literal
 
 import altair as alt
 
+from gestalt.errors import GestaltError
+
 Kind = Literal["categorical", "sequential", "diverging"]
 Background = Literal["light", "dark"]
 
@@ -23,7 +25,7 @@ class Palette:
 
     def __post_init__(self) -> None:
         if self.kind == "diverging" and len(self.colors) % 2 == 0:
-            raise ValueError(
+            raise GestaltError(
                 f"A diverging palette needs an odd number of colors, so one sits at its middle; "
                 f"{self.name!r} has {len(self.colors)}."
             )
@@ -200,5 +202,5 @@ def band_colors(ranges: int, dark: bool = False) -> list[str]:
     """
     stops = bands(dark).colors
     if not 1 <= ranges <= len(stops):
-        raise ValueError(f"There are {len(stops)} bands; got {ranges} ranges.")
+        raise GestaltError(f"There are {len(stops)} bands; got {ranges} ranges.")
     return [stops[-1], *reversed(stops[: ranges - 1])]

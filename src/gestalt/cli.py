@@ -36,9 +36,10 @@ import vl_convert
 import gestalt
 from gestalt import layout
 from gestalt.check import Problem
+from gestalt.errors import GestaltError
 from gestalt.fields import Value, as_drawn, field_type
 from gestalt.form import WIDTHS, named
-from gestalt.theme import TopLevel
+from gestalt.theme import DARK_THEME_NAME, THEME_NAME, TopLevel
 
 Form = Callable[..., alt.TopLevelMixin]
 
@@ -60,7 +61,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``gestalt`` command with ``argv`` (``sys.argv[1:]`` when ``None``)."""
     arguments = vars(parser().parse_args(argv))
     run: Callable[[dict[str, Any]], int] = arguments.pop("run")
-    return run(arguments)
+    try:
+        return run(arguments)
+    except GestaltError as refusal:
+        _write(sys.stderr, str(refusal))
+        return REFUSED
 
 
 def _draw(arguments: dict[str, Any]) -> int:
@@ -73,19 +78,14 @@ def _draw(arguments: dict[str, Any]) -> int:
         raw = sys.stdin.buffer.read() if name is None else Path(name).read_bytes()
     except OSError as error:
         command.error(f"cannot read {name}: {error.strerror}")
-    active = alt.theme.active
-    gestalt.use_theme(dark=dark)
-    try:
-        data = _read_table(raw, name)
-        typed = _typed(form, arguments, data)
-        with warnings.catch_warnings(record=True) as warned:
-            warnings.simplefilter("always")
-            drawn = form(data, **typed).to_dict()
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
-    finally:
-        alt.theme.enable(active)
+    data = _read_table(raw, name)
+    typed = _typed(form, arguments, data)
+    with (
+        alt.theme.enable(DARK_THEME_NAME if dark else THEME_NAME),
+        warnings.catch_warnings(record=True) as warned,
+    ):
+        warnings.simplefilter("always")
+        drawn = form(data, **typed).to_dict()
     for warning in warned:
         _write(sys.stderr, str(warning.message))
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
@@ -98,17 +98,11 @@ def _check(arguments: dict[str, Any]) -> int:
     are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
     was checked at them, where ``check()`` alone measures at one width."""
     raw = sys.stdin.buffer.read()
-    active = alt.theme.active
-    alt.theme.enable("none")  # the Spec carries its own look: measure it as written
-    try:
-        chart = alt.Chart.from_dict(_spec(raw, _Source("gestalt check reads a Spec on stdin")))
-        widths = arguments["widths"] or WIDTHS
-        problems = _drawn("check", lambda: gestalt.check(chart, widths))
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
-    finally:
-        alt.theme.enable(active)
+    reads = "gestalt check reads a Spec on stdin"
+    chart = alt.Chart.from_dict(_spec(raw, _Source(reads)))
+    widths = arguments["widths"] or WIDTHS
+    with alt.theme.enable("none"):  # the Spec carries its own look: measure it as written
+        problems = _drawn(reads, lambda: gestalt.check(chart, widths))
     for problem in problems:
         _write(sys.stderr, _found(problem))
     if problems:
@@ -129,20 +123,17 @@ def _dashboard(arguments: dict[str, Any]) -> int:
         files = [(name, Path(name).read_bytes()) for name in names]
     except OSError as error:
         command.error(f"cannot read {error.filename}: {error.strerror}")
-    active = alt.theme.active
-    alt.theme.enable("none")  # each Spec carries its own look
-    try:
-        specs = (
-            [_spec(raw, _file(name)) for name, raw in files]
-            if files
-            else _specs_on_stdin(sys.stdin.buffer.read())
+    specs = (
+        [_spec(raw, _file(name)) for name, raw in files]
+        if files
+        else _specs_on_stdin(sys.stdin.buffer.read())
+    )
+    parts = [_chart(spec) for spec in specs]
+    reads = "gestalt dashboard reads Specs" + ("" if files else " on stdin")
+    with alt.theme.enable("none"):  # each Spec carries its own look
+        drawn = _drawn(
+            reads, lambda: gestalt.dashboard(*parts, title=arguments["title"]).to_dict(), it="them"
         )
-        drawn = gestalt.dashboard(*map(_chart, specs), title=arguments["title"]).to_dict()
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
-    finally:
-        alt.theme.enable(active)
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
     return 0
 
@@ -153,7 +144,7 @@ def _specs_on_stdin(raw: bytes) -> list[dict[str, Any]]:
     refusal = "gestalt dashboard reads Specs on stdin"
     lines = [(number, line) for number, line in enumerate(raw.splitlines(), 1) if line.strip()]
     if not lines:
-        raise ValueError(f"{refusal}: stdin was empty; pipe a Spec in.")
+        raise GestaltError(f"{refusal}: stdin was empty; pipe a Spec in.")
     return [_spec(line, _Source(refusal, it=f"line {number}")) for number, line in lines]
 
 
@@ -206,30 +197,28 @@ def _render(arguments: dict[str, Any]) -> int:
     as ``check`` measures it (``layout.fitted``): whole, axes and legend included, if it is a
     single view or layer or a stack that asks to fit; any other combined chart has each part fill a
     container that wide. Any other chart is drawn at its own size."""
-    try:
-        spec = _spec(sys.stdin.buffer.read(), _Source("gestalt render reads a Spec on stdin"))
-        if layout.fills_container(spec):
-            spec = layout.fitted(spec, arguments["width"])
-        drawing = _drawn("render", lambda: _RENDERERS[arguments["format"]](spec))
-    except ValueError as refusal:
-        _write(sys.stderr, str(refusal))
-        return REFUSED
+    reads = "gestalt render reads a Spec on stdin"
+    spec = _spec(sys.stdin.buffer.read(), _Source(reads))
+    if layout.fills_container(spec):
+        spec = layout.fitted(spec, arguments["width"])
+    drawing = _drawn(reads, lambda: _RENDERERS[arguments["format"]](spec))
     sys.stdout.buffer.write(drawing)
     sys.stdout.flush()
     return 0
 
 
-def _drawn[T](command: str, draw: Callable[[], T]) -> T:
+def _drawn[T](reads: str, draw: Callable[[], T], it: str = "it") -> T:
     """What ``draw`` returns; a Spec vl-convert cannot draw (such as one whose expression does not
-    parse) is refused with vl-convert's own reason."""
+    parse) is refused with vl-convert's own reason, after what the Command ``reads``."""
     try:
         return draw()
+    except GestaltError:
+        raise
     except ValueError as failure:  # vl-convert's errors, a header line then Vega's reason
         lines = [line.strip() for line in str(failure).splitlines() if line.strip()]
         reason = lines[1] if len(lines) > 1 else lines[0] if lines else "no reason given"
-        raise ValueError(
-            f"gestalt {command} reads a Spec on stdin: vl-convert cannot draw it ({reason}); "
-            "fix the Spec."
+        raise GestaltError(
+            f"{reads}: vl-convert cannot draw {it} ({reason}); fix the Spec."
         ) from None
 
 
@@ -257,19 +246,19 @@ def _spec(raw: bytes, source: _Source) -> dict[str, Any]:
     """The Spec ``raw`` holds, read from ``source``."""
     reads, advice, it = source.reads, source.advice, source.it
     if not raw.strip():
-        raise ValueError(f"{reads}: {source.empty}")
+        raise GestaltError(f"{reads}: {source.empty}")
     try:
         spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"))  # a chart's schema: an object
     except ValueError:  # UnicodeDecodeError included
-        raise ValueError(f"{reads}: {it} is not JSON; {advice}") from None
+        raise GestaltError(f"{reads}: {it} is not JSON; {advice}") from None
     try:
         alt.Chart.from_dict(spec)  # any top-level chart: layer, facet…
     except Exception:  # Altair's schema errors share no narrower class
-        raise ValueError(
+        raise GestaltError(
             f"{reads}: {it} is not a whole Vega-Lite chart, its data included; {advice}"
         ) from None
     if _loads(spec):
-        raise ValueError(f"{reads}: {it} loads from a URL; {advice}")
+        raise GestaltError(f"{reads}: {it} loads from a URL; {advice}")
     return spec
 
 
@@ -378,7 +367,7 @@ def _read_table(raw: bytes, name: str | None) -> pd.DataFrame:
     where = "on stdin" if name is None else f"from {name}"
     refusal = f"gestalt reads a {kind} table {where}"
     if not raw.strip():
-        raise ValueError(
+        raise GestaltError(
             f"{refusal}: stdin was empty; pipe a table in."
             if name is None
             else f"{refusal}: the file is empty; write a table to it."
@@ -399,7 +388,7 @@ def _text(raw: bytes, refusal: str) -> str:
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise ValueError(
+        raise GestaltError(
             f"{refusal} in UTF-8: it holds bytes that are not UTF-8; save the table as UTF-8."
         ) from None
 
@@ -412,7 +401,7 @@ def _read_csv(raw: bytes, refusal: str) -> pd.DataFrame:
             warnings.simplefilter("error", pd.errors.ParserWarning)
             return pd.read_csv(io.StringIO(text), index_col=False)
     except (pd.errors.ParserError, pd.errors.ParserWarning):
-        raise ValueError(
+        raise GestaltError(
             f"{refusal}: a row holds more fields than the header names; fix the table."
         ) from None
 
@@ -424,18 +413,18 @@ def _read_json(raw: bytes, refusal: str) -> pd.DataFrame:
     lines = text.lstrip()[:1] == "{"
     try:
         table = pd.read_json(io.StringIO(text), lines=lines, dtype=False, convert_dates=False)
-        records = all(isinstance(name, str) for name in table.columns)  # scalars get number names
     except ValueError:
-        records = False
-    if not records:
-        raise ValueError(
+        table = None
+    # Scalars get numbers for column names.
+    if table is None or not all(isinstance(name, str) for name in table.columns):
+        raise GestaltError(
             f"{refusal}: it is neither an array of records nor one record per line; fix the table."
         )
     if table.empty:
-        raise ValueError(f"{refusal}: it holds no records; give it at least one.")
+        raise GestaltError(f"{refusal}: it holds no records; give it at least one.")
     for name in table.columns:
         if table[name].map(lambda value: isinstance(value, dict | list)).any():
-            raise ValueError(
+            raise GestaltError(
                 f"{refusal}: a value in {name!r} is an object or a list; flatten the records to "
                 "one value per field."
             )
@@ -448,11 +437,11 @@ def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
     try:
         table = pd.read_parquet(io.BytesIO(raw), engine="pyarrow")
     except ImportError:
-        raise ValueError(
+        raise GestaltError(
             f"{refusal}: pyarrow is not installed; install the extra: {_INSTALL_PARQUET}"
         ) from None
     except (ValueError, OSError):
-        raise ValueError(
+        raise GestaltError(
             f"{refusal}: it is not a Parquet file pyarrow can read; fix the file."
         ) from None
     return as_drawn(table)

@@ -35,7 +35,7 @@ gestalt.use_theme()  # or use_theme(dark=True) for a dark background
 gestalt.lines(df, x="month", y="sales", series="region")
 ```
 
-Each Form (`lines`, `bars`, `dots`, `scatter`, `slope`, `histogram` and `bullet`) takes a pandas DataFrame and the names of its columns. Before it returns, it draws the chart and runs `check()` on it at a phone's and a desktop's width. When the data defeats it, it draws a Fallback that passes and says why with a `FallbackWarning`, or refuses with a `ValueError`.
+Each Form (`lines`, `bars`, `dots`, `scatter`, `slope`, `histogram` and `bullet`) takes a pandas DataFrame and the names of its columns. Before it returns, it draws the chart and runs `check()` on it at a phone's and a desktop's width. When the data defeats it, it draws a Fallback that passes and says why with a `FallbackWarning`, or refuses with a `GestaltError`.
 
 `gestalt.dashboard(trend, latest, title="Sales")` shows several Forms together as one chart, most important first, and checks the whole.
 

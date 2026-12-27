@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 import gestalt
-from gestalt.cli import forms
+from gestalt.cli import forms, main
 from gestalt.palettes import BACKGROUND_COLORS
 
 COMMAND = shutil.which("gestalt", path=str(Path(sys.executable).parent))
@@ -259,7 +259,7 @@ def test_a_value_that_matches_nothing_gets_the_forms_own_refusal() -> None:
 
     assert (refused.returncode, refused.stdout) == (1, "")
     table = pd.read_csv(io.StringIO(YEARS))
-    with pytest.raises(ValueError) as api:
+    with pytest.raises(gestalt.GestaltError) as api:
         gestalt.dots(table, "sales", "region", series="year", highlight=2030)
     assert refused.stderr == f"{api.value}\n"
 
@@ -271,7 +271,7 @@ def test_a_date_that_matches_nothing_gets_the_forms_own_refusal() -> None:
 
     assert (refused.returncode, refused.stdout) == (1, "")
     table = pd.read_csv(io.StringIO(months), parse_dates=["month"])
-    with pytest.raises(ValueError) as api:
+    with pytest.raises(gestalt.GestaltError) as api:
         gestalt.bars(table, "month", "sales", highlight=pd.Timestamp("2030-01-01"))
     assert refused.stderr == f"{api.value}\n"
 
@@ -851,3 +851,33 @@ def test_dashboard_refuses_a_file_that_holds_no_spec_it_can_use(
 
     assert (refused.returncode, refused.stdout) == (1, "")
     assert refused.stderr == f"gestalt dashboard reads a Spec from {given}: {reason}\n"
+
+
+def test_dashboard_refuses_a_forms_spec_that_cannot_be_drawn() -> None:
+    drawn = gestalt.bars(pd.read_csv(io.StringIO(LATEST)), "sales", "region").to_dict()
+    drawn["transform"] = [{"filter": "datum.sales >"}]
+
+    refused = gestalt_command("dashboard", stdin=json.dumps(drawn))
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr.startswith(
+        "gestalt dashboard reads Specs on stdin: vl-convert cannot draw them ("
+    )
+    assert refused.stderr.endswith("); fix the Spec.\n") and refused.stderr.count("\n") == 1
+
+
+def test_an_error_that_is_no_refusal_is_not_reported_as_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(data: pd.DataFrame, x: str, y: str) -> None:
+        raise ValueError("a bug in the Form")
+
+    monkeypatch.setattr(gestalt, "lines", broken)
+    table = tmp_path / "sales.csv"
+    table.write_text(SALES, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="a bug in the Form"):
+        main(["lines", "--x", "quarter", "--y", "sales", str(table)])
+
+    assert capsys.readouterr().err == ""
+    assert alt.theme.active == "default"
