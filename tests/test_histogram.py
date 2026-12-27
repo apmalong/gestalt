@@ -97,6 +97,44 @@ def test_a_middle_half_of_one_value_falls_back_to_sturges() -> None:
     assert [end - start for start, end, _ in bins(gestalt.histogram(values, x="n"))] == [2] * 3
 
 
+@pytest.mark.parametrize("power", [-300, -13, -11, 11, 300])
+def test_the_same_values_at_another_scale_draw_the_same_bins(power: int) -> None:
+    gestalt.use_theme()
+    values = [2.6, 3.1, 3.9, 4.2, 4.4, 4.8, 5.1, 5.3, 5.7, 6.4, 7.7]
+
+    def scaled(by: int) -> list[tuple[float, float, int]]:
+        column = pd.DataFrame({"v": [float(f"{value}e{by}") for value in values]})
+        return bins(gestalt.histogram(column, x="v"))
+
+    ones = scaled(0)
+    assert len(ones) > 1
+    assert scaled(power) == [
+        (float(f"{start}e{power}"), float(f"{end}e{power}"), count) for start, end, count in ones
+    ]
+
+
+@pytest.mark.parametrize("values", [[0.3, 0.1 + 0.2], [1e15, 1e15 + 0.125], [-1.0, -1.0 + 2e-16]])
+def test_values_apart_only_by_float_noise_draw_bins_with_a_width(values: list[float]) -> None:
+    gestalt.use_theme()
+
+    drawn = bins(gestalt.histogram(pd.DataFrame({"v": values * 5}), x="v"))
+
+    assert sum(count for _, _, count in drawn) == 10
+    assert all(start < end for start, end, _ in drawn)
+
+
+def test_the_frame_starts_at_the_first_bar_when_the_smallest_value_is_an_edge() -> None:
+    gestalt.use_theme()
+    # 0.3 / 0.1 is 2.9999999999999996 in floats, which would add an empty bin at 0.2.
+    values = pd.DataFrame({"v": [0.3, 0.42, 0.45, 0.51, 0.55, 0.58, 0.61, 0.74] * 2})
+
+    chart = gestalt.histogram(values, x="v")
+
+    (bar,) = [layer for layer in chart.to_dict()["layer"] if layer["mark"]["type"] == "bar"]
+    assert bins(chart)[0][:2] == (0.3, 0.4)
+    assert bar["encoding"]["x"]["scale"]["domain"][0] == 0.3
+
+
 def test_missing_values_are_left_out() -> None:
     gestalt.use_theme()
     values = pd.DataFrame({"minutes": [*range(1, 101), None]})
