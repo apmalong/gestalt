@@ -1,20 +1,26 @@
-"""What a Form reads from the columns it is given: their types, their order, whether it can
-draw them at all, and which of their values ``highlight=`` puts in Focus."""
+"""What a Form reads from the table it is given: the columns it draws, their types, their order,
+whether it can draw them at all, and which of their values ``highlight=`` puts in Focus."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date
+from decimal import Decimal
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
 from pandas.api import types
 
 FieldType = Literal["temporal", "quantitative", "nominal"]
-Value = str | int | float | bool | datetime
-"""One value of a column, as a Form's ``highlight=`` names it (a date as a ``pd.Timestamp``)."""
+Value = str | int | float | bool | date | Decimal
+"""One value of a column, as a Form's ``highlight=`` names it (a date as a ``date``,
+``datetime`` or ``pd.Timestamp``)."""
 
 
-def require_columns(form: str, data: pd.DataFrame, fields: list[str]) -> None:
-    """Refuse a field that is not a column of ``data``, or whose name holds a backslash."""
+def drawn_columns(form: str, data: pd.DataFrame, fields: list[str]) -> pd.DataFrame:
+    """The columns of ``data`` that ``form`` draws, its ``fields``, read ``as_drawn``: a Spec holds
+    no other column, so one no chart asked for can neither break it nor travel in it (ADR 0015).
+    A field that is not a column of ``data``, whose name holds a backslash, or whose values a Spec
+    cannot hold is refused."""
     for field in fields:
         if field not in data.columns:
             columns = ", ".join(map(str, data.columns))
@@ -26,6 +32,42 @@ def require_columns(form: str, data: pd.DataFrame, fields: list[str]) -> None:
                 f"{form}() draws columns of the data: {field!r} holds a backslash, which "
                 "Vega-Lite cannot read in a column name; rename the column."
             )
+    drawn = as_drawn(data[list(dict.fromkeys(fields))])
+    for field in drawn.columns:
+        unreadable = _unreadable(drawn[field])
+        if unreadable is not None:
+            raise ValueError(
+                f"{form}() draws text, numbers and dates: {field!r} holds a value of type "
+                f"{unreadable}; convert it to one of them."
+            )
+    return drawn
+
+
+def as_drawn(data: pd.DataFrame) -> pd.DataFrame:
+    """``data`` with each column of Python dates or datetimes read as pandas dates, and each of
+    ``Decimal`` as floats: databases and Parquet give both, and pandas holds them as objects,
+    whose type a Form cannot tell."""
+    read = data.copy()
+    for name in data.columns:
+        kind = types.infer_dtype(data[name])
+        if kind in ("date", "datetime"):
+            read[name] = pd.to_datetime(data[name])
+        elif kind == "decimal":
+            read[name] = data[name].astype(float)
+    return read
+
+
+def _unreadable(column: pd.Series) -> str | None:
+    """The type of the first value of ``column`` that a Spec's JSON has no way to write, or
+    ``None`` when it can write them all."""
+    if isinstance(column.dtype, pd.CategoricalDtype):
+        column = pd.Series(column.cat.categories)
+    if types.is_numeric_dtype(column) or types.is_datetime64_any_dtype(column):
+        return None
+    if isinstance(column.dtype, pd.StringDtype):
+        return None
+    written = (str, int, float, np.number, np.bool_)
+    return next((type(v).__name__ for v in column.dropna() if not isinstance(v, written)), None)
 
 
 def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
@@ -99,16 +141,26 @@ def highlighted(
         if isinstance(highlight, Sequence) and not isinstance(highlight, str)
         else [highlight]
     )
-    wanted = [v.item() if hasattr(v, "item") else v for v in given]  # numpy scalars, as Python
+    wanted = [_as_held(value) for value in given]
     if not wanted:
         raise ValueError(f"{form}() highlights values of {field!r}: the list is empty; name one.")
-    for value in wanted:
+    for named, value in zip(given, wanted, strict=True):
         if value not in values:
             raise ValueError(
-                f"{form}() highlights values of {field!r}: {value!r} is not one of them; "
+                f"{form}() highlights values of {field!r}: {named!r} is not one of them; "
                 f"pick from {', '.join(map(str, values))}."
             )
     return [value for value in values if value in wanted]
+
+
+def _as_held(value: Any) -> Any:
+    """``value`` as a column ``as_drawn`` holds it: a date alone at midnight, a ``Decimal`` as a
+    float, a numpy scalar as Python's own."""
+    if type(value) is date:
+        return pd.Timestamp(value)
+    if isinstance(value, Decimal):
+        return float(value)
+    return value.item() if hasattr(value, "item") else value
 
 
 def by_median(data: pd.DataFrame, names: str, values: str) -> list[Any]:

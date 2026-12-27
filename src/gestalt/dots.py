@@ -10,9 +10,9 @@ from gestalt.fields import (
     Value,
     by_median,
     categories,
+    drawn_columns,
     field_type,
     highlighted,
-    require_columns,
     require_numbers,
     require_one_row_per,
     require_series,
@@ -77,7 +77,7 @@ def dots(
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
     so is a series column holding missing values, since a series is named by its value.
     """
-    require_columns("dots", data, [x, y] if series is None else [x, y, series])
+    data = drawn_columns("dots", data, [x, y] if series is None else [x, y, series])
     require_series("dots", series, small_multiples=small_multiples)
     require_series_values("dots", data, series)
     _require_names_on_y(data, x, y)

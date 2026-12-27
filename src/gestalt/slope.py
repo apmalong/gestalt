@@ -10,9 +10,9 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    drawn_columns,
     field_type,
     highlighted,
-    require_columns,
     require_numbers,
     require_one_row_per,
     require_series_values,
@@ -65,7 +65,7 @@ def slope(
 
     A series column holding missing values is refused, since a series is named by its value.
     """
-    require_columns("slope", data, [x, y, series])
+    data = drawn_columns("slope", data, [x, y, series])
     require_series_values("slope", data, series)
     points = _points(data[x])
     if len(points) != 2:

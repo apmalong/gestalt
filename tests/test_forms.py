@@ -3,7 +3,10 @@
 import inspect
 import re
 from collections.abc import Callable
+from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import altair as alt
 import pandas as pd
@@ -217,3 +220,107 @@ def test_a_highlight_without_a_series_is_refused_in_one_wording(form: str) -> No
 
     with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
         getattr(gestalt, form)(TABLE, *POSITIONAL[form], highlight="x")
+
+
+class Undrawn(Names):
+    """Each table with a column more, which no call draws and no Spec can hold."""
+
+    def of(self, table: pd.DataFrame) -> pd.DataFrame:
+        opened: list[Any] = [time(9, 30)] * len(table)
+        return super().of(table).assign(opened=opened)
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_chart_holds_only_the_columns_it_draws(call: str) -> None:
+    drawn = CALLS[call](Undrawn(renamed=False)).to_dict()
+
+    assert drawn == CALLS[call](Names(renamed=False)).to_dict()
+
+
+DAYS = [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+PRICES = [Decimal("3.10"), Decimal("5.25"), Decimal("4.50")]
+AS_A_DATABASE_GIVES = pd.DataFrame({"day": DAYS, "price": PRICES})
+AS_PANDAS_HOLDS = pd.DataFrame({"day": pd.to_datetime(DAYS), "price": [3.1, 5.25, 4.5]})
+
+
+@pytest.mark.parametrize("form", [gestalt.lines, gestalt.bars])
+def test_python_dates_and_decimals_draw_as_dates_and_numbers(form: Callable[..., Any]) -> None:
+    drawn = form(AS_A_DATABASE_GIVES, "day", "price").to_dict()
+
+    assert drawn == form(AS_PANDAS_HOLDS, "day", "price").to_dict()
+
+
+def test_a_missing_decimal_is_a_missing_number() -> None:
+    decimals = pd.DataFrame({"day": DAYS, "price": [Decimal("3.10"), None, Decimal("4.50")]})
+    floats = pd.DataFrame({"day": pd.to_datetime(DAYS), "price": [3.1, None, 4.5]})
+
+    drawn = gestalt.lines(decimals, "day", "price").to_dict()
+
+    assert drawn == gestalt.lines(floats, "day", "price").to_dict()
+
+
+@pytest.mark.parametrize("data", [AS_A_DATABASE_GIVES, AS_PANDAS_HOLDS], ids=["dates", "pandas"])
+def test_highlight_takes_a_python_date(data: pd.DataFrame) -> None:
+    drawn = gestalt.bars(data, "day", "price", highlight=date(2026, 2, 1)).to_dict()
+
+    expected = gestalt.bars(AS_PANDAS_HOLDS, "day", "price", highlight=pd.Timestamp("2026-02-01"))
+    assert drawn == expected.to_dict()
+
+
+def test_a_form_leaves_the_table_it_is_given_as_it_was() -> None:
+    table = AS_A_DATABASE_GIVES.copy()
+
+    gestalt.lines(table, "day", "price")
+
+    pd.testing.assert_frame_equal(table, AS_A_DATABASE_GIVES)
+
+
+def test_python_datetimes_draw_as_dates() -> None:
+    moments = pd.Series([datetime(day.year, day.month, day.day) for day in DAYS], dtype=object)
+
+    drawn = gestalt.lines(AS_PANDAS_HOLDS.assign(day=moments), "day", "price").to_dict()
+
+    assert drawn == gestalt.lines(AS_PANDAS_HOLDS, "day", "price").to_dict()
+
+
+RATES = pd.DataFrame({"x": [1, 2] * 2, "y": [1.0, 3.0, 2.0, 5.0], "rate": [3.1, 3.1, 4.25, 4.25]})
+
+
+def test_highlight_takes_a_decimal() -> None:
+    decimals = RATES.assign(rate=pd.Series([Decimal(str(rate)) for rate in RATES["rate"]]))
+
+    drawn = gestalt.lines(decimals, "x", "y", series="rate", highlight=Decimal("3.10"))
+
+    expected = gestalt.lines(RATES, "x", "y", series="rate", highlight=3.1)
+    assert drawn.to_dict() == expected.to_dict()
+
+
+def test_a_highlight_that_matches_nothing_is_refused_as_it_was_given() -> None:
+    with pytest.raises(ValueError, match=r"datetime\.date\(2030, 1, 1\) is not one of them"):
+        gestalt.bars(AS_A_DATABASE_GIVES, "day", "price", highlight=date(2030, 1, 1))
+
+
+@pytest.mark.parametrize(
+    ("held", "kind"),
+    [
+        ([time(9), time(10), time(11)], "time"),
+        ([UUID(int=1), UUID(int=2), UUID(int=3)], "UUID"),
+        ([b"a", b"b", None], "bytes"),
+        ([Decimal(1), 2, 3], "Decimal"),
+        (pd.to_timedelta([1, 2, 3], unit="h"), "Timedelta"),
+        (pd.Categorical(DAYS), "date"),
+        (pd.cut([1, 5, 9], 3), "Interval"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+@pytest.mark.parametrize("form", [gestalt.lines, gestalt.bars])
+def test_a_drawn_column_a_spec_cannot_hold_is_refused_by_name(
+    form: Callable[..., Any], held: Any, kind: str
+) -> None:
+    refusal = (
+        rf"{form.__name__}\(\) draws text, numbers and dates: 'key' holds a value of type {kind}; "
+        "convert it to one of them"
+    )
+
+    with pytest.raises(ValueError, match=refusal):
+        form(pd.DataFrame({"key": held, "price": [3.1, 5.25, 4.5]}), "key", "price")

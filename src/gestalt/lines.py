@@ -11,9 +11,9 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    drawn_columns,
     field_type,
     highlighted,
-    require_columns,
     require_numbers,
     require_one_row_per,
     require_series,
@@ -108,7 +108,7 @@ def lines(
     ADR 0004): its slopes read steeper than they are. It is only a warning, and a chart drawn
     wider than banked never raises it. Small multiples are not banked.
     """
-    require_columns("lines", data, [x, y] if series is None else [x, y, series])
+    data = drawn_columns("lines", data, [x, y] if series is None else [x, y, series])
     require_series("lines", series, highlight=highlight)
     require_series_values("lines", data, series)
     data = data.reset_index(drop=True)
