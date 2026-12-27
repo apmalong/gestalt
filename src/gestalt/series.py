@@ -1,15 +1,24 @@
-"""What the Forms that tell series apart by color share: the Focus, and each series' color."""
+"""What the Forms that tell series apart by color share: the Focus, each series' color, and what
+they draw when there are more series than colors."""
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import altair as alt
 import pandas as pd
 
-from gestalt.fields import categories, field_type
-from gestalt.palettes import CONTEXT_GRAY, categorical
-from gestalt.palettes import highlight as highlight_color
-from gestalt.theme import INK, active_background
+from gestalt.fields import FormName, categories, field_type
+from gestalt.form import (
+    SMALL_MULTIPLES_INSTEAD,
+    checked,
+    fallen_back,
+    finished,
+    require_colors,
+    too_many_colors,
+)
+from gestalt.palettes import CONTEXT_GRAY
+from gestalt.theme import active_look
 
 FOCUS = "gestalt_focus"
 """The data column that marks each row in Focus."""
@@ -39,7 +48,7 @@ def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
     its ``FOCUS`` column. Each value's color is named on a scale of ``field``, so a Dashboard
     can find it and keep it one color across its parts (ADR 0013); dates, which a scale of names
     cannot match, are drawn by the ``FOCUS`` mark instead."""
-    strong = highlight_color(active_background() == "dark")
+    strong = active_look().highlight
     if field_type(data[field]) == "temporal":
         return alt.condition(f"datum.{FOCUS}", alt.value(strong), alt.value(CONTEXT_GRAY))
     values = [v.item() if hasattr(v, "item") else v for v in categories(data[field])]
@@ -54,18 +63,44 @@ def focus_color(data: pd.DataFrame, field: str, focus: list[Any]) -> Any:
     )
 
 
+def told_apart(
+    form: FormName,
+    series: str,
+    order: list[Any],
+    focus: list[Any] | None,
+    title: str | None,
+    kind: str,
+    together: Callable[[dict[str, Any]], alt.LayerChart],
+    apart: Callable[[], alt.VConcatChart],
+) -> alt.LayerChart | alt.VConcatChart:
+    """The values of ``series`` told apart by color in one view, a chart of ``kind``: ``together``
+    draws it, given the color encoding, whose legend follows ``order``. More series than the
+    palette has colors are drawn ``apart``, as small multiples, with a ``FallbackWarning`` (ADR
+    0006, 0007)."""
+    if focus is not None:
+        require_colors(form, focus)
+        colored = [name for name in order if name in focus]
+    else:
+        colored = order
+        refusal = too_many_colors(form, order)
+        if refusal is not None:
+            return fallen_back(finished(apart(), title, form), refusal, SMALL_MULTIPLES_INSTEAD)
+    color = series_color(series, order, colored)
+    return checked(form, together({"color": color}), title, kind)
+
+
 def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
     """The color of each series of ``field``: those in ``colored`` take the categorical colors
     in turn, the rest of ``order`` Context gray, and a legend above the plot names the colored
     ones in that order, so legend and marks read alike (Huestegge & Philipp, 2011)."""
-    background = active_background()
-    palette = dict(zip(colored, categorical(background == "dark").colors, strict=False))
+    look = active_look()
+    palette = dict(zip(colored, look.colors, strict=False))
     legend = alt.Legend(
         orient="top",
         direction="horizontal",
         title=None,
         values=colored,
-        labelColor=INK[background],
+        labelColor=look.ink,
     )
     return alt.Color(
         field,

@@ -8,8 +8,7 @@ from coloraide import Color
 
 from gestalt import layout
 from gestalt.check import MIN_TEXT_CONTRAST
-from gestalt.palettes import BACKGROUND_COLORS
-from gestalt.theme import SPACING, active_background, themed
+from gestalt.theme import SPACING, active_look, themed
 
 LABEL_GAP = SPACING[0]
 """Space between a line's last point and its name, in px: the smallest step of the Spacing scale,
@@ -34,7 +33,7 @@ def with_end_labels(
     made darker on light or lighter on dark until it reads as text: 4.5:1 against the background
     (ADR 0005).
     """
-    background = BACKGROUND_COLORS[active_background()]
+    background = active_look().paper
     names = points.transform_filter(f"datum.{LAST}")
     names.mark = alt.MarkDef(type="text", align="left", baseline="middle", dx=LABEL_GAP)
     names.encoding = alt.FacetedEncoding.from_dict(

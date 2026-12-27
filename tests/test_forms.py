@@ -2,9 +2,12 @@
 
 import inspect
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from datetime import date, datetime, time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -459,3 +462,30 @@ def test_lines_refuses_a_series_of_dates_that_is_its_own_x(options: dict[str, An
 
     with pytest.raises(gestalt.GestaltError, match=refusal):
         gestalt.lines(AS_PANDAS_HOLDS, "day", "price", series="day", **options)
+
+
+WARNS = """
+import sys, warnings
+from pathlib import Path
+sys.path.insert(0, {source!r})
+import gestalt, pandas as pd
+
+assert Path(gestalt.__file__).is_relative_to({source!r})
+many = pd.DataFrame(
+    [(i, i + j, str(j)) for i in range(3) for j in range(8)], columns=["x", "y", "s"]
+)
+with warnings.catch_warnings(record=True) as warned:
+    warnings.simplefilter("always")
+    gestalt.scatter(many, "x", "y", series="s")
+print(warned[0].filename)
+"""
+
+
+def test_a_warning_names_the_callers_file_however_gestalt_was_imported(tmp_path: Path) -> None:
+    source = Path(gestalt.__file__).parents[1].as_posix()  # forward slashes on Windows too
+    script = tmp_path / "caller.py"
+    script.write_text(WARNS.format(source=source), encoding="utf-8")
+
+    ran = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
+
+    assert ran.stdout.strip() == str(script)

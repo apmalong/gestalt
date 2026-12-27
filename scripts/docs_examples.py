@@ -32,7 +32,7 @@ from gestalt.form import WIDTHS
 from gestalt.palettes import (
     Palette,
 )
-from gestalt.theme import INK, active_background
+from gestalt.theme import active_look
 
 TABLEAU10 = Palette(
     name="tableau10",
@@ -267,7 +267,7 @@ def names_by_hand() -> alt.LayerChart:
         quarterly_lines()
         .transform_filter("datum.last")
         .mark_text(align="left", dx=4)
-        .encode(text="region:N", color=alt.value(INK[active_background()]))
+        .encode(text="region:N", color=alt.value(active_look().ink))
     )
     result: alt.LayerChart = lines + names
     return result

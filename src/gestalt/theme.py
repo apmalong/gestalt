@@ -7,6 +7,7 @@ Okabe & Ito, viridis and ColorBrewer: categories and quantities get color-blind-
 default (ADR 0001).
 """
 
+from dataclasses import dataclass
 from functools import partial
 from typing import cast
 
@@ -18,6 +19,7 @@ from gestalt.palettes import (
     Background,
     categorical,
     diverging,
+    highlight,
     sequential,
 )
 
@@ -127,6 +129,43 @@ def active_background() -> Background:
     return "dark" if alt.theme.active == DARK_THEME_NAME else "light"
 
 
+@dataclass(frozen=True)
+class Look:
+    """The colors gestalt draws in on one background."""
+
+    background: Background
+
+    @property
+    def dark(self) -> bool:
+        """Whether the background is the dark one."""
+        return self.background == "dark"
+
+    @property
+    def paper(self) -> str:
+        """The background's own color."""
+        return BACKGROUND_COLORS[self.background]
+
+    @property
+    def ink(self) -> str:
+        """The color of text and of marks that carry no color of their own."""
+        return INK[self.background]
+
+    @property
+    def highlight(self) -> str:
+        """The Highlight."""
+        return highlight(self.dark)
+
+    @property
+    def colors(self) -> tuple[str, ...]:
+        """The categorical palette's colors."""
+        return categorical(self.dark).colors
+
+
+def active_look() -> Look:
+    """The colors of the gestalt theme now enabled."""
+    return Look(active_background())
+
+
 def use_theme(dark: bool = False) -> None:
     """Enable the gestalt theme, light or dark, for every chart made afterward.
 
@@ -139,6 +178,6 @@ def themed[C: TopLevel](chart: C) -> C:
     """A copy of ``chart`` carrying the config of the gestalt theme for the active background, so
     it looks the same wherever it is shown or saved, with or without ``use_theme()``."""
     copy = cast(C, chart.copy())
-    config = theme_config(active_background() == "dark")["config"]
+    config = theme_config(active_look().dark)["config"]
     copy.config = alt.Config.from_dict(dict(config))
     return copy

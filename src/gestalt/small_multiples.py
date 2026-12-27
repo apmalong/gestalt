@@ -1,13 +1,13 @@
 """Small multiples: one compact row per series, on shared scales (Tufte; ADR 0007)."""
 
+from collections.abc import Iterable
 from typing import Any
 
 import altair as alt
 import pandas as pd
 
 from gestalt.label import LAST
-from gestalt.palettes import highlight
-from gestalt.theme import INK, SPACING, active_background
+from gestalt.theme import SPACING, active_look
 
 ROW_HEIGHT = 24
 """Height of a row's plot, in px: the smallest at which a reader still estimates a line's values
@@ -58,7 +58,7 @@ def rows(
         first, bottom = i == 0, i == len(names) - 1
         # The line's y axis, at the left, carries the name; the dots', at the right, the numbers.
         name_axis = y.axis(
-            **named_at_left(name, INK[active_background()], ROW_HEIGHT / 2),
+            **named_at_left(name, active_look().ink, ROW_HEIGHT / 2),
             labels=False,
             ticks=False,
             domain=False,
@@ -120,16 +120,26 @@ def stacked(panels: list[alt.LayerChart], spacing: int = SPACING[2]) -> alt.VCon
     return chart
 
 
+def titled(panels: Iterable[tuple[Any, alt.LayerChart]]) -> alt.VConcatChart:
+    """``panels`` ``stacked``, each titled in ink with the name of the series it draws."""
+    ink = active_look().ink
+    return stacked(
+        [
+            panel.properties(title=alt.TitleParams(str(name), anchor="start", color=ink))
+            for name, panel in panels
+        ]
+    )
+
+
 def _dots(data: pd.DataFrame, y: str) -> pd.DataFrame:
     """The lowest and highest points in ink, then the last in the Highlight, drawn on top."""
-    background = active_background()
+    look = active_look()
     drawn = data.dropna(subset=[y])
     lowest, highest = drawn.loc[[drawn[y].idxmin()]], drawn.loc[[drawn[y].idxmax()]]
-    ink = INK[background]
     return pd.concat(
         [
-            lowest.assign(**{_DOT_FILL: ink}),
-            highest.assign(**{_DOT_FILL: ink}),
-            drawn[drawn[LAST]].assign(**{_DOT_FILL: highlight(background == "dark")}),
+            lowest.assign(**{_DOT_FILL: look.ink}),
+            highest.assign(**{_DOT_FILL: look.ink}),
+            drawn[drawn[LAST]].assign(**{_DOT_FILL: look.highlight}),
         ]
     )

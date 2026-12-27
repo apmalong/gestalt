@@ -12,20 +12,15 @@ from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
-    dates_as_names,
-    drawn_columns,
-    highlighted,
+    read_table,
     require_finite,
     require_numbers,
-    require_series,
-    require_series_values,
 )
-from gestalt.form import HEIGHT, finished, verified
+from gestalt.form import HEIGHT, checked
 from gestalt.palettes import CONTEXT_GRAY
-from gestalt.palettes import highlight as highlight_color
 from gestalt.range_frame import frame, framed_axis
-from gestalt.small_multiples import PANEL_HEIGHT, stacked
-from gestalt.theme import GRID_OPACITY, INK, active_background
+from gestalt.small_multiples import PANEL_HEIGHT, titled
+from gestalt.theme import GRID_OPACITY, active_look
 
 NICE_STEPS = (1, 2, 5)
 """The leading digits a bin width may take, times a power of ten, so the bin edges fall on
@@ -87,17 +82,18 @@ def histogram(
     so is a series column holding missing values, since a series is named by its value: a date
     by its day, and its time unless that is midnight.
     """
-    data = drawn_columns("histogram", data, [x] if series is None else [x, series])
-    require_numbers("histogram", data, [x])
-    require_series(
+    table = read_table(
         "histogram",
+        data,
+        [x],
         series,
-        highlight=highlight,
+        highlight,
+        names_series=True,
         small_multiples=small_multiples,
         multiples_only=True,
     )
-    require_series_values("histogram", data, series)
-    data, highlight = dates_as_names(data, series, highlight, [x])
+    data = table.data
+    require_numbers("histogram", data, [x])
     require_finite("histogram", "counts", data, [x])
     values = data[data[x].notna()]
     if values[x].nunique() < 2:
@@ -106,8 +102,8 @@ def histogram(
             f"histogram() shows how values spread: {x!r} holds {held}; pass at least two."
         )
     edges = _edges(values[x])
-    background = active_background()
-    ink, strong = INK[background], highlight_color(background == "dark")
+    look = active_look()
+    ink, strong = look.ink, look.highlight
     low, high = float(edges[0]), float(edges[-1])
 
     def panel(
@@ -140,13 +136,10 @@ def histogram(
     if series is None:
         counts = _counted(values[x], edges)
         chart = panel(counts, strong, HEIGHT, int(counts[_COUNT].max()), labelled=True)
-        return verified(
-            finished(chart, title, "histogram"),
-            "histogram() draws only histograms that pass check()",
-        )
+        return checked("histogram", chart, title, "histograms")
     present = set(values[series])
     groups = [group for group in categories(values[series]) if group in present]
-    focus = [] if highlight is None else highlighted("histogram", highlight, groups, series)
+    focus = table.focus(series, groups) or []
     counted = [_counted(values[values[series] == group][x], edges) for group in groups]
     top = max(int(counts[_COUNT].max()) for counts in counted)
     panels = [
@@ -157,13 +150,11 @@ def histogram(
             top,
             labelled=i == len(groups) - 1,
             suffix=f"_{i}",
-        ).properties(title=alt.TitleParams(str(group), anchor="start", color=ink))
+        )
         for i, (group, counts) in enumerate(zip(groups, counted, strict=True))
     ]
-    return verified(
-        finished(stacked(panels), title, "histogram"),
-        "histogram() draws only small multiples that pass check()",
-    )
+    multiples = titled(zip(groups, panels, strict=True))
+    return checked("histogram", multiples, title, "small multiples")
 
 
 def _edges(values: pd.Series) -> Edges:

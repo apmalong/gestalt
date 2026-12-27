@@ -1,19 +1,18 @@
 """What every Form does with the chart it builds: verify it, and fall back or refuse (ADR 0006)."""
 
+import os
 import warnings
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 import altair as alt
 
 from gestalt.check import Problem, check
 from gestalt.errors import GestaltError
 from gestalt.field_names import escaped
+from gestalt.fields import FormName
 from gestalt.layout import FIT
-from gestalt.palettes import categorical
-from gestalt.theme import TopLevel, active_background, themed
+from gestalt.theme import TopLevel, active_look, themed
 
-FormName = Literal["lines", "bars", "dots", "scatter", "slope", "histogram", "bullet"]
-"""The name each Form tags its Spec with."""
 FORM_TAG = "gestalt"
 """The key in a Spec's ``usermeta`` under which a Form names itself, and a Dashboard counts its
 Sections, so a part of a Dashboard is recognised the same way from Python and from the command
@@ -35,6 +34,11 @@ SMALL_MULTIPLES_INSTEAD = (
 """What a ``FallbackWarning`` says a Form drew for more series than colors (ADR 0006, 0007)."""
 
 
+_PACKAGE = (os.path.dirname(__file__) + os.sep,)
+"""How the paths of gestalt's own code start, written as Python writes them: ``Path`` would turn the
+slashes of an import path on Windows, and match none."""
+
+
 class FallbackWarning(UserWarning):
     """A Form drew a Fallback in place of the chart asked for; the message says why."""
 
@@ -42,6 +46,11 @@ class FallbackWarning(UserWarning):
 class BankingWarning(UserWarning):
     """``lines()`` drew a chart too tall for its slopes to read well; the message gives the
     height that banks it."""
+
+
+def warn(message: str, category: type[UserWarning]) -> None:
+    """Warn at the line that called into gestalt, however deep in gestalt the warning is raised."""
+    warnings.warn(message, category, skip_file_prefixes=_PACKAGE)
 
 
 def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
@@ -55,9 +64,15 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
         return chart
     found = f"{refusal}: check() found {_described(problems)}"
     if fallback is not None and not check(fallback, widths=WIDTHS):
-        warnings.warn(f"{found}. {instead}", FallbackWarning, stacklevel=3)
+        warn(f"{found}. {instead}", FallbackWarning)
         return fallback
     raise GestaltError(f"{found}; change what it names.")
+
+
+def checked[C: TopLevel](form: FormName, chart: C, title: str | None, kind: str) -> C:
+    """``chart``, finished under its ``title`` as ``form`` draws it, if it passes ``check()``; else
+    a ``GestaltError`` that says ``form`` draws only ``kind``, such as "bar charts", that do."""
+    return verified(finished(chart, title, form), f"{form}() draws only {kind} that pass check()")
 
 
 def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -> F:
@@ -65,25 +80,29 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
     gives ``refusal`` and ``instead``, if it passes ``check()`` at ``WIDTHS``; else a
     ``GestaltError`` with ``refusal`` alone (ADR 0006)."""
     if check(fallback, widths=WIDTHS):
-        raise GestaltError(refusal)
-    warnings.warn(f"{refusal} {instead}", FallbackWarning, stacklevel=3)
+        raise GestaltError(f"{refusal}.")
+    warn(f"{refusal}. {instead}", FallbackWarning)
     return fallback
 
 
-def too_many_colors(form: str, colored: list[Any], highlighted: bool) -> str | None:
+def too_many_colors(form: FormName, colored: list[Any]) -> str | None:
     """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
-    if they can: the reader could not tell apart more than the palette has. With a Focus
-    (``highlighted``) it is a refusal that says to highlight fewer; without one it is the start
-    of a ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) <= len(palette):
+    if they can: the reader could not tell apart more than the palette has. It is the start of a
+    ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
+    look = active_look()
+    if len(colored) <= len(look.colors):
         return None
-    found = (
+    return (
         f"{form}() tells series apart by color: {len(colored)} series is more than the "
-        f"{len(palette)} colors of the {background} palette"
+        f"{len(look.colors)} colors of the {look.background} palette"
     )
-    return f"{found}; highlight fewer." if highlighted else f"{found}."
+
+
+def require_colors(form: FormName, focus: list[Any]) -> None:
+    """Refuse a ``focus`` of more series than colors: no Fallback puts it in Focus."""
+    refusal = too_many_colors(form, focus)
+    if refusal is not None:
+        raise GestaltError(f"{refusal}; highlight fewer.")
 
 
 def _described(problems: list[Problem]) -> str:

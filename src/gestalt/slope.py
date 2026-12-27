@@ -11,19 +11,16 @@ from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
-    dates_as_names,
-    drawn_columns,
     field_type,
-    highlighted,
+    read_table,
     require_numbers,
     require_one_row_per,
-    require_series_values,
 )
-from gestalt.form import HEIGHT, finished, too_many_colors, verified
+from gestalt.form import HEIGHT, finished, require_colors, verified
 from gestalt.label import LABEL_GAP, nudge, readable, shift
-from gestalt.palettes import BACKGROUND_COLORS, CONTEXT_GRAY, categorical
+from gestalt.palettes import CONTEXT_GRAY
 from gestalt.series import focus_layers
-from gestalt.theme import INK, SPACING, active_background
+from gestalt.theme import SPACING, active_look
 
 _POINT = "gestalt_point"
 """The data column naming each row's point, as the headings write it."""
@@ -68,9 +65,8 @@ def slope(
     A series column holding missing values is refused, since a series is named by its value: a
     date by its day, and its time unless that is midnight.
     """
-    data = drawn_columns("slope", data, [x, y, series])
-    require_series_values("slope", data, series)
-    data, highlight = dates_as_names(data, series, highlight, [x, y])
+    table = read_table("slope", data, [x, y], series, highlight)
+    data = table.data
     points = _points(data[x])
     if len(points) != 2:
         raise GestaltError(f"slope() compares two points: {x!r} holds {len(points)}; use lines().")
@@ -78,11 +74,11 @@ def slope(
     require_numbers("slope", data, [y])
     names = categories(data[series])
     _require_both_points(data, x, y, series, names, points)
-    background = active_background()
-    ink, paper = INK[background], BACKGROUND_COLORS[background]
-    focus = None if highlight is None else highlighted("slope", highlight, names, series)
-    if focus is not None and (refusal := too_many_colors("slope", focus, highlighted=True)):
-        raise GestaltError(refusal)
+    look = active_look()
+    ink = look.ink
+    focus = table.focus(series, names)
+    if focus is not None:
+        require_colors("slope", focus)
 
     headings = [_heading(point) for point in points]
     shown = data.assign(
@@ -122,7 +118,7 @@ def slope(
         drawn = [base.mark_line(color=ink)]
         colors = dict.fromkeys(names, ink)
     else:
-        palette = dict(zip(focus, categorical(background == "dark").colors, strict=False))
+        palette = dict(zip(focus, look.colors, strict=False))
         context, focus_layer = focus_layers(base, focus, series)
         focus_layer = focus_layer.encode(
             color=alt.Color(
@@ -137,7 +133,7 @@ def slope(
     color = {
         "field": series,
         "type": "nominal",
-        "scale": {"domain": names, "range": [readable(c, paper) for c in colors.values()]},
+        "scale": {"domain": names, "range": [readable(c, look.paper) for c in colors.values()]},
         "legend": None,
     }
     ends, leaders = [], []

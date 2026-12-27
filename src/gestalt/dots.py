@@ -11,27 +11,17 @@ from gestalt.fields import (
     Value,
     by_median,
     categories,
-    dates_as_names,
-    drawn_columns,
     field_type,
-    highlighted,
+    is_ordered,
+    read_table,
     require_numbers,
     require_one_row_per,
-    require_series,
-    require_series_values,
 )
-from gestalt.form import (
-    SMALL_MULTIPLES_INSTEAD,
-    fallen_back,
-    finished,
-    too_many_colors,
-    verified,
-)
+from gestalt.form import checked
 from gestalt.palettes import CONTEXT_GRAY
-from gestalt.palettes import highlight as highlight_color
-from gestalt.series import in_focus, series_color
-from gestalt.small_multiples import stacked
-from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
+from gestalt.series import in_focus, told_apart
+from gestalt.small_multiples import titled
+from gestalt.theme import GRID_OPACITY, SPACING, active_look
 
 DOT_SIZE = SPACING[1] ** 2
 """Area of a dot, in px²: 8px across, so a dot reads as a mark rather than a speck. Cleveland,
@@ -80,22 +70,16 @@ def dots(
     so is a series column holding missing values, since a series is named by its value: a date
     by its day, and its time unless that is midnight.
     """
-    data = drawn_columns("dots", data, [x, y] if series is None else [x, y, series])
-    require_series("dots", series, small_multiples=small_multiples)
-    require_series_values("dots", data, series)
-    data, highlight = dates_as_names(data, series, highlight, [x, y])
+    table = read_table("dots", data, [x, y], series, highlight, small_multiples=small_multiples)
+    data = table.data
     _require_names_on_y(data, x, y)
     require_one_row_per("dots", data, [y] if series is None else [y, series])
     require_numbers("dots", data, [x])
-    background = active_background()
-    ink, strong = INK[background], highlight_color(background == "dark")
+    look = active_look()
+    ink, strong = look.ink, look.highlight
     rows = _rows(data, x, y)
     colored = y if series is None else series
-    focus = (
-        None
-        if highlight is None
-        else highlighted("dots", highlight, categories(data[colored]), colored)
-    )
+    focus = table.focus(colored, categories(data[colored]))
     data, one_color = in_focus(data, colored, focus)
 
     def panel(frame: pd.DataFrame, last: bool, color: dict[str, Any]) -> alt.LayerChart:
@@ -131,39 +115,29 @@ def dots(
         return chart
 
     if series is None:
-        return verified(
-            finished(panel(data, True, one_color), title, "dots"),
-            "dots() draws only dot plots that pass check()",
-        )
+        return checked("dots", panel(data, True, one_color), title, "dot plots")
     groups = categories(data[series])
 
     def multiples() -> alt.VConcatChart:
         """One titled panel per series, stacked."""
-        return stacked(
-            [
-                panel(data[data[series] == group], i == len(groups) - 1, one_color).properties(
-                    title=alt.TitleParams(str(group), anchor="start", color=ink)
-                )
-                for i, group in enumerate(groups)
-            ]
+        last = len(groups) - 1
+        return titled(
+            (group, panel(data[data[series] == group], i == last, one_color))
+            for i, group in enumerate(groups)
         )
 
     if small_multiples:
-        return verified(
-            finished(multiples(), title, "dots"),
-            "dots() draws only small multiples that pass check()",
-        )
+        return checked("dots", multiples(), title, "small multiples")
     order = _legend_order(data, x, y, series, rows[0])
-    colored_series = order if focus is None else [s for s in order if s in focus]
-    refusal = too_many_colors("dots", colored_series, highlighted=focus is not None)
-    if refusal is not None and focus is not None:
-        raise GestaltError(refusal)
-    if refusal is not None:
-        return fallen_back(finished(multiples(), title, "dots"), refusal, SMALL_MULTIPLES_INSTEAD)
-    color = series_color(series, order, colored_series)
-    return verified(
-        finished(panel(data, True, {"color": color}), title, "dots"),
-        "dots() draws only dot plots that pass check()",
+    return told_apart(
+        "dots",
+        series,
+        order,
+        focus,
+        title,
+        "dot plots",
+        together=lambda color: panel(data, True, color),
+        apart=multiples,
     )
 
 
@@ -184,7 +158,7 @@ def _require_names_on_y(data: pd.DataFrame, x: str, y: str) -> None:
 def _rows(data: pd.DataFrame, x: str, y: str) -> list[Any]:
     """The names, top to bottom: an ordered category in its own order, else by median."""
     column = data[y]
-    if isinstance(column.dtype, pd.CategoricalDtype) and column.cat.ordered:
+    if is_ordered(column):
         return categories(column)
     return by_median(data, y, x)
 
