@@ -6,7 +6,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
-from gestalt.fields import require_columns, require_numbers, require_one_row_per
+from gestalt.fields import drawn_columns, require_numbers, require_one_row_per
 from gestalt.form import finished, verified
 from gestalt.palettes import band_colors, bands
 from gestalt.theme import INK, SPACING, active_background
@@ -69,7 +69,7 @@ def bullet(
             f"bullet() draws one band per range: {len(ranges)} ranges given; pass "
             f"{MIN_RANGES} to {MAX_RANGES}."
         )
-    require_columns("bullet", data, [x, y, target, *ranges])
+    data = drawn_columns("bullet", data, [x, y, target, *ranges])
     require_one_row_per("bullet", data, [y])
     require_numbers("bullet", data, [x, target, *ranges])
     background = active_background()

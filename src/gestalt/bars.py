@@ -10,9 +10,9 @@ from gestalt.fields import (
     Value,
     by_median,
     categories,
+    drawn_columns,
     field_type,
     highlighted,
-    require_columns,
     require_numbers,
     require_one_row_per,
     require_series,
@@ -80,7 +80,7 @@ def bars(
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
     so is a series column holding missing values, since a series is named by its value.
     """
-    require_columns("bars", data, [x, y] if series is None else [x, y, series])
+    data = drawn_columns("bars", data, [x, y] if series is None else [x, y, series])
     require_series("bars", series, small_multiples=small_multiples, multiples_only=True)
     require_series_values("bars", data, series)
     horizontal = _horizontal(data, x, y)

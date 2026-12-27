@@ -9,9 +9,9 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    drawn_columns,
     field_type,
     highlighted,
-    require_columns,
     require_numbers,
     require_series,
     require_series_values,
@@ -79,7 +79,7 @@ def scatter(
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
     so is a series column holding missing values, since a series is named by its value.
     """
-    require_columns("scatter", data, [x, y] if series is None else [x, y, series])
+    data = drawn_columns("scatter", data, [x, y] if series is None else [x, y, series])
     require_series("scatter", series, highlight=highlight, small_multiples=small_multiples)
     require_series_values("scatter", data, series)
     for field in (x, y):

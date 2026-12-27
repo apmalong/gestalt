@@ -36,7 +36,7 @@ import vl_convert
 import gestalt
 from gestalt import layout
 from gestalt.check import Problem
-from gestalt.fields import Value, field_type
+from gestalt.fields import Value, as_drawn, field_type
 from gestalt.form import WIDTHS, named
 from gestalt.theme import TopLevel
 
@@ -443,13 +443,10 @@ def _read_json(raw: bytes, refusal: str) -> pd.DataFrame:
 
 
 def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
-    """The Parquet table ``raw``, read with pyarrow, the ``parquet`` extra: its dates as pandas
-    dates and its decimals as floats, since pandas would hold either as Python objects, which a
-    Form cannot draw."""
+    """The Parquet table ``raw``, read with pyarrow, the ``parquet`` extra, its columns
+    read ``as_drawn``, so a value given as a flag takes the type the Form will see."""
     try:
-        table = pd.read_parquet(
-            io.BytesIO(raw), engine="pyarrow", to_pandas_kwargs={"date_as_object": False}
-        )
+        table = pd.read_parquet(io.BytesIO(raw), engine="pyarrow")
     except ImportError:
         raise ValueError(
             f"{refusal}: pyarrow is not installed; install the extra: {_INSTALL_PARQUET}"
@@ -458,10 +455,7 @@ def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
         raise ValueError(
             f"{refusal}: it is not a Parquet file pyarrow can read; fix the file."
         ) from None
-    decimals = [
-        name for name in table.columns if pd.api.types.infer_dtype(table[name]) == "decimal"
-    ]
-    return table.astype(dict.fromkeys(decimals, float))
+    return as_drawn(table)
 
 
 _READERS = {"CSV": _read_csv, "JSON": _read_json, "Parquet": _read_parquet}

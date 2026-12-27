@@ -11,8 +11,8 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    drawn_columns,
     highlighted,
-    require_columns,
     require_numbers,
     require_series,
     require_series_values,
@@ -89,7 +89,7 @@ def histogram(
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
     so is a series column holding missing values, since a series is named by its value.
     """
-    require_columns("histogram", data, [x] if series is None else [x, series])
+    data = drawn_columns("histogram", data, [x] if series is None else [x, series])
     require_numbers("histogram", data, [x])
     require_series(
         "histogram",

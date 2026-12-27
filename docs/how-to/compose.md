@@ -32,6 +32,8 @@ print(gestalt.check(with_base, widths=[390, 1280]))
 with_base
 ```
 
+A Form's chart holds only the columns it draws ([ADR 0015](../adr/0015-a-form-keeps-only-the-columns-it-draws.md)). To draw another column of your table, add it as a layer with its own data, as above.
+
 ## Show two Forms together
 
 Altair's own `&` and `|` refuse a Form, because each Form carries its theme so it looks the same wherever it is shown:
