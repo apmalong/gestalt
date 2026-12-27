@@ -9,6 +9,7 @@ from gestalt.bullet import bullet
 from gestalt.check import Problem, check
 from gestalt.dashboard import dashboard
 from gestalt.dots import dots
+from gestalt.errors import GestaltError
 from gestalt.form import BankingWarning, FallbackWarning
 from gestalt.histogram import histogram
 from gestalt.lines import lines
@@ -20,6 +21,7 @@ __all__ = [
     "BankingWarning",
     "DARK_THEME_NAME",
     "FallbackWarning",
+    "GestaltError",
     "THEME_NAME",
     "Problem",
     "bars",

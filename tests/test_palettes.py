@@ -1,7 +1,7 @@
 import pytest
 from coloraide import Color
 
-from gestalt import check
+from gestalt import GestaltError, check
 from gestalt.palettes import (
     CONTEXT_GRAY,
     Background,
@@ -45,7 +45,7 @@ def test_a_ramp_blends_between_its_stops_in_lab() -> None:
 def test_a_diverging_palette_needs_a_middle_stop() -> None:
     even = diverging().colors[:5] + diverging().colors[6:]
 
-    with pytest.raises(ValueError, match="odd number"):
+    with pytest.raises(GestaltError, match="odd number"):
         Palette("no middle", "diverging", even, "light", "test")
 
 

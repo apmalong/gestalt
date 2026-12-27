@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -12,13 +11,6 @@ from gestalt.palettes import CONTEXT_GRAY, categorical, highlight
 WIDTHS = [390, 1280]
 
 CITIES = pd.DataFrame({"city": ["Oslo", "Lima", "Pune"], "rating": [3.0, 7.0, 5.0]})
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def dot_layer(chart: Any) -> dict[str, Any]:
@@ -76,7 +68,7 @@ def test_a_highlight_without_a_series_names_rows() -> None:
 def test_dots_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, Any], message: str
 ) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(gestalt.GestaltError, match=message):
         gestalt.dots(data, **fields)
 
 
@@ -139,7 +131,7 @@ def test_a_focus_of_more_series_than_colors_is_refused() -> None:
     gestalt.use_theme()
     years = [str(2020 + i) for i in range(6)]
 
-    with pytest.raises(ValueError, match="highlight fewer"):
+    with pytest.raises(gestalt.GestaltError, match="highlight fewer"):
         gestalt.dots(many_years(8), x="rating", y="city", series="year", highlight=years)
 
 

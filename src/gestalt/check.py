@@ -9,6 +9,7 @@ import altair as alt
 from coloraide import Color
 
 from gestalt import layout
+from gestalt.errors import GestaltError
 from gestalt.palettes import BACKGROUND_COLORS, Kind, Palette
 from gestalt.theme import UNCOLORED
 
@@ -140,7 +141,7 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
         _problem("label proximity", (label.name, mark.name), round(ratio, 2), MIN_PROXIMITY, width)
         for label, mark, ratio in layout.strays(found, marks, MIN_PROXIMITY)
     ]
-    background = Color(layout.background(spec))
+    background = _readable(layout.background(spec))
     for label in found:
         ratio = _painted(label, background).contrast(background, method="wcag21")
         if ratio < MIN_TEXT_CONTRAST:
@@ -301,9 +302,20 @@ def _panel_heights(root: dict[str, Any]) -> list[Problem]:
     ]
 
 
+def _readable(color: str) -> Color:
+    """``color`` as a color to measure; one that names none, such as an expression, is refused."""
+    try:
+        return Color(color)
+    except ValueError:
+        raise GestaltError(
+            f"check() measures the contrast of text: it cannot read the color {color!r}; write it "
+            "as a CSS color, such as '#1e1e1e'."
+        ) from None
+
+
 def _painted(label: layout.Label, background: Color) -> Color:
     """The color a label shows: its fill, laid over the background as far as it is transparent."""
-    fill = Color(label.fill).set("alpha", label.opacity)
+    fill = _readable(label.fill).set("alpha", label.opacity)
     return Color.layer([fill, background], space="srgb")
 
 

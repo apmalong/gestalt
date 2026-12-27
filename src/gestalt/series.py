@@ -1,5 +1,6 @@
 """What the Forms that tell series apart by color share: the Focus, and each series' color."""
 
+import json
 from typing import Any
 
 import altair as alt
@@ -12,6 +13,12 @@ from gestalt.theme import INK, active_background
 
 FOCUS = "gestalt_focus"
 """The data column that marks each row in Focus."""
+CONTEXT_STROKE = 1.5
+"""Line width of the context, in px. Few, *Now You See It* (2009): data that is not the Focus
+recedes, so it is drawn thinner as well as gray; 1.5px against Altair's 2px is gestalt's own."""
+FOCUS_STROKE = 2.5
+"""Line width of the Focus, in px. Few, *Now You See It* (2009): emphasis by a heavier line as
+well as a stronger color, so the Focus still stands out where color alone is not seen."""
 
 
 def in_focus(
@@ -66,3 +73,17 @@ def series_color(field: str, order: list[Any], colored: list[Any]) -> alt.Color:
         scale=alt.Scale(domain=order, range=[palette.get(s, CONTEXT_GRAY) for s in order]),
         legend=legend,
     )
+
+
+def focus_layers(drawn: alt.Chart, focus: list[Any], series: str) -> tuple[alt.Chart, alt.Chart]:
+    """The lines of ``drawn`` split in two layers, to draw in this order: the series outside
+    ``focus`` in Context gray, ``CONTEXT_STROKE`` wide, and the series in it ``FOCUS_STROKE``
+    wide, for the caller to color. Layers, not one conditional color, so a line in Focus never
+    passes under a gray one (Few, *Now You See It*, 2009; ADR 0003)."""
+    in_focus = f"indexof({json.dumps(focus)}, datum[{json.dumps(series)}]) >= 0"
+    context = (
+        drawn.mark_line(strokeWidth=CONTEXT_STROKE)
+        .encode(color=alt.value(CONTEXT_GRAY), detail=alt.Detail(series, type="nominal"))
+        .transform_filter(f"!({in_focus})")
+    )
+    return context, drawn.mark_line(strokeWidth=FOCUS_STROKE).transform_filter(in_focus)

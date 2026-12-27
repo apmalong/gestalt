@@ -8,29 +8,25 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
     dates_as_names,
     drawn_columns,
     highlighted,
+    require_finite,
     require_numbers,
     require_series,
     require_series_values,
 )
-from gestalt.form import finished, verified
+from gestalt.form import HEIGHT, finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
 from gestalt.range_frame import frame, framed_axis
-from gestalt.small_multiples import stacked
+from gestalt.small_multiples import PANEL_HEIGHT, stacked
 from gestalt.theme import GRID_OPACITY, INK, active_background
 
-HEIGHT = 300
-"""The plot's height in px; its width fills the container. gestalt's own, the same as
-``lines.HEIGHT``, so a histogram sits beside a line chart."""
-PANEL_HEIGHT = 150
-"""The plot's height in px in each of several small multiples: half of ``HEIGHT``, so a few
-stack within a screen, as in ``scatter``. gestalt's own choice."""
 NICE_STEPS = (1, 2, 5)
 """The leading digits a bin width may take, times a power of ten, so the bin edges fall on
 round numbers a reader can count in. The 1-2-5 series is gestalt's own choice, the one Vega and
@@ -102,14 +98,11 @@ def histogram(
     )
     require_series_values("histogram", data, series)
     data, highlight = dates_as_names(data, series, highlight, [x])
-    if np.isinf(data[x]).any():
-        raise ValueError(
-            f"histogram() counts finite values: {x!r} holds an infinity; drop it from the data."
-        )
+    require_finite("histogram", "counts", data, [x])
     values = data[data[x].notna()]
     if values[x].nunique() < 2:
         held = "no values" if values.empty else "one value"
-        raise ValueError(
+        raise GestaltError(
             f"histogram() shows how values spread: {x!r} holds {held}; pass at least two."
         )
     edges = _edges(values[x])

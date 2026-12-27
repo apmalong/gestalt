@@ -16,10 +16,11 @@ headers are Furniture: not data, but they take up room between Panels.
 import json
 import math
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
+from statistics import median
 from typing import Any, Literal, NamedTuple
 
 import vl_convert
@@ -37,6 +38,9 @@ _TEXT_SHAPE = (
     "text", "font", "fontSize", "fontWeight", "fontStyle", "align", "baseline",
     "angle", "dx", "dy", "limit", "lineHeight", "radius", "theta",
 )  # fmt: skip
+
+CONCATS = ("vconcat", "hconcat", "concat")
+"""The properties that hold the views of a concatenation."""
 
 
 @dataclass(frozen=True)
@@ -395,6 +399,20 @@ def _contains(outer: Box, inner: Box) -> bool:
     )  # fmt: skip
 
 
+class UndrawableError(ValueError):
+    """vl-convert could not draw a Spec; the message is vl-convert's own."""
+
+
+def converted[T](convert: Callable[[Any], T], spec: dict[str, Any]) -> T:
+    """What ``convert``, a function of vl-convert, makes of ``spec``. vl-convert raises a plain
+    ``ValueError`` for a Spec it cannot draw; it is raised as an ``UndrawableError``, which tells
+    it from an error in gestalt."""
+    try:
+        return convert(spec)
+    except ValueError as failure:
+        raise UndrawableError(str(failure)) from failure
+
+
 def scene(spec: dict[str, Any]) -> dict[str, Any]:
     """The Vega scenegraph of a Vega-Lite spec, drawn with every ``aria`` setting removed.
 
@@ -407,7 +425,7 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
 def scene_and_width(spec: dict[str, Any]) -> tuple[dict[str, Any], float]:
     """The scenegraph of a Vega-Lite spec, as ``scene`` draws it, and the width in px of the
     whole drawing, axes, legends, titles and padding included."""
-    result = vl_convert.vegalite_to_scenegraph(_without_aria(spec))
+    result = converted(vl_convert.vegalite_to_scenegraph, _without_aria(spec))
     root: dict[str, Any] = result["scenegraph"]
     return root, float(result["width"])
 
@@ -463,7 +481,7 @@ def _color_fields(spec: dict[str, Any], prefix: str, encoding: dict[str, Any]) -
             for i, view in enumerate(spec["layer"])
             for name, title in _color_fields(view, f"{prefix}layer_{i}_", shared).items()
         }
-    for key in ("vconcat", "hconcat", "concat"):
+    for key in CONCATS:
         if key in spec:
             return {
                 name: title
@@ -505,7 +523,7 @@ def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
     concatenation they sit in resolves the channel's scale as independent in its Spec, as a
     bullet graph does for its rows. Each group holds two or more views, on a continuous scale: a
     range of numbers or dates."""
-    if not any(key in spec for key in _CONCATS):
+    if not any(key in spec for key in CONCATS):
         return []
     domains = _domains(spec)
     groups: dict[tuple[str, _Drawing], list[Ranged]] = {}
@@ -518,16 +536,12 @@ def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
     return [group for group in groups.values() if len(group) > 1]
 
 
-_CONCATS = ("vconcat", "hconcat", "concat")
-"""The properties that hold the views of a concatenation."""
-
-
 def _leaves(
     spec: dict[str, Any], prefix: str, independent: frozenset[str]
 ) -> Iterator[tuple[str, dict[str, Any], frozenset[str]]]:
     """Each view that is not itself a concatenation, with its place in Vega-Lite's names and the
     channels a concatenation it sits in resolves as independent."""
-    for key in _CONCATS:
+    for key in CONCATS:
         if key in spec:
             scales = spec.get("resolve", {}).get("scale", {})
             held = independent | {c for c, how in scales.items() if how == "independent"}
@@ -589,7 +603,7 @@ def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
     scale's name: Vega draws each as a text item, since a scenegraph holds no scales. A scale's
     padding is left out: Vega widens a domain by a number of px, which spans more of the data on
     a shorter plot, so two plots of one range would measure apart by their sizes alone."""
-    vega = vl_convert.vegalite_to_vega(_without_aria(spec))
+    vega = converted(vl_convert.vegalite_to_vega, _without_aria(spec))
     scales = [s for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
     for scale in scales:
         scale.pop("padding", None)
@@ -612,7 +626,7 @@ def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
         ),
     ]
     found: dict[str, tuple[float, float]] = {}
-    for mark, _, _ in _marks(vl_convert.vega_to_scenegraph(vega)["scenegraph"]):
+    for mark, _, _ in _marks(converted(vl_convert.vega_to_scenegraph, vega)["scenegraph"]):
         name = str(mark.get("name", ""))
         if name.startswith("gestalt_domain_") and mark.get("items"):
             low, high = str(mark["items"][0].get("text", "")).split("|")
@@ -743,16 +757,10 @@ def _pool(values: Sequence[float]) -> list[float]:
     pools: list[list[float]] = []
     for value in values:
         pools.append([value])
-        while len(pools) > 1 and _median(pools[-2]) > _median(pools[-1]):
+        while len(pools) > 1 and median(pools[-2]) > median(pools[-1]):
             last = pools.pop()
             pools[-1] = pools[-1] + last
-    return [_median(pool) for pool in pools for _ in pool]
-
-
-def _median(values: Sequence[float]) -> float:
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+    return [median(pool) for pool in pools for _ in pool]
 
 
 def fills_container(spec: Any) -> bool:
@@ -773,7 +781,7 @@ def facets(spec: Any) -> list[dict[str, Any]]:
         return []
     encoding = spec.get("encoding", {})
     faceted = "facet" in spec or any(c in encoding for c in ("row", "column", "facet"))
-    parts = [spec[k] for k in ("spec", "layer", "concat", "hconcat", "vconcat") if k in spec]
+    parts = [spec[k] for k in ("spec", "layer", *CONCATS) if k in spec]
     return ([spec] if faceted else []) + facets(parts)
 
 
@@ -802,30 +810,6 @@ def fitted(spec: dict[str, Any], width: int) -> dict[str, Any]:
 def background(spec: dict[str, Any]) -> str:
     """The color a chart is drawn on: its own background, its config's, or Vega's white."""
     return str(spec.get("background", spec.get("config", {}).get("background", "white")))
-
-
-class DrawnLine(NamedTuple):
-    """One series' line as Vega drew it: the layer it is in (0 for an unlayered chart), the
-    series' value, and its stroke color."""
-
-    layer: int
-    series: str
-    color: str
-
-
-def drawn_lines(root: dict[str, Any], titles: Collection[str]) -> list[DrawnLine]:
-    """Every line in the scenegraph whose series is one of the fields ``titles`` (as titled in
-    the descriptions), in drawing order."""
-    found = []
-    for mark, _, _ in _marks(root):
-        items = mark.get("items", [])
-        if mark.get("marktype") != "line" or mark.get("role") != "mark" or not items:
-            continue
-        name = series_of(_fields(items[0]), titles)
-        if name is not None and "stroke" in items[0]:
-            layer = re.match(r"layer_(\d+)_", str(mark.get("name", "")))
-            found.append(DrawnLine(int(layer[1]) if layer else 0, name, str(items[0]["stroke"])))
-    return found
 
 
 def series_of(fields: Fields, titles: Collection[str]) -> str | None:
@@ -1121,6 +1105,6 @@ def _text_box(shape: str) -> tuple[float, float, float, float]:
         for s in (-_FAR, _FAR)
     ]
     spec = {"autosize": "pad", "padding": 0, "width": 0, "height": 0, "marks": marks}
-    view = vl_convert.vega_to_scenegraph(spec)
+    view = converted(vl_convert.vega_to_scenegraph, spec)
     ox, oy = view["origin"]
     return _FAR - ox, _FAR - oy, view["width"] - ox - _FAR, view["height"] - oy - _FAR

@@ -1,5 +1,5 @@
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import altair as alt
@@ -28,13 +28,6 @@ def sales(ends: Mapping[str, float] = ENDS) -> pd.DataFrame:
         for step, month in enumerate(MONTHS)
     ]
     return pd.DataFrame(rows)
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def test_lines_types_fields_from_their_columns_and_names_each_line_at_its_end() -> None:
@@ -139,7 +132,7 @@ def test_names_that_cannot_be_told_apart_at_the_line_ends_fall_back_to_a_sorted_
 def test_lines_refuse_data_they_cannot_draw(
     data: pd.DataFrame, fields: dict[str, str], message: str
 ) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(gestalt.GestaltError, match=message):
         given: dict[str, Any] = {"x": "month", "y": "sales", "series": "region"} | fields
         gestalt.lines(data, **given)
 
@@ -190,7 +183,7 @@ def test_a_highlight_lets_more_series_than_colors_be_drawn_as_context() -> None:
     ids=["not a series", "no series", "empty"],
 )
 def test_a_highlight_that_names_no_series_is_refused(fields: dict[str, Any], message: str) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(gestalt.GestaltError, match=message):
         gestalt.lines(sales(), x="month", y="sales", **fields)
 
 
@@ -287,7 +280,7 @@ def test_small_multiples_without_a_series_draw_a_single_row() -> None:
 def test_a_series_with_no_values_is_refused() -> None:
     empty = sales().assign(sales=lambda d: d["sales"].where(d["region"] != "East"))
 
-    with pytest.raises(ValueError, match="East has no values"):
+    with pytest.raises(gestalt.GestaltError, match="East has no values"):
         gestalt.lines(empty, x="month", y="sales", series="region", small_multiples=True)
 
 
@@ -296,7 +289,7 @@ def test_more_highlights_than_colors_are_refused(small_multiples: bool) -> None:
     gestalt.use_theme()
     many = sales({f"Region {i}": 10 + 11 * i for i in range(8)})
 
-    with pytest.raises(ValueError, match="highlight fewer"):
+    with pytest.raises(gestalt.GestaltError, match="highlight fewer"):
         gestalt.lines(
             many,
             x="month",
@@ -443,3 +436,35 @@ def test_categories_and_evenly_spaced_dates_are_banked_by_their_place_along_x(
 
     with pytest.warns(gestalt.BankingWarning, match=BANKING):
         gestalt.lines(data, x="week", y="sales")
+
+
+BLANK = float("nan")
+
+
+@pytest.mark.parametrize(
+    "sales",
+    [[BLANK, BLANK], [BLANK, 3.0], []],
+    ids=["no sales", "no row with both", "no rows"],
+)
+def test_lines_refuses_data_with_no_point_to_draw(sales: list[float]) -> None:
+    days = [pd.Timestamp("2026-01-01"), pd.NaT][: len(sales)]
+    data = pd.DataFrame(
+        {"day": pd.to_datetime(pd.Series(days)), "sales": pd.Series(sales, dtype=float)}
+    )
+
+    with pytest.raises(gestalt.GestaltError, match="no row holds a value of both"):
+        gestalt.lines(data, x="day", y="sales")
+
+
+def test_lines_refuses_a_series_whose_every_x_is_missing() -> None:
+    days = [pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-02"), pd.NaT]
+    data = pd.DataFrame({"day": days, "sales": [1.0, 2.0, 3.0], "region": ["East", "East", "West"]})
+
+    with pytest.raises(gestalt.GestaltError, match="West has no values; drop it from the data"):
+        gestalt.lines(data, x="day", y="sales", series="region")
+
+
+def test_lines_draws_an_empty_table_with_a_series_as_an_empty_chart() -> None:
+    empty = pd.DataFrame({"day": [], "sales": [], "region": []}, dtype=float)
+
+    assert gestalt.lines(empty, x="day", y="sales", series="region").to_dict()["layer"]

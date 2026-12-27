@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterator
 from typing import Any
 
 import pandas as pd
@@ -18,13 +17,6 @@ SALES = pd.DataFrame(
         "sales": [112, 131, 140, 98, 60, 75],
     }
 )
-
-
-@pytest.fixture(params=[False, True], ids=["light", "dark"])
-def dark(request: pytest.FixtureRequest) -> Iterator[bool]:
-    gestalt.use_theme(dark=request.param)
-    yield request.param
-    gestalt.use_theme()
 
 
 def names(chart: Any) -> list[str]:
@@ -162,7 +154,7 @@ def test_data_slope_cannot_draw_is_refused_with_the_rule_it_breaks(
 ) -> None:
     gestalt.use_theme()
 
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(message)):
         gestalt.slope(data, x="year", y="sales", series="region")
 
 
@@ -180,7 +172,7 @@ def test_a_focus_of_more_series_than_colors_is_refused() -> None:
         "slope() tells series apart by color: 6 series is more than the 5 colors of the light "
         "palette; highlight fewer."
     )
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(message)):
         gestalt.slope(
             many, x="year", y="sales", series="region", highlight=[f"R{i}" for i in range(6)]
         )

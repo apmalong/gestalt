@@ -173,7 +173,7 @@ def test_a_column_name_with_a_backslash_is_refused(form: str) -> None:
     table = TABLE.rename(columns={"b": "b\\c"})
     axes = ["b\\c" if axis == "b" else axis for axis in POSITIONAL[form]]
 
-    with pytest.raises(ValueError, match=r"'b\\\\c' holds a backslash, which Vega-Lite"):
+    with pytest.raises(gestalt.GestaltError, match=r"'b\\\\c' holds a backslash, which Vega-Lite"):
         getattr(gestalt, form)(table, *axes, **REQUIRED.get(form, {}))
 
 
@@ -202,7 +202,7 @@ WITH_SERIES: dict[str, Callable[[], Any]] = {
 def test_a_series_column_holding_missing_values_is_refused(form: str) -> None:
     refusal = f"{form}() names each series by its value: series column 'g' holds 2 missing values"
 
-    with pytest.raises(ValueError, match=re.escape(f"{refusal}; fill or drop them.")):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(f"{refusal}; fill or drop them.")):
         WITH_SERIES[form]()
 
 
@@ -210,7 +210,7 @@ def test_a_series_column_holding_missing_values_is_refused(form: str) -> None:
 def test_small_multiples_without_a_series_is_refused(form: str) -> None:
     refusal = f"{form}() draws a Panel per series: small_multiples=True was given without series="
 
-    with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(f"{refusal}; pass series=.")):
         getattr(gestalt, form)(TABLE, *POSITIONAL[form], small_multiples=True)
 
 
@@ -218,7 +218,7 @@ def test_small_multiples_without_a_series_is_refused(form: str) -> None:
 def test_a_highlight_without_a_series_is_refused_in_one_wording(form: str) -> None:
     refusal = f"{form}() puts a series in Focus: highlight= was given without series="
 
-    with pytest.raises(ValueError, match=re.escape(f"{refusal}; pass series=.")):
+    with pytest.raises(gestalt.GestaltError, match=re.escape(f"{refusal}; pass series=.")):
         getattr(gestalt, form)(TABLE, *POSITIONAL[form], highlight="x")
 
 
@@ -296,7 +296,9 @@ def test_highlight_takes_a_decimal() -> None:
 
 
 def test_a_highlight_that_matches_nothing_is_refused_as_it_was_given() -> None:
-    with pytest.raises(ValueError, match=r"datetime\.date\(2030, 1, 1\) is not one of them"):
+    with pytest.raises(
+        gestalt.GestaltError, match=r"datetime\.date\(2030, 1, 1\) is not one of them"
+    ):
         gestalt.bars(AS_A_DATABASE_GIVES, "day", "price", highlight=date(2030, 1, 1))
 
 
@@ -321,7 +323,7 @@ def test_a_drawn_column_a_spec_cannot_hold_is_refused_by_name(
         "convert it to one of them"
     )
 
-    with pytest.raises(ValueError, match=refusal):
+    with pytest.raises(gestalt.GestaltError, match=refusal):
         form(pd.DataFrame({"key": held, "price": [3.1, 5.25, 4.5]}), "key", "price")
 
 
@@ -388,7 +390,9 @@ def test_a_date_highlights_its_day_in_the_time_zone_of_the_series(day: date) -> 
 def test_a_highlight_that_is_no_day_of_the_series_is_refused() -> None:
     dates = HOURS.assign(day=pd.to_datetime(HOURS["day"]))
 
-    with pytest.raises(ValueError, match=r"2030, 1, 1\) is not .* from 2026-02-01, 2026-01-01\."):
+    with pytest.raises(
+        gestalt.GestaltError, match=r"2030, 1, 1\) is not .* from 2026-02-01, 2026-01-01\."
+    ):
         gestalt.lines(dates, "hour", "sales", series="day", highlight=date(2030, 1, 1))
 
 
@@ -453,5 +457,5 @@ def test_lines_refuses_a_series_of_dates_that_is_its_own_x(options: dict[str, An
         "one point; pass another series"
     )
 
-    with pytest.raises(ValueError, match=refusal):
+    with pytest.raises(gestalt.GestaltError, match=refusal):
         gestalt.lines(AS_PANDAS_HOLDS, "day", "price", series="day", **options)

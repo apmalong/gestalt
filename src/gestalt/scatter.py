@@ -6,6 +6,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
@@ -13,11 +14,13 @@ from gestalt.fields import (
     drawn_columns,
     field_type,
     highlighted,
+    require_finite,
     require_numbers,
     require_series,
     require_series_values,
 )
 from gestalt.form import (
+    HEIGHT,
     SMALL_MULTIPLES_INSTEAD,
     fallen_back,
     finished,
@@ -27,19 +30,13 @@ from gestalt.form import (
 from gestalt.palettes import highlight as highlight_color
 from gestalt.range_frame import frame, framed_axis
 from gestalt.series import in_focus, series_color
-from gestalt.small_multiples import stacked
+from gestalt.small_multiples import PANEL_HEIGHT, stacked
 from gestalt.theme import INK, SPACING, active_background
 
 POINT_SIZE = SPACING[1] ** 2
 """Area of a point, in px²: 8px across, so an open circle reads as a mark rather than a speck.
 Cleveland, *The Elements of Graphing Data* (1985), draws open circles large enough to tell apart
 where they overlap; the size is gestalt's own, the same as ``dots.DOT_SIZE``."""
-HEIGHT = 300
-"""The plot's height in px; its width fills the container. gestalt's own, the same as
-``lines.HEIGHT``, so a scatter plot sits beside a line chart."""
-PANEL_HEIGHT = 150
-"""The plot's height in px in each of several small multiples: half of ``HEIGHT``, so a few
-stack within a screen. gestalt's own choice."""
 
 _REFUSAL = "scatter() draws only scatter plots that pass check()"
 
@@ -87,7 +84,7 @@ def scatter(
     data, highlight = dates_as_names(data, series, highlight, [x, y])
     for field in (x, y):
         if field_type(data[field]) == "temporal":
-            raise ValueError(
+            raise GestaltError(
                 f"scatter() places points by two quantities: {field!r} holds dates; use lines()."
             )
     require_numbers("scatter", data, [x, y])
@@ -121,7 +118,14 @@ def scatter(
     data, one_color = in_focus(data, series, focus)
 
     def multiples() -> alt.VConcatChart:
-        """One titled panel per series, stacked."""
+        """One titled panel per series, stacked; a series with no values has none to draw."""
+        placed = data.groupby(series, observed=False)[list(dict.fromkeys([x, y]))].count()
+        empty = [group for group in groups if placed.loc[group].min() == 0]
+        if empty:
+            raise GestaltError(
+                f"scatter() draws a Panel per series: {', '.join(map(str, empty))} has no values; "
+                "drop it from the data."
+            )
         panels = [
             panel(
                 data[data[series] == group],
@@ -142,7 +146,7 @@ def scatter(
     colored = groups if focus is None else [g for g in groups if g in focus]
     refusal = too_many_colors("scatter", colored, highlighted=focus is not None)
     if refusal is not None and focus is not None:
-        raise ValueError(refusal)
+        raise GestaltError(refusal)
     if refusal is not None:
         return fallen_back(
             finished(multiples(), title, "scatter"), refusal, SMALL_MULTIPLES_INSTEAD
@@ -152,6 +156,13 @@ def scatter(
 
 
 def _placed(rows: pd.DataFrame, field: str, labelled: bool) -> dict[str, Any]:
-    """``field`` along one axis, framed to the extent of ``rows``."""
+    """``field`` along one axis, framed to the extent of ``rows``; a field with no extent, all
+    missing or infinite, is refused."""
     values = rows[field]
+    if values.isna().all():
+        raise GestaltError(
+            f"scatter() places points by two quantities: {field!r} holds no values; pick a "
+            "column that does."
+        )
+    require_finite("scatter", "places points by", rows, [field])
     return framed_axis(field, float(values.min()), float(values.max()), field, labelled)

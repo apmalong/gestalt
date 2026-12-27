@@ -91,7 +91,7 @@ def test_on_dark_the_measure_is_drawn_in_the_dark_ink() -> None:
 
 @pytest.mark.parametrize("ranges", [["poor"], ["a", "b", "c", "d", "e", "f"]], ids=["one", "six"])
 def test_a_bullet_takes_two_to_five_ranges(ranges: list[str]) -> None:
-    with pytest.raises(ValueError, match="2 to 5"):
+    with pytest.raises(gestalt.GestaltError, match="2 to 5"):
         gestalt.bullet(SCORES, y="kpi", x="actual", target="goal", ranges=ranges)
 
 

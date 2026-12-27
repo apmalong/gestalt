@@ -7,6 +7,7 @@ from typing import Any, Literal
 import altair as alt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
@@ -18,10 +19,10 @@ from gestalt.fields import (
     require_one_row_per,
     require_series_values,
 )
-from gestalt.form import finished, too_many_colors, verified
+from gestalt.form import HEIGHT, finished, too_many_colors, verified
 from gestalt.label import LABEL_GAP, nudge, readable, shift
-from gestalt.lines import HEIGHT, focus_layers
 from gestalt.palettes import BACKGROUND_COLORS, CONTEXT_GRAY, categorical
+from gestalt.series import focus_layers
 from gestalt.theme import INK, SPACING, active_background
 
 _POINT = "gestalt_point"
@@ -61,7 +62,7 @@ def slope(
     compared. ``highlight`` names the series in Focus: they take the categorical colors, the
     Highlight first, drawn heavier and on top, and the rest go Context gray and thinner,
     underneath, as in ``lines`` (Few, *Now You See It*, 2009; ADR 0003). A Focus of more series
-    than colors is refused. The plot fills the container's width and is ``lines.HEIGHT`` px
+    than colors is refused. The plot fills the container's width and is ``form.HEIGHT`` px
     tall. The chart carries the gestalt theme for the background ``use_theme()`` chose.
 
     A series column holding missing values is refused, since a series is named by its value: a
@@ -72,7 +73,7 @@ def slope(
     data, highlight = dates_as_names(data, series, highlight, [x, y])
     points = _points(data[x])
     if len(points) != 2:
-        raise ValueError(f"slope() compares two points: {x!r} holds {len(points)}; use lines().")
+        raise GestaltError(f"slope() compares two points: {x!r} holds {len(points)}; use lines().")
     require_one_row_per("slope", data, [x, series])
     require_numbers("slope", data, [y])
     names = categories(data[series])
@@ -81,7 +82,7 @@ def slope(
     ink, paper = INK[background], BACKGROUND_COLORS[background]
     focus = None if highlight is None else highlighted("slope", highlight, names, series)
     if focus is not None and (refusal := too_many_colors("slope", focus, highlighted=True)):
-        raise ValueError(refusal)
+        raise GestaltError(refusal)
 
     headings = [_heading(point) for point in points]
     shown = data.assign(
@@ -237,7 +238,7 @@ def _require_both_points(
         held = set(present[present[series] == name][x])
         missing = [point for point in points if point not in held]
         if missing:
-            raise ValueError(
+            raise GestaltError(
                 f"slope() draws each series at both points: {name} has no value at "
                 f"{_heading(missing[0])}; drop it from the data."
             )

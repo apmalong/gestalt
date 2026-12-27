@@ -96,6 +96,7 @@ nav:
       - check: reference/check.md
       - Command line: reference/cli.md
       - Theme: reference/theme.md
+      - GestaltError: reference/gestalt-error.md
       - FallbackWarning: reference/fallback-warning.md
       - BankingWarning: reference/banking-warning.md
       - Glossary: reference/glossary.md

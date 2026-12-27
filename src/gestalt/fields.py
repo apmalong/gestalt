@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from pandas.api import types
 
+from gestalt.errors import GestaltError
+
 FieldType = Literal["temporal", "quantitative", "nominal"]
 Value = str | int | float | bool | date | Decimal
 """One value of a column, as a Form's ``highlight=`` names it (a date as a ``date``,
@@ -24,11 +26,11 @@ def drawn_columns(form: str, data: pd.DataFrame, fields: list[str]) -> pd.DataFr
     for field in fields:
         if field not in data.columns:
             columns = ", ".join(map(str, data.columns))
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() draws columns of the data: {field!r} is not one; pick from {columns}."
             )
         if "\\" in field:
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() draws columns of the data: {field!r} holds a backslash, which "
                 "Vega-Lite cannot read in a column name; rename the column."
             )
@@ -36,7 +38,7 @@ def drawn_columns(form: str, data: pd.DataFrame, fields: list[str]) -> pd.DataFr
     for field in drawn.columns:
         unreadable = _unreadable(drawn[field])
         if unreadable is not None:
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() draws text, numbers and dates: {field!r} holds a value of type "
                 f"{unreadable}; convert it to one of them."
             )
@@ -81,9 +83,20 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
     """Refuse a field that the Form draws as a quantity but that does not hold numbers."""
     for field in fields:
         if field_type(data[field]) != "quantitative":
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() draws {field!r} as a quantity: its column holds {data[field].dtype}; "
                 "convert it to numbers."
+            )
+
+
+def require_finite(form: str, does: str, data: pd.DataFrame, fields: list[str]) -> None:
+    """Refuse a field of numbers that holds an infinity, which has no place on an axis; ``does``
+    is what the Form does with the values, such as "counts"."""
+    for field in fields:
+        if np.isinf(data[field]).any():
+            raise GestaltError(
+                f"{form}() {does} finite values: {field!r} holds an infinity; drop it from the "
+                "data."
             )
 
 
@@ -101,17 +114,17 @@ def require_series(
     ``small_multiples=True``."""
     if series is not None:
         if multiples_only and not small_multiples:
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() draws a series only as small multiples: series= was given without "
                 "small_multiples=True; pass small_multiples=True."
             )
         return
     if highlight is not None:
-        raise ValueError(
+        raise GestaltError(
             f"{form}() puts a series in Focus: highlight= was given without series=; pass series=."
         )
     if small_multiples:
-        raise ValueError(
+        raise GestaltError(
             f"{form}() draws a Panel per series: small_multiples=True was given without series=; "
             "pass series=."
         )
@@ -122,7 +135,7 @@ def require_series_values(form: str, data: pd.DataFrame, series: str | None) -> 
     missing = 0 if series is None else int(data[series].isna().sum())
     if missing:
         values = "value" if missing == 1 else "values"
-        raise ValueError(
+        raise GestaltError(
             f"{form}() names each series by its value: series column {series!r} holds {missing} "
             f"missing {values}; fill or drop them."
         )
@@ -177,7 +190,7 @@ def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
     """Refuse data with several rows for one value of ``keys``: a Form draws the data as given."""
     repeats = int(data.duplicated(keys).sum())
     if repeats:
-        raise ValueError(
+        raise GestaltError(
             f"{form}() draws one row per {' and '.join(keys)}: {repeats} rows repeat one; "
             "aggregate first."
         )
@@ -195,10 +208,10 @@ def highlighted(
     )
     wanted = [_as_held(value) for value in given]
     if not wanted:
-        raise ValueError(f"{form}() highlights values of {field!r}: the list is empty; name one.")
+        raise GestaltError(f"{form}() highlights values of {field!r}: the list is empty; name one.")
     for named, value in zip(given, wanted, strict=True):
         if value not in values:
-            raise ValueError(
+            raise GestaltError(
                 f"{form}() highlights values of {field!r}: {named!r} is not one of them; "
                 f"pick from {', '.join(map(str, values))}."
             )

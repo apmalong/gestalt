@@ -4,7 +4,7 @@ import altair as alt
 import pandas as pd
 import pytest
 
-from gestalt import check, lines
+from gestalt import GestaltError, check, lines
 
 
 def framed(start: str, end: str) -> alt.LayerChart:
@@ -473,3 +473,11 @@ def test_a_stack_fitted_to_its_container_fits_it() -> None:
     )
 
     assert check(stacked, widths=[390, 1280]) == []
+
+
+def test_check_refuses_a_background_it_cannot_read() -> None:
+    chart = alt.Chart(pd.DataFrame({"n": ["East"]}))
+    text = chart.mark_text().encode(text="n:N").properties(background="notacolor")
+
+    with pytest.raises(GestaltError, match="cannot read the color 'notacolor'"):
+        check(text)

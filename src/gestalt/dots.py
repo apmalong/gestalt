@@ -6,6 +6,7 @@ from typing import Any
 import altair as alt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     by_median,
@@ -156,7 +157,7 @@ def dots(
     colored_series = order if focus is None else [s for s in order if s in focus]
     refusal = too_many_colors("dots", colored_series, highlighted=focus is not None)
     if refusal is not None and focus is not None:
-        raise ValueError(refusal)
+        raise GestaltError(refusal)
     if refusal is not None:
         return fallen_back(finished(multiples(), title, "dots"), refusal, SMALL_MULTIPLES_INSTEAD)
     color = series_color(series, order, colored_series)
@@ -169,15 +170,15 @@ def dots(
 def _require_names_on_y(data: pd.DataFrame, x: str, y: str) -> None:
     """Refuse dates, numbers on y, and names on x (ADR 0008)."""
     if field_type(data[y]) == "temporal":
-        raise ValueError(f"dots() compares named things: {y!r} holds dates; use lines().")
+        raise GestaltError(f"dots() compares named things: {y!r} holds dates; use lines().")
     if field_type(data[y]) != "quantitative":
         return
     if field_type(data[x]) == "quantitative":
-        raise ValueError(
+        raise GestaltError(
             f"dots() draws a quantity against names: {x!r} and {y!r} both hold numbers; "
             f"convert {y!r} to text."
         )
-    raise ValueError(f"dots() draws names down the y axis: {x!r} holds names; swap x and y.")
+    raise GestaltError(f"dots() draws names down the y axis: {x!r} holds names; swap x and y.")
 
 
 def _rows(data: pd.DataFrame, x: str, y: str) -> list[Any]:

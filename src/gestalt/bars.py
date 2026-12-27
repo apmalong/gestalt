@@ -6,6 +6,7 @@ from typing import Any, Literal
 import altair as alt
 import pandas as pd
 
+from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     by_median,
@@ -19,7 +20,7 @@ from gestalt.fields import (
     require_series,
     require_series_values,
 )
-from gestalt.form import finished, verified
+from gestalt.form import HEIGHT, finished, verified
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.palettes import highlight as highlight_color
 from gestalt.series import FOCUS, focus_color
@@ -32,9 +33,6 @@ the gaps between them, so the eye reads the bars rather than the gaps."""
 BAR_GAP = SPACING[1]
 """Space between two bars, in px: half a bar, within Few's range (*Show Me the Numbers*, 2nd ed.,
 2012) and a step of the Spacing scale (ADR 0004)."""
-HEIGHT = 300
-"""The plot's height in px when the bars stand vertically; its width fills the container. The
-same as ``lines.HEIGHT``, so a bar chart over time sits beside a line chart: gestalt's own."""
 
 
 Role = Literal["names", "time", "quantity"]
@@ -93,6 +91,7 @@ def bars(
     background = active_background()
     ink = INK[background]
     colored = named if series is None else series
+    focus = None
     if highlight is not None:
         focus = highlighted("bars", highlight, categories(data[colored]), colored)
         data = data.assign(**{FOCUS: data[colored].isin(focus)})
@@ -103,7 +102,7 @@ def bars(
     zero = alt.Chart().mark_rule(color=ink).encode(**{across: alt.datum(0)})
     # Small multiples are context until a series is put in Focus, as sparklines are.
     color: dict[str, Any] = {} if series is None else {"color": alt.value(CONTEXT_GRAY)}
-    if highlight is not None:
+    if focus is not None:
         color["color"] = focus_color(data, colored, focus)
 
     step = BAR_WIDTH + BAR_GAP
@@ -183,14 +182,14 @@ def _horizontal(data: pd.DataFrame, x: str, y: str) -> bool:
     other way round is refused (ADR 0008)."""
     across, down = _role(data[x]), _role(data[y])
     if across == "names" and down == "quantity":
-        raise ValueError(f"bars() draws names down the y axis: {x!r} holds names; swap x and y.")
+        raise GestaltError(f"bars() draws names down the y axis: {x!r} holds names; swap x and y.")
     if across == "quantity" and down == "quantity":
-        raise ValueError(
+        raise GestaltError(
             f"bars() draws a quantity against names or dates: {x!r} and {y!r} both hold numbers; "
             "convert one to text or dates."
         )
     if across == "quantity" and down == "time":
-        raise ValueError(f"bars() draws time along the x axis: {y!r} holds dates; swap x and y.")
+        raise GestaltError(f"bars() draws time along the x axis: {y!r} holds dates; swap x and y.")
     return down == "names"
 
 
