@@ -8,6 +8,8 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -376,6 +378,28 @@ def test_dates_in_json_are_read_as_dates() -> None:
 
     assert (drawn.returncode, drawn.stderr) == (0, "")
     assert drawn.stdout == gestalt_command(*args, stdin=csv).stdout
+
+
+@pytest.mark.parametrize("y", ["sales", "price"], ids=["dates and decimals undrawn", "drawn"])
+def test_dates_and_decimals_in_parquet_draw_as_their_csv_does(y: str) -> None:
+    table = pd.DataFrame(
+        {
+            "month": [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1), None],
+            "at": pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"]),
+            "price": [Decimal("3.10"), None, Decimal("5.25"), Decimal("4.50")],
+            "sales": [3.5, 5.5, 4.5, 6.5],
+        }
+    )
+    if y == "price":
+        table = table.dropna(subset="month")
+    buffer = io.BytesIO()
+    table.to_parquet(buffer)
+    args = ("lines", "--x", "month" if y == "price" else "at", "--y", y)
+
+    drawn = gestalt_command(*args, stdin=buffer.getvalue())
+
+    assert (drawn.returncode, drawn.stderr) == (0, "")
+    assert drawn.stdout == gestalt_command(*args, stdin=table.to_csv(index=False)).stdout
 
 
 def test_parquet_without_pyarrow_is_refused_with_the_install_command(tmp_path: Path) -> None:

@@ -70,6 +70,11 @@ workflow"). This file holds the order and scope only; tasks live in GitHub Issue
    tutorial and the README install it by that name. The docs site becomes versioned with mike:
    `/0.1/`, `/latest/` and `/dev/`, the root redirecting to `/latest/` (ADR 0010). Its generator
    follows ADR 0011.
+15. **DuckDB extension:** `COPY (query) TO 'chart.svg' (FORMAT gestalt, form 'lines', ...)` draws a
+   Form from SQL. A thin Rust layer in `extensions/duckdb/` calls the Commands and ships through
+   DuckDB's community extensions, not in the Python package (ADR 0014). Its design and a first
+   `lines` to SVG can be built alongside milestone 13; publishing it waits for milestone 14, since
+   its users install gestalt from PyPI.
 
 Out of scope: pie and donut charts, stacked areas, dual axes, 3D, maps, treemaps, Focus that
 follows the reader's pointer, superimposing two Forms, charts nested in tables, tooltips, linked

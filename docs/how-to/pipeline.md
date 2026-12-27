@@ -27,6 +27,19 @@ gestalt bars --x "Sales index" --y region --highlight North --dark \
   < last_month.csv | gestalt render png > bars.png
 ```
 
+## Draw a DuckDB query
+
+[DuckDB](https://duckdb.org/)'s shell writes a query's result as CSV with `-csv`, so a query pipes straight into a Form Command. Here `shop.db` holds a table `orders` with the columns `ordered_on`, `region` and `amount`:
+
+```sh
+duckdb -readonly shop.db -csv -c "
+  SELECT date_trunc('month', ordered_on) AS month, region, sum(amount) AS sales
+  FROM orders GROUP BY ALL" \
+  | gestalt lines --x month --y sales --series region | gestalt render svg > sales.svg
+```
+
+CSV carries no types, so a code such as `00123` is read as the number 123. When a column holds codes, use `-jsonlines` instead of `-csv`, which keeps text as text, and cast any `DECIMAL` to `DOUBLE` in the query, such as `sum(amount)::DOUBLE`, since DuckDB writes a `DECIMAL` to JSON as text.
+
 ## Make a Dashboard
 
 `gestalt dashboard` arranges Specs into one Dashboard, as [`dashboard()`](../reference/dashboard.md) does: one part to a row, in the order given, most important first. Write each part's Spec to a file, then name the files in that order:
