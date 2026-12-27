@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from typing import Any
 
 import altair as alt
 import pandas as pd
@@ -361,6 +362,76 @@ def test_parts_of_the_same_form_on_the_same_fields_share_their_ranges() -> None:
     assert drawn[("view 1", "y")] == drawn[("view 2", "y")]
     assert drawn[("view 1", "y")][0] <= 95 and drawn[("view 1", "y")][1] >= 218
     assert gestalt.check(whole, widths=[390, 1280]) == []
+
+
+@pytest.mark.parametrize("form", EVERY_FORM)
+def test_a_dashboard_takes_two_charts_of_any_form_on_the_same_fields(form: str) -> None:
+    drawn = gestalt.dashboard(EVERY_FORM[form](), EVERY_FORM[form]())
+
+    assert gestalt.check(drawn, widths=[390, 1280]) == []
+
+
+def times(table: pd.DataFrame, scale: float) -> pd.DataFrame:
+    """``table`` with its sales index multiplied by ``scale``."""
+    return table.assign(**{"Sales index": table["Sales index"] * scale})
+
+
+BARS: dict[str, tuple[str, Callable[[float], TopLevel]]] = {
+    "names down y": (
+        "x",
+        lambda scale: gestalt.bars(times(LAST_MONTH, scale), "Sales index", "region"),
+    ),
+    "over time": (
+        "y",
+        lambda scale: gestalt.bars(times(SALES[:3], scale), "month", "Sales index"),
+    ),
+    "names down y, small multiples": (
+        "x",
+        lambda scale: gestalt.bars(
+            times(LAST_MONTH.assign(year="2026"), scale),
+            "Sales index",
+            "region",
+            series="year",
+            small_multiples=True,
+        ),
+    ),
+    "over time, small multiples": (
+        "y",
+        lambda scale: gestalt.bars(
+            times(SALES, scale), "month", "Sales index", series="region", small_multiples=True
+        ),
+    ),
+}
+"""Each way ``bars`` draws: the axis its lengths are read on, and a chart of them multiplied by a
+number."""
+
+
+@pytest.mark.parametrize("way", BARS)
+def test_two_bar_charts_share_one_range_from_zero(way: str) -> None:
+    length, drawn = BARS[way]
+
+    ranges = ranges_of(gestalt.dashboard(drawn(1), drawn(3)))
+
+    lengths = [domain for (_, channel), domain in ranges.items() if channel == length]
+    assert len(lengths) >= 2
+    assert all(domain == lengths[0] for domain in lengths)
+    assert lengths[0][0] == 0 and lengths[0][1] >= 3 * 109
+
+
+@pytest.mark.parametrize(
+    "y",
+    [alt.datum(100), alt.YDatum(100), alt.value(20), "Sales index", "mean(Sales index)"],
+    ids=["datum", "YDatum", "value", "field", "aggregate"],
+)
+def test_parts_with_a_layer_of_their_own_share_their_ranges(y: Any) -> None:
+    rule = alt.Chart(pd.DataFrame({"Sales index": [100]})).mark_rule().encode(y=y)
+    lower = gestalt.lines(SALES[:3], "month", "Sales index") + rule
+    higher = gestalt.lines(times(SALES[:3], 2), "month", "Sales index") + rule
+
+    drawn = ranges_of(gestalt.dashboard(lower, higher))
+
+    assert drawn[("view 1", "y")] == drawn[("view 2", "y")]
+    assert drawn[("view 1", "y")][1] >= 218
 
 
 def test_parts_of_different_forms_on_the_same_fields_keep_their_own_ranges() -> None:

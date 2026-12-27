@@ -159,17 +159,26 @@ def _drawings(node: Any) -> Iterator[Any]:
         yield from _drawings(spec)
 
 
+def _names_a_field(channel: alt.SchemaBase) -> bool:
+    """Whether ``channel`` encodes a field, given as one or in Altair's shorthand. It is read from
+    what the channel holds: Altair cannot write every channel apart from its chart, whose data
+    gives a field its type (#171)."""
+    if channel._kwds.get("field", alt.Undefined) is not alt.Undefined:
+        return True
+    shorthand = channel._kwds.get("shorthand")
+    return isinstance(shorthand, str) and "field" in alt.utils.parse_shorthand(shorthand)
+
+
 def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
-    """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes one."""
+    """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes a field:
+    a fixed value, such as a frame's place at the plot's edge or a rule at zero, has none of its
+    own."""
     encoding = getattr(drawing, "encoding", alt.Undefined)
     encoded = (
         getattr(encoding, channel, alt.Undefined) if isinstance(encoding, alt.SchemaBase) else None
     )
-    written = plain(encoded)
-    if not isinstance(encoded, alt.SchemaBase) or not isinstance(written, dict):
+    if not isinstance(encoded, alt.SchemaBase) or not _names_a_field(encoded):
         return
-    if "field" not in written:
-        return  # a fixed value, such as a frame's place at the plot's edge, has no scale
     # Item access: on a channel, the attribute ``scale`` is Altair's method for setting it. A
     # channel object Altair built from a Spec holds no key it was not given.
     try:
