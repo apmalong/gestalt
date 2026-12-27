@@ -11,20 +11,17 @@ from gestalt.errors import GestaltError
 from gestalt.fields import (
     Value,
     categories,
-    dates_as_names,
-    drawn_columns,
     field_type,
-    highlighted,
+    read_table,
     require_numbers,
     require_one_row_per,
-    require_series,
-    require_series_values,
 )
 from gestalt.form import (
     HEIGHT,
     SMALL_MULTIPLES_INSTEAD,
     WIDTHS,
     BankingWarning,
+    checked,
     fallen_back,
     finished,
     too_many_colors,
@@ -32,10 +29,10 @@ from gestalt.form import (
 )
 from gestalt.label import LAST, with_end_labels
 from gestalt.layout import Line, banked_ratio, plot_size
-from gestalt.palettes import CONTEXT_GRAY, categorical
+from gestalt.palettes import CONTEXT_GRAY
 from gestalt.series import focus_layers
 from gestalt.small_multiples import rows
-from gestalt.theme import active_background
+from gestalt.theme import active_look
 
 BANKING_MARGIN = 2
 """How many times narrower than its banked ratio a plot is drawn before ``lines()`` warns that its
@@ -103,15 +100,13 @@ def lines(
     ADR 0004): its slopes read steeper than they are. It is only a warning, and a chart drawn
     wider than banked never raises it. Small multiples are not banked.
     """
-    data = drawn_columns("lines", data, [x, y] if series is None else [x, y, series])
-    require_series("lines", series, highlight=highlight)
-    require_series_values("lines", data, series)
+    table = read_table("lines", data, [x, y], series, highlight, names_series=True)
+    data = table.data
     if series == x and field_type(data[x]) == "temporal" and not small_multiples:
         raise GestaltError(
             f"lines() draws a line per series: {x!r} is both x and the series, so each line would "
             "be one point; pass another series."
         )
-    data, highlight = dates_as_names(data, series, highlight, [x, y])
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)
@@ -134,23 +129,18 @@ def lines(
                 f"lines() draws a line per series: {', '.join(map(str, empty))} has no values; "
                 "drop it from the data."
             )
-    focus = order if highlight is None else highlighted("lines", highlight, order, str(series))
-    if small_multiples:
-        focus = [] if highlight is None else focus
-    refusal = too_many_colors("lines", focus, highlighted=highlight is not None)
-    if refusal is not None and highlight is not None:
-        raise GestaltError(refusal)
+    named_focus = table.focus(str(series), order)
+    # Without a Focus every line takes a color, but in small multiples, told apart by place.
+    focus = named_focus or ([] if small_multiples else order)
+    refusal = too_many_colors("lines", focus, highlighted=named_focus is not None)
     if refusal is not None:
         gray = rows(frame, x_axis, y_axis, y, series, dict.fromkeys(order, CONTEXT_GRAY))
         return fallen_back(finished(gray, title, "lines"), refusal, SMALL_MULTIPLES_INSTEAD)
-    colors = dict(zip(focus, _palette(), strict=False))
+    colors = dict(zip(focus, active_look().colors, strict=False))
     line_colors = {name: colors.get(name, CONTEXT_GRAY) for name in order}
     if small_multiples:
         stacked = rows(frame, x_axis, y_axis, y, series, line_colors)
-        return verified(
-            finished(stacked, title, "lines"),
-            "lines() draws only small multiples that pass check()",
-        )
+        return checked("lines", stacked, title, "small multiples")
     points: alt.Chart = (
         alt.Chart(frame)
         .mark_line()
@@ -159,15 +149,9 @@ def lines(
     )
     paths = _drawn_lines(data, x, y, series)
     if series is None:
-        return _banked(
-            verified(
-                finished(alt.layer(points), title, "lines"),
-                "lines() draws only lines that pass check()",
-            ),
-            paths,
-        )
+        return _banked(checked("lines", alt.layer(points), title, "lines"), paths)
     chart, context = points, []
-    if highlight is not None:
+    if named_focus is not None:
         under, chart = focus_layers(points, focus, series)
         context = [under]
     color = alt.Color(
@@ -209,11 +193,6 @@ def _banked[C: alt.TopLevelMixin](chart: C, paths: list[Line]) -> C:
         stacklevel=3,
     )
     return chart
-
-
-def _palette() -> tuple[str, ...]:
-    """The categorical colors for the active background."""
-    return categorical(active_background() == "dark").colors
 
 
 def _position(channel: type[alt.X] | type[alt.Y], column: pd.Series) -> Any:

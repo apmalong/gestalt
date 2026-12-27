@@ -11,21 +11,17 @@ from gestalt.fields import (
     Value,
     by_median,
     categories,
-    dates_as_names,
-    drawn_columns,
     field_type,
-    highlighted,
+    is_ordered,
+    read_table,
     require_numbers,
     require_one_row_per,
-    require_series,
-    require_series_values,
 )
-from gestalt.form import HEIGHT, finished, verified
+from gestalt.form import HEIGHT, checked
 from gestalt.palettes import CONTEXT_GRAY
-from gestalt.palettes import highlight as highlight_color
 from gestalt.series import FOCUS, focus_color
 from gestalt.small_multiples import ROW_GAP, ROW_HEIGHT, ends_at_right, named_at_left, stacked
-from gestalt.theme import GRID_OPACITY, INK, SPACING, active_background
+from gestalt.theme import GRID_OPACITY, SPACING, active_look
 
 BAR_WIDTH = SPACING[2]
 """Thickness of a bar, in px. Few, *Show Me the Numbers* (2nd ed., 2012): bars are wider than
@@ -80,20 +76,25 @@ def bars(
     so is a series column holding missing values, since a series is named by its value: a date
     by its day, and its time unless that is midnight.
     """
-    data = drawn_columns("bars", data, [x, y] if series is None else [x, y, series])
-    require_series("bars", series, small_multiples=small_multiples, multiples_only=True)
-    require_series_values("bars", data, series)
-    data, highlight = dates_as_names(data, series, highlight, [x, y])
+    table = read_table(
+        "bars",
+        data,
+        [x, y],
+        series,
+        highlight,
+        small_multiples=small_multiples,
+        multiples_only=True,
+    )
+    data = table.data
     horizontal = _horizontal(data, x, y)
     named, value = (y, x) if horizontal else (x, y)
     require_one_row_per("bars", data, [named] if series is None else [named, series])
     require_numbers("bars", data, [value])
-    background = active_background()
-    ink = INK[background]
+    look = active_look()
+    ink, fill = look.ink, look.highlight
     colored = named if series is None else series
-    focus = None
-    if highlight is not None:
-        focus = highlighted("bars", highlight, categories(data[colored]), colored)
+    focus = table.focus(colored, categories(data[colored]))
+    if focus is not None:
         data = data.assign(**{FOCUS: data[colored].isin(focus)})
     band = alt.Scale(paddingInner=BAR_GAP / (BAR_WIDTH + BAR_GAP))
     order = by_median(data, named, value)  # one order in every panel
@@ -106,7 +107,6 @@ def bars(
         color["color"] = focus_color(data, colored, focus)
 
     step = BAR_WIDTH + BAR_GAP
-    fill = highlight_color(background == "dark")
     grid = {"grid": True, "gridColor": CONTEXT_GRAY, "gridOpacity": GRID_OPACITY}
 
     def length(axis: dict[str, Any] | None) -> dict[str, Any]:
@@ -151,9 +151,7 @@ def bars(
 
     if series is None:
         chart = bar_panel(data, last=True)
-        return verified(
-            finished(chart, title, "bars"), "bars() draws only bar charts that pass check()"
-        )
+        return checked("bars", chart, title, "bar charts")
     groups = categories(data[series])
     last = len(groups) - 1
     subsets = [(i, group, data[data[series] == group]) for i, group in enumerate(groups)]
@@ -162,16 +160,13 @@ def bars(
     else:
         rows_drawn = [sparkbar_row(rows, i == 0, i == last, group) for i, group, rows in subsets]
         multiples = stacked(rows_drawn, spacing=ROW_GAP)
-    return verified(
-        finished(multiples, title, "bars"),
-        "bars() draws only small multiples that pass check()",
-    )
+    return checked("bars", multiples, title, "small multiples")
 
 
 def _role(column: pd.Series) -> Role:
     """What a column holds, for bars: dates and ordered categories are time, numbers quantity,
     and anything else names."""
-    if isinstance(column.dtype, pd.CategoricalDtype) and column.cat.ordered:
+    if is_ordered(column):
         return "time"
     kind = field_type(column)
     return "time" if kind == "temporal" else "quantity" if kind == "quantitative" else "names"

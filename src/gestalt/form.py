@@ -1,19 +1,19 @@
 """What every Form does with the chart it builds: verify it, and fall back or refuse (ADR 0006)."""
 
+import os
 import warnings
-from typing import Any, Literal, cast
+from pathlib import Path
+from typing import Any, cast
 
 import altair as alt
 
 from gestalt.check import Problem, check
 from gestalt.errors import GestaltError
 from gestalt.field_names import escaped
+from gestalt.fields import FormName
 from gestalt.layout import FIT
-from gestalt.palettes import categorical
-from gestalt.theme import TopLevel, active_background, themed
+from gestalt.theme import TopLevel, active_look, themed
 
-FormName = Literal["lines", "bars", "dots", "scatter", "slope", "histogram", "bullet"]
-"""The name each Form tags its Spec with."""
 FORM_TAG = "gestalt"
 """The key in a Spec's ``usermeta`` under which a Form names itself, and a Dashboard counts its
 Sections, so a part of a Dashboard is recognised the same way from Python and from the command
@@ -33,6 +33,10 @@ SMALL_MULTIPLES_INSTEAD = (
     "fewer series."
 )
 """What a ``FallbackWarning`` says a Form drew for more series than colors (ADR 0006, 0007)."""
+
+
+_PACKAGE = (f"{Path(__file__).parent}{os.sep}",)
+"""Where gestalt's own code is: a warning is reported at the line that called into it."""
 
 
 class FallbackWarning(UserWarning):
@@ -55,9 +59,15 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
         return chart
     found = f"{refusal}: check() found {_described(problems)}"
     if fallback is not None and not check(fallback, widths=WIDTHS):
-        warnings.warn(f"{found}. {instead}", FallbackWarning, stacklevel=3)
+        warnings.warn(f"{found}. {instead}", FallbackWarning, skip_file_prefixes=_PACKAGE)
         return fallback
     raise GestaltError(f"{found}; change what it names.")
+
+
+def checked[C: TopLevel](form: FormName, chart: C, title: str | None, kind: str) -> C:
+    """``chart``, finished under its ``title`` as ``form`` draws it, if it passes ``check()``; else
+    a ``GestaltError`` that says ``form`` draws only ``kind``, such as "bar charts", that do."""
+    return verified(finished(chart, title, form), f"{form}() draws only {kind} that pass check()")
 
 
 def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -> F:
@@ -66,24 +76,25 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
     ``GestaltError`` with ``refusal`` alone (ADR 0006)."""
     if check(fallback, widths=WIDTHS):
         raise GestaltError(refusal)
-    warnings.warn(f"{refusal} {instead}", FallbackWarning, stacklevel=3)
+    warnings.warn(f"{refusal} {instead}", FallbackWarning, skip_file_prefixes=_PACKAGE)
     return fallback
 
 
-def too_many_colors(form: str, colored: list[Any], highlighted: bool) -> str | None:
+def too_many_colors(form: FormName, colored: list[Any], highlighted: bool) -> str | None:
     """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
-    if they can: the reader could not tell apart more than the palette has. With a Focus
-    (``highlighted``) it is a refusal that says to highlight fewer; without one it is the start
-    of a ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
-    background = active_background()
-    palette = categorical(background == "dark").colors
-    if len(colored) <= len(palette):
+    if they can: the reader could not tell apart more than the palette has. It is the start of a
+    ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change; a Focus
+    (``highlighted``) of too many has no Fallback, and is refused."""
+    look = active_look()
+    if len(colored) <= len(look.colors):
         return None
     found = (
         f"{form}() tells series apart by color: {len(colored)} series is more than the "
-        f"{len(palette)} colors of the {background} palette"
+        f"{len(look.colors)} colors of the {look.background} palette"
     )
-    return f"{found}; highlight fewer." if highlighted else f"{found}."
+    if highlighted:
+        raise GestaltError(f"{found}; highlight fewer.")
+    return f"{found}."
 
 
 def _described(problems: list[Problem]) -> str:

@@ -3,7 +3,7 @@ gives (ADR 0013)."""
 
 import itertools
 import json
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -14,8 +14,8 @@ from gestalt.errors import GestaltError
 from gestalt.field_names import names_a_field
 from gestalt.form import FORM_TAG, form_of, plain, verified
 from gestalt.label import readable
-from gestalt.palettes import BACKGROUND_COLORS, categorical
-from gestalt.theme import SPACING, UNCOLORED, TopLevel
+from gestalt.palettes import BACKGROUND_COLORS
+from gestalt.theme import SPACING, UNCOLORED, Look, TopLevel
 
 TITLE_SIZE = 21
 """The Dashboard's title size in px: a size of the classic typographic scale (Bringhurst, *The
@@ -214,13 +214,13 @@ def _one_color_per_value(chart: alt.VConcatChart) -> None:
     colors for every value they share, whatever the later parts name.
     """
     background = layout.background(chart.to_dict())
-    palette = _Palette(background)
+    look = Look("dark" if background == BACKGROUND_COLORS["dark"] else "light")
     scales = list(_color_scales(chart))
     fixed: dict[tuple[str, str], str] = {}
     for scale in (scale for scale in scales if not scale.text):
-        _fix_colors(scale, fixed, palette)
+        _fix_colors(scale, fixed, look)
         scale.recolor(lambda key, color: color if color.lower() in UNCOLORED else fixed[key])
-    text_shades = {readable(color, background).lower() for color in palette.colors}
+    text_shades = {readable(color, background).lower() for color in look.colors}
     for scale in (scale for scale in scales if scale.text):
         scale.recolor(
             lambda key, color: (
@@ -231,9 +231,7 @@ def _one_color_per_value(chart: alt.VConcatChart) -> None:
         )
 
 
-def _fix_colors(
-    scale: "_ColorScale", fixed: dict[tuple[str, str], str], palette: "_Palette"
-) -> None:
+def _fix_colors(scale: "_ColorScale", fixed: dict[tuple[str, str], str], look: Look) -> None:
     """Fix the color of each value ``scale`` is the first to color, in ``fixed``, and refuse
     values it tells apart that an earlier part drew in one color.
 
@@ -251,7 +249,7 @@ def _fix_colors(
     moved: dict[str, str] = {}
     for value, color in new:
         if color in earlier and color not in moved:
-            moved[color] = palette.first_free(taken, scale.field)
+            moved[color] = _first_free(look, taken, scale.field)
             taken.add(moved[color])
         fixed[(scale.field, json.dumps(value))] = moved.get(color, color)
     drawn: dict[str, tuple[Any, str]] = {}
@@ -267,30 +265,17 @@ def _fix_colors(
             )
 
 
-@dataclass
-class _Palette:
-    """The categorical palette for the Dashboard's background."""
-
-    background: str
-
-    @property
-    def dark(self) -> bool:
-        return self.background == BACKGROUND_COLORS["dark"]
-
-    @property
-    def colors(self) -> Sequence[str]:
-        return categorical(self.dark).colors
-
-    def first_free(self, taken: set[str], field: str) -> str:
-        """Its first color not in ``taken``; refuses a field that has used every color."""
-        free = [color for color in self.colors if color not in taken]
-        if not free:
-            raise GestaltError(
-                f"dashboard() gives each value one color: {field!r} has more colored values "
-                f"across its parts than the {len(self.colors)} colors of the "
-                f"{'dark' if self.dark else 'light'} palette; color fewer values."
-            )
-        return free[0]
+def _first_free(look: Look, taken: set[str], field: str) -> str:
+    """The first categorical color of ``look`` not in ``taken``; refuses a ``field`` that has used
+    every color."""
+    free = [color for color in look.colors if color not in taken]
+    if not free:
+        raise GestaltError(
+            f"dashboard() gives each value one color: {field!r} has more colored values "
+            f"across its parts than the {len(look.colors)} colors of the {look.background} "
+            "palette; color fewer values."
+        )
+    return free[0]
 
 
 @dataclass

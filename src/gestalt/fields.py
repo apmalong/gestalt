@@ -2,6 +2,7 @@
 whether it can draw them at all, and which of their values ``highlight=`` puts in Focus."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -12,13 +13,60 @@ from pandas.api import types
 
 from gestalt.errors import GestaltError
 
+FormName = Literal["lines", "bars", "dots", "scatter", "slope", "histogram", "bullet"]
+"""The name of each Form: its function's, the one its messages start with and its Spec is tagged
+with."""
 FieldType = Literal["temporal", "quantitative", "nominal"]
 Value = str | int | float | bool | date | Decimal
 """One value of a column, as a Form's ``highlight=`` names it (a date as a ``date``,
 ``datetime`` or ``pd.Timestamp``)."""
 
 
-def drawn_columns(form: str, data: pd.DataFrame, fields: list[str]) -> pd.DataFrame:
+@dataclass(frozen=True)
+class Table:
+    """What a Form that takes a ``series`` was asked to draw, read and found sound."""
+
+    form: FormName
+    data: pd.DataFrame
+    """The columns the Form draws, a series of dates written as names."""
+    highlight: Any
+    """``highlight=`` as given, its dates written as the series' are."""
+
+    def focus(self, field: str, values: list[Any]) -> list[Any] | None:
+        """The ``values`` of ``field`` in Focus, in their order; ``None`` without a Focus."""
+        if self.highlight is None:
+            return None
+        return highlighted(self.form, self.highlight, values, field)
+
+
+def read_table(
+    form: FormName,
+    data: pd.DataFrame,
+    axes: list[str],
+    series: str | None,
+    highlight: Value | Sequence[Value] | None,
+    *,
+    names_series: bool = False,
+    small_multiples: bool = False,
+    multiples_only: bool = False,
+) -> Table:
+    """The table ``form`` draws: the columns on its ``axes`` and its ``series``, in the one order
+    every Form reads and refuses them in. ``names_series`` is for a Form whose Focus is always a
+    series, ``small_multiples`` for one that needs a series to draw them, and ``multiples_only``
+    for one that draws a series no other way (``require_series``)."""
+    data = drawn_columns(form, data, axes if series is None else [*axes, series])
+    require_series(
+        form,
+        series,
+        highlight=highlight if names_series else None,
+        small_multiples=small_multiples,
+        multiples_only=multiples_only,
+    )
+    require_series_values(form, data, series)
+    return Table(form, *dates_as_names(data, series, highlight, axes))
+
+
+def drawn_columns(form: FormName, data: pd.DataFrame, fields: list[str]) -> pd.DataFrame:
     """The columns of ``data`` that ``form`` draws, its ``fields``, read ``as_drawn``: a Spec holds
     no other column, so one no chart asked for can neither break it nor travel in it (ADR 0015).
     A field that is not a column of ``data``, whose name holds a backslash, or whose values a Spec
@@ -79,7 +127,7 @@ def _unreadable(column: pd.Series) -> str | None:
     return next((type(v).__name__ for v in column.dropna() if not isinstance(v, written)), None)
 
 
-def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
+def require_numbers(form: FormName, data: pd.DataFrame, fields: list[str]) -> None:
     """Refuse a field that the Form draws as a quantity but that does not hold numbers."""
     for field in fields:
         if field_type(data[field]) != "quantitative":
@@ -89,7 +137,7 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
             )
 
 
-def require_finite(form: str, does: str, data: pd.DataFrame, fields: list[str]) -> None:
+def require_finite(form: FormName, does: str, data: pd.DataFrame, fields: list[str]) -> None:
     """Refuse a field of numbers that holds an infinity, which has no place on an axis; ``does``
     is what the Form does with the values, such as "counts"."""
     for field in fields:
@@ -101,7 +149,7 @@ def require_finite(form: str, does: str, data: pd.DataFrame, fields: list[str]) 
 
 
 def require_series(
-    form: str,
+    form: FormName,
     series: str | None,
     *,
     highlight: object = None,
@@ -130,7 +178,7 @@ def require_series(
         )
 
 
-def require_series_values(form: str, data: pd.DataFrame, series: str | None) -> None:
+def require_series_values(form: FormName, data: pd.DataFrame, series: str | None) -> None:
     """Refuse a ``series`` column holding missing values: a series is named by its value."""
     missing = 0 if series is None else int(data[series].isna().sum())
     if missing:
@@ -186,7 +234,7 @@ def _names(dates: pd.Series) -> dict[Any, str]:
     return names
 
 
-def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
+def require_one_row_per(form: FormName, data: pd.DataFrame, keys: list[str]) -> None:
     """Refuse data with several rows for one value of ``keys``: a Form draws the data as given."""
     repeats = int(data.duplicated(keys).sum())
     if repeats:
@@ -197,7 +245,7 @@ def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
 
 
 def highlighted(
-    form: str, highlight: Value | Sequence[Value], values: list[Any], field: str
+    form: FormName, highlight: Value | Sequence[Value], values: list[Any], field: str
 ) -> list[Any]:
     """The ``values`` of ``field`` that ``highlight`` names, in their order; an empty list or a
     value not among them is refused."""
@@ -243,6 +291,11 @@ def field_type(column: pd.Series) -> FieldType:
     if types.is_numeric_dtype(column) and not types.is_bool_dtype(column):
         return "quantitative"
     return "nominal"
+
+
+def is_ordered(column: pd.Series) -> bool:
+    """Whether ``column`` is a categorical that says its categories have an order."""
+    return isinstance(column.dtype, pd.CategoricalDtype) and bool(column.cat.ordered)
 
 
 def categories(column: pd.Series) -> list[Any]:

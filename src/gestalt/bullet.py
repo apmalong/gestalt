@@ -8,9 +8,9 @@ import pandas as pd
 
 from gestalt.errors import GestaltError
 from gestalt.fields import drawn_columns, require_numbers, require_one_row_per
-from gestalt.form import finished, verified
+from gestalt.form import checked
 from gestalt.palettes import band_colors, bands
-from gestalt.theme import INK, SPACING, active_background
+from gestalt.theme import SPACING, active_look
 
 BAND_HEIGHT = 24
 """Height of the bands, in px: the full height of one bullet. Few (2006), "Bullet Graph Design
@@ -73,9 +73,8 @@ def bullet(
     data = drawn_columns("bullet", data, [x, y, target, *ranges])
     require_one_row_per("bullet", data, [y])
     require_numbers("bullet", data, [x, target, *ranges])
-    background = active_background()
-    colors = band_colors(len(ranges), background == "dark")
-    ink = INK[background]
+    look = active_look()
+    ink, colors = look.ink, band_colors(len(ranges), look.dark)
     # The name sits on each bullet's own y axis: axis labels right-align against the plot.
     name_axis = alt.Y(
         f"{y}:N",
@@ -111,10 +110,7 @@ def bullet(
     stacked: alt.VConcatChart = alt.vconcat(*bullets, spacing=ROW_GAP).resolve_scale(
         x="independent", y="independent"
     )
-    return verified(
-        finished(stacked, title, "bullet"),
-        "bullet() draws only bullet graphs that pass check()",
-    )
+    return checked("bullet", stacked, title, "bullet graphs")
 
 
 def _x(field: str, **settings: Any) -> alt.X:
