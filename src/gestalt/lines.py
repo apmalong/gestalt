@@ -11,6 +11,7 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    dates_as_names,
     drawn_columns,
     field_type,
     highlighted,
@@ -101,7 +102,8 @@ def lines(
     view is a layer, so ``+`` adds a layer of your own to it; small multiples, a stack of rows,
     take none (ADR 0006).
 
-    A series column holding missing values is refused, since a series is named by its value.
+    A series column holding missing values is refused, since a series is named by its value: a
+    date by its day, and its time unless that is midnight.
 
     A chart drawn much taller than its data's arc-length banking, at a phone's width, raises a
     ``BankingWarning`` that gives the height that banks it (Talbot, Gerth & Hanrahan, 2011;
@@ -111,6 +113,12 @@ def lines(
     data = drawn_columns("lines", data, [x, y] if series is None else [x, y, series])
     require_series("lines", series, highlight=highlight)
     require_series_values("lines", data, series)
+    if series == x and field_type(data[x]) == "temporal" and not small_multiples:
+        raise ValueError(
+            f"lines() draws a line per series: {x!r} is both x and the series, so each line would "
+            "be one point; pass another series."
+        )
+    data, highlight = dates_as_names(data, series, highlight, [x, y])
     data = data.reset_index(drop=True)
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)

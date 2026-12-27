@@ -43,14 +43,21 @@ def drawn_columns(form: str, data: pd.DataFrame, fields: list[str]) -> pd.DataFr
     return drawn
 
 
+_DATES = ("date", "datetime", "datetime64")
+"""What pandas calls the kinds of dates it can hold."""
+
+
 def as_drawn(data: pd.DataFrame) -> pd.DataFrame:
     """``data`` with each column of Python dates or datetimes read as pandas dates, and each of
     ``Decimal`` as floats: databases and Parquet give both, and pandas holds them as objects,
-    whose type a Form cannot tell."""
+    whose type a Form cannot tell. A categorical of dates is read as its dates, too."""
     read = data.copy()
     for name in data.columns:
         kind = types.infer_dtype(data[name])
-        if kind in ("date", "datetime"):
+        if isinstance(data[name].dtype, pd.CategoricalDtype):
+            if types.infer_dtype(data[name].cat.categories) in _DATES:
+                read[name] = pd.to_datetime(data[name].astype(object))
+        elif kind in ("date", "datetime"):
             read[name] = pd.to_datetime(data[name])
         elif kind == "decimal":
             read[name] = data[name].astype(float)
@@ -121,6 +128,51 @@ def require_series_values(form: str, data: pd.DataFrame, series: str | None) -> 
         )
 
 
+def dates_as_names(
+    data: pd.DataFrame,
+    series: str | None,
+    highlight: Value | Sequence[Value] | None,
+    axes: list[str],
+) -> tuple[pd.DataFrame, Any]:
+    """``data`` with a ``series`` of dates written as names, and ``highlight`` with its dates
+    written the same way: a series is told apart by name, and Vega-Lite's scales of names match
+    no date. A date at midnight is its day, 2026-01-01, and any other is its day and time
+    (gestalt's own). Each is named by itself, whatever else the series holds, so a Dashboard finds
+    the same date in each part (ADR 0013). A ``series`` that is also one of the ``axes`` stays
+    dates, as its axis draws it."""
+    if series is None or series in axes or field_type(data[series]) != "temporal":
+        return data, highlight
+    names = _names(data[series])
+    zone = data[series].dt.tz
+
+    def named(value: Any) -> Any:
+        """The name of the date ``value``, or ``value`` itself if the series holds no such date."""
+        held = _as_held(value)
+        if not isinstance(held, pd.Timestamp):
+            return value
+        # A date without a zone falls in the column's.
+        return names.get(held if held.tzinfo else held.tz_localize(zone), value)
+
+    data = data.assign(**{series: data[series].map(names)})
+    if isinstance(highlight, Sequence) and not isinstance(highlight, str):
+        return data, [named(value) for value in highlight]
+    return data, named(highlight)
+
+
+def _names(dates: pd.Series) -> dict[Any, str]:
+    """The name of each of ``dates``: its day, then its time unless it is midnight, to the minute
+    or as much finer as it is. An hour a clock repeats would name two dates alike, so those
+    ``dates`` are written in full, with their offsets."""
+    moments = list(dates.drop_duplicates())
+    names = {
+        moment: str(moment.tz_localize(None)).removesuffix(" 00:00:00").removesuffix(":00")
+        for moment in moments
+    }
+    if len(set(names.values())) < len(moments):
+        return {moment: moment.isoformat(sep=" ") for moment in moments}
+    return names
+
+
 def require_one_row_per(form: str, data: pd.DataFrame, keys: list[str]) -> None:
     """Refuse data with several rows for one value of ``keys``: a Form draws the data as given."""
     repeats = int(data.duplicated(keys).sum())
@@ -154,9 +206,9 @@ def highlighted(
 
 
 def _as_held(value: Any) -> Any:
-    """``value`` as a column ``as_drawn`` holds it: a date alone at midnight, a ``Decimal`` as a
-    float, a numpy scalar as Python's own."""
-    if type(value) is date:
+    """``value`` as a column ``as_drawn`` holds it: a date as pandas', at midnight if it has no
+    time, a ``Decimal`` as a float, a numpy scalar as Python's own."""
+    if isinstance(value, date | np.datetime64):
         return pd.Timestamp(value)
     if isinstance(value, Decimal):
         return float(value)

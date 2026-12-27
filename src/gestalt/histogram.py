@@ -11,6 +11,7 @@ import pandas as pd
 from gestalt.fields import (
     Value,
     categories,
+    dates_as_names,
     drawn_columns,
     highlighted,
     require_numbers,
@@ -87,7 +88,8 @@ def histogram(
     background ``use_theme()`` chose.
 
     ``small_multiples=True`` without a ``series`` is refused, since it draws a panel per series;
-    so is a series column holding missing values, since a series is named by its value.
+    so is a series column holding missing values, since a series is named by its value: a date
+    by its day, and its time unless that is midnight.
     """
     data = drawn_columns("histogram", data, [x] if series is None else [x, series])
     require_numbers("histogram", data, [x])
@@ -99,6 +101,7 @@ def histogram(
         multiples_only=True,
     )
     require_series_values("histogram", data, series)
+    data, highlight = dates_as_names(data, series, highlight, [x])
     if np.isinf(data[x]).any():
         raise ValueError(
             f"histogram() counts finite values: {x!r} holds an infinity; drop it from the data."
