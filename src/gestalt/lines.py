@@ -1,6 +1,5 @@
 """The lines Form: change over time, each line named where it ends (Tufte, Few, Wilke)."""
 
-import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -24,8 +23,10 @@ from gestalt.form import (
     checked,
     fallen_back,
     finished,
+    require_colors,
     too_many_colors,
     verified,
+    warn,
 )
 from gestalt.label import LAST, with_end_labels
 from gestalt.layout import Line, banked_ratio, plot_size
@@ -132,7 +133,9 @@ def lines(
     named_focus = table.focus(str(series), order)
     # Without a Focus every line takes a color, but in small multiples, told apart by place.
     focus = named_focus or ([] if small_multiples else order)
-    refusal = too_many_colors("lines", focus, highlighted=named_focus is not None)
+    if named_focus is not None:
+        require_colors("lines", named_focus)
+    refusal = too_many_colors("lines", focus)
     if refusal is not None:
         gray = rows(frame, x_axis, y_axis, y, series, dict.fromkeys(order, CONTEXT_GRAY))
         return fallen_back(finished(gray, title, "lines"), refusal, SMALL_MULTIPLES_INSTEAD)
@@ -184,13 +187,12 @@ def _banked[C: alt.TopLevelMixin](chart: C, paths: list[Line]) -> C:
     across, down = plot_size(chart.to_dict(), width)
     if across / down >= banked / BANKING_MARGIN:
         return chart
-    warnings.warn(
+    warn(
         f"lines() draws this chart {across / down:.1f}:1 at {width}px, taller than the "
         f"{banked:.1f}:1 arc-length banking suggests (Talbot et al. 2011), so its slopes read "
         f"steeper; to draw it wider, lower its height: "
         f"`.properties(height={max(1, round(across / banked))})`.",
         BankingWarning,
-        stacklevel=3,
     )
     return chart
 

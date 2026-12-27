@@ -24,12 +24,12 @@ Value = str | int | float | bool | date | Decimal
 
 @dataclass(frozen=True)
 class Table:
-    """What a Form that takes a ``series`` was asked to draw, read and found sound."""
+    """What a Form that takes a ``series`` was asked to draw, its columns and its series checked."""
 
     form: FormName
     data: pd.DataFrame
     """The columns the Form draws, a series of dates written as names."""
-    highlight: Any
+    highlight: Value | Sequence[Value] | None
     """``highlight=`` as given, its dates written as the series' are."""
 
     def focus(self, field: str, values: list[Any]) -> list[Any] | None:
@@ -50,8 +50,8 @@ def read_table(
     small_multiples: bool = False,
     multiples_only: bool = False,
 ) -> Table:
-    """The table ``form`` draws: the columns on its ``axes`` and its ``series``, in the one order
-    every Form reads and refuses them in. ``names_series`` is for a Form whose Focus is always a
+    """The table ``form`` draws: the columns on its ``axes`` and its ``series``, read and refused in
+    the one order every such Form shares. ``names_series`` is for a Form whose Focus is always a
     series, ``small_multiples`` for one that needs a series to draw them, and ``multiples_only``
     for one that draws a series no other way (``require_series``)."""
     data = drawn_columns(form, data, axes if series is None else [*axes, series])

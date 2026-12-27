@@ -16,7 +16,7 @@ from gestalt.fields import (
     require_numbers,
     require_one_row_per,
 )
-from gestalt.form import HEIGHT, finished, too_many_colors, verified
+from gestalt.form import HEIGHT, finished, require_colors, verified
 from gestalt.label import LABEL_GAP, nudge, readable, shift
 from gestalt.palettes import CONTEXT_GRAY
 from gestalt.series import focus_layers
@@ -78,7 +78,7 @@ def slope(
     ink = look.ink
     focus = table.focus(series, names)
     if focus is not None:
-        too_many_colors("slope", focus, highlighted=True)
+        require_colors("slope", focus)
 
     headings = [_heading(point) for point in points]
     shown = data.assign(

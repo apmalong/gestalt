@@ -1,4 +1,5 @@
-"""What the Forms that tell series apart by color share: the Focus, and each series' color."""
+"""What the Forms that tell series apart by color share: the Focus, each series' color, and what
+they draw when there are more series than colors."""
 
 import json
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from gestalt.form import (
     checked,
     fallen_back,
     finished,
+    require_colors,
     too_many_colors,
 )
 from gestalt.palettes import CONTEXT_GRAY
@@ -75,10 +77,14 @@ def told_apart(
     draws it, given the color encoding, whose legend follows ``order``. More series than the
     palette has colors are drawn ``apart``, as small multiples, with a ``FallbackWarning`` (ADR
     0006, 0007)."""
-    colored = order if focus is None else [name for name in order if name in focus]
-    refusal = too_many_colors(form, colored, highlighted=focus is not None)
-    if refusal is not None:
-        return fallen_back(finished(apart(), title, form), refusal, SMALL_MULTIPLES_INSTEAD)
+    if focus is not None:
+        require_colors(form, focus)
+        colored = [name for name in order if name in focus]
+    else:
+        colored = order
+        refusal = too_many_colors(form, order)
+        if refusal is not None:
+            return fallen_back(finished(apart(), title, form), refusal, SMALL_MULTIPLES_INSTEAD)
     color = series_color(series, order, colored)
     return checked(form, together({"color": color}), title, kind)
 

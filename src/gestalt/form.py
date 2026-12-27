@@ -2,7 +2,6 @@
 
 import os
 import warnings
-from pathlib import Path
 from typing import Any, cast
 
 import altair as alt
@@ -35,8 +34,9 @@ SMALL_MULTIPLES_INSTEAD = (
 """What a ``FallbackWarning`` says a Form drew for more series than colors (ADR 0006, 0007)."""
 
 
-_PACKAGE = (f"{Path(__file__).parent}{os.sep}",)
-"""Where gestalt's own code is: a warning is reported at the line that called into it."""
+_PACKAGE = (os.path.dirname(__file__) + os.sep,)
+"""How the paths of gestalt's own code start, written as Python writes them: ``Path`` would turn the
+slashes of an import path on Windows, and match none."""
 
 
 class FallbackWarning(UserWarning):
@@ -46,6 +46,11 @@ class FallbackWarning(UserWarning):
 class BankingWarning(UserWarning):
     """``lines()`` drew a chart too tall for its slopes to read well; the message gives the
     height that banks it."""
+
+
+def warn(message: str, category: type[UserWarning]) -> None:
+    """Warn at the line that called into gestalt, however deep in gestalt the warning is raised."""
+    warnings.warn(message, category, skip_file_prefixes=_PACKAGE)
 
 
 def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
@@ -59,7 +64,7 @@ def verified[C: alt.TopLevelMixin, F: alt.TopLevelMixin](
         return chart
     found = f"{refusal}: check() found {_described(problems)}"
     if fallback is not None and not check(fallback, widths=WIDTHS):
-        warnings.warn(f"{found}. {instead}", FallbackWarning, skip_file_prefixes=_PACKAGE)
+        warn(f"{found}. {instead}", FallbackWarning)
         return fallback
     raise GestaltError(f"{found}; change what it names.")
 
@@ -75,26 +80,29 @@ def fallen_back[F: alt.TopLevelMixin](fallback: F, refusal: str, instead: str) -
     gives ``refusal`` and ``instead``, if it passes ``check()`` at ``WIDTHS``; else a
     ``GestaltError`` with ``refusal`` alone (ADR 0006)."""
     if check(fallback, widths=WIDTHS):
-        raise GestaltError(refusal)
-    warnings.warn(f"{refusal} {instead}", FallbackWarning, skip_file_prefixes=_PACKAGE)
+        raise GestaltError(f"{refusal}.")
+    warn(f"{refusal}. {instead}", FallbackWarning)
     return fallback
 
 
-def too_many_colors(form: FormName, colored: list[Any], highlighted: bool) -> str | None:
+def too_many_colors(form: FormName, colored: list[Any]) -> str | None:
     """Why the series ``colored`` cannot each take a categorical color of their own, or ``None``
     if they can: the reader could not tell apart more than the palette has. It is the start of a
-    ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change; a Focus
-    (``highlighted``) of too many has no Fallback, and is refused."""
+    ``FallbackWarning``, which ``SMALL_MULTIPLES_INSTEAD`` ends with what to change."""
     look = active_look()
     if len(colored) <= len(look.colors):
         return None
-    found = (
+    return (
         f"{form}() tells series apart by color: {len(colored)} series is more than the "
         f"{len(look.colors)} colors of the {look.background} palette"
     )
-    if highlighted:
-        raise GestaltError(f"{found}; highlight fewer.")
-    return f"{found}."
+
+
+def require_colors(form: FormName, focus: list[Any]) -> None:
+    """Refuse a ``focus`` of more series than colors: no Fallback puts it in Focus."""
+    refusal = too_many_colors(form, focus)
+    if refusal is not None:
+        raise GestaltError(f"{refusal}; highlight fewer.")
 
 
 def _described(problems: list[Problem]) -> str:

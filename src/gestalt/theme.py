@@ -162,7 +162,7 @@ class Look:
 
 
 def active_look() -> Look:
-    """The Look of the gestalt theme now enabled."""
+    """The colors of the gestalt theme now enabled."""
     return Look(active_background())
 
 
