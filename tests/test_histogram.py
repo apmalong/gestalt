@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 import gestalt
-from gestalt.histogram import MAX_BINS
+from gestalt.histogram import MAX_BINS, _next_nice
 from gestalt.layout import FRAME
 from gestalt.palettes import CONTEXT_GRAY, highlight
 
@@ -117,10 +117,18 @@ def test_the_same_values_at_another_scale_draw_the_same_bins(power: int) -> None
 def test_values_apart_only_by_float_noise_draw_bins_with_a_width(values: list[float]) -> None:
     gestalt.use_theme()
 
-    drawn = bins(gestalt.histogram(pd.DataFrame({"v": values * 5}), x="v"))
+    drawn = bins(gestalt.histogram(pd.DataFrame({"v": values * 200}), x="v"))
 
-    assert sum(count for _, _, count in drawn) == 10
+    assert sum(count for _, _, count in drawn) == 400
     assert all(start < end for start, end, _ in drawn)
+
+
+def test_each_wider_step_is_the_next_nice_one_at_every_scale() -> None:
+    # A step that came back unchanged would widen the bins forever.
+    for power in range(-307, 308):
+        for digit, wider in [(1, 2), (2, 5), (5, 10)]:
+            step = float(f"{digit}e{power}")
+            assert _next_nice(step) == float(f"{wider}e{power}")
 
 
 def test_the_frame_starts_at_the_first_bar_when_the_smallest_value_is_an_edge() -> None:

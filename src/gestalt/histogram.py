@@ -162,7 +162,7 @@ def _edges(values: pd.Series) -> Edges:
 
     They run from at or below the smallest value to past the largest, so the largest lies inside the
     last bin. They are counted out in decimal, so they are the round numbers they read as at any
-    scale, and the bins are never narrower than floats that large can tell apart.
+    scale. A bin is at least two float spacings wide, so that its edges stay apart (gestalt's own).
     """
     n = len(values)
     q1, q3 = values.quantile([0.25, 0.75])
@@ -188,9 +188,13 @@ def _nice(width: float) -> float:
 
 
 def _next_nice(step: float) -> float:
-    """The next ``NICE_STEPS`` step wider than ``step``."""
-    power = 10 ** math.floor(math.log10(step))
-    return float(next(c for c in [d * power for d in NICE_STEPS] + [10 * power] if c > step))
+    """The next ``NICE_STEPS`` step wider than ``step``, itself a nice step.
+
+    Read off its one digit, since powers of ten as floats can miss it at large scales.
+    """
+    digit, power = f"{step:.0e}".split("e")
+    wider = next(d for d in (*NICE_STEPS, 10) if d > int(digit))
+    return float(f"{wider}e{power}")
 
 
 def _counted(values: pd.Series, edges: Edges) -> pd.DataFrame:
