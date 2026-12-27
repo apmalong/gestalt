@@ -16,7 +16,7 @@ headers are Furniture: not data, but they take up room between Panels.
 import json
 import math
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
@@ -399,6 +399,20 @@ def _contains(outer: Box, inner: Box) -> bool:
     )  # fmt: skip
 
 
+class UndrawableError(ValueError):
+    """vl-convert could not draw a Spec; the message is vl-convert's own."""
+
+
+def converted[T](convert: Callable[[Any], T], spec: dict[str, Any]) -> T:
+    """What ``convert``, a function of vl-convert, makes of ``spec``. vl-convert raises a plain
+    ``ValueError`` for a Spec it cannot draw; it is raised as an ``UndrawableError``, which tells
+    it from an error in gestalt."""
+    try:
+        return convert(spec)
+    except ValueError as failure:
+        raise UndrawableError(str(failure)) from failure
+
+
 def scene(spec: dict[str, Any]) -> dict[str, Any]:
     """The Vega scenegraph of a Vega-Lite spec, drawn with every ``aria`` setting removed.
 
@@ -411,7 +425,7 @@ def scene(spec: dict[str, Any]) -> dict[str, Any]:
 def scene_and_width(spec: dict[str, Any]) -> tuple[dict[str, Any], float]:
     """The scenegraph of a Vega-Lite spec, as ``scene`` draws it, and the width in px of the
     whole drawing, axes, legends, titles and padding included."""
-    result = vl_convert.vegalite_to_scenegraph(_without_aria(spec))
+    result = converted(vl_convert.vegalite_to_scenegraph, _without_aria(spec))
     root: dict[str, Any] = result["scenegraph"]
     return root, float(result["width"])
 
@@ -589,7 +603,7 @@ def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
     scale's name: Vega draws each as a text item, since a scenegraph holds no scales. A scale's
     padding is left out: Vega widens a domain by a number of px, which spans more of the data on
     a shorter plot, so two plots of one range would measure apart by their sizes alone."""
-    vega = vl_convert.vegalite_to_vega(_without_aria(spec))
+    vega = converted(vl_convert.vegalite_to_vega, _without_aria(spec))
     scales = [s for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
     for scale in scales:
         scale.pop("padding", None)
@@ -612,7 +626,7 @@ def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
         ),
     ]
     found: dict[str, tuple[float, float]] = {}
-    for mark, _, _ in _marks(vl_convert.vega_to_scenegraph(vega)["scenegraph"]):
+    for mark, _, _ in _marks(converted(vl_convert.vega_to_scenegraph, vega)["scenegraph"]):
         name = str(mark.get("name", ""))
         if name.startswith("gestalt_domain_") and mark.get("items"):
             low, high = str(mark["items"][0].get("text", "")).split("|")
@@ -1091,6 +1105,6 @@ def _text_box(shape: str) -> tuple[float, float, float, float]:
         for s in (-_FAR, _FAR)
     ]
     spec = {"autosize": "pad", "padding": 0, "width": 0, "height": 0, "marks": marks}
-    view = vl_convert.vega_to_scenegraph(spec)
+    view = converted(vl_convert.vega_to_scenegraph, spec)
     ox, oy = view["origin"]
     return _FAR - ox, _FAR - oy, view["width"] - ox - _FAR, view["height"] - oy - _FAR

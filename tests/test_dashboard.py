@@ -509,3 +509,10 @@ def test_every_form_and_its_small_multiples_make_one_dashboard() -> None:
     whole = gestalt.dashboard(*(drawn() for drawn in EVERY_FORM.values()), *multiples)
 
     assert gestalt.check(whole, widths=[390, 1280]) == []
+
+
+def test_dashboard_refuses_parts_that_draw_no_plot() -> None:
+    lines = gestalt.lines(pd.DataFrame({"day": [1, 2], "sales": [3, 4]}), "day", "sales")
+
+    with pytest.raises(gestalt.GestaltError, match="these draw none"):
+        gestalt.dashboard(lines.properties(width=-5))

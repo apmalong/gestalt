@@ -354,6 +354,11 @@ def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
     """
     root = layout.scene(layout.fitted(chart.to_dict(), layout.DEFAULT_WIDTH))
     plots = [panel.box for panel in layout.panels(root)]
+    if not plots:
+        raise GestaltError(
+            "dashboard() lines its parts up by their plots: these draw none; check their data and "
+            "their sizes."
+        )
     drawn = [piece.box for piece in layout.furniture(root) if piece.role != "title-text"]
     dx = round(min(box.x1 for box in drawn + plots) - min(box.x1 for box in plots))
     for part in titled:

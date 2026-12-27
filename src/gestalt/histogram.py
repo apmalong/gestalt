@@ -15,6 +15,7 @@ from gestalt.fields import (
     dates_as_names,
     drawn_columns,
     highlighted,
+    require_finite,
     require_numbers,
     require_series,
     require_series_values,
@@ -97,10 +98,7 @@ def histogram(
     )
     require_series_values("histogram", data, series)
     data, highlight = dates_as_names(data, series, highlight, [x])
-    if np.isinf(data[x]).any():
-        raise GestaltError(
-            f"histogram() counts finite values: {x!r} holds an infinity; drop it from the data."
-        )
+    require_finite("histogram", "counts", data, [x])
     values = data[data[x].notna()]
     if values[x].nunique() < 2:
         held = "no values" if values.empty else "one value"

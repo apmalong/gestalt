@@ -6,6 +6,9 @@ a ``:`` in its shorthand (``sales:Q``) as the start of a type. Titles and Vega e
 (``datum["sales.usd"]``) read a name as written, and need nothing. The properties escaped are
 those the Forms write a column into: an encoding channel's field or shorthand, and a fold or
 groupby list.
+
+What an Altair object holds is read here alone, from its private ``_kwds``: Altair has no public
+way to read a channel as it was written.
 """
 
 import re
@@ -37,7 +40,7 @@ def escaped[C: TopLevel](chart: C) -> C:
     return copy
 
 
-def properties(node: object) -> object:
+def _properties(node: object) -> object:
     """What ``node`` holds: an Altair object's properties, or ``node`` itself."""
     return node._kwds if isinstance(node, alt.SchemaBase) else node
 
@@ -46,7 +49,7 @@ def names_a_field(channel: alt.SchemaBase) -> bool:
     """Whether ``channel`` encodes a field, given as one or in Altair's shorthand. It is read from
     what the channel holds: Altair cannot write every channel apart from its chart, whose data
     gives a field its type (#171)."""
-    held = properties(channel)
+    held = _properties(channel)
     if not isinstance(held, dict):
         return False
     if held.get("field", alt.Undefined) is not alt.Undefined:
@@ -57,7 +60,7 @@ def names_a_field(channel: alt.SchemaBase) -> bool:
 
 def _columns(node: object) -> dict[str, pd.Series]:
     """Each column of every DataFrame ``node`` draws, wherever its layers keep them, by name."""
-    held = properties(node)
+    held = _properties(node)
     if isinstance(held, pd.DataFrame):
         return {str(name): held[name] for name in held.columns}
     children = held.values() if isinstance(held, dict) else held if isinstance(held, list) else []
@@ -67,7 +70,7 @@ def _columns(node: object) -> dict[str, pd.Series]:
 def _escape(node: object, escapes: dict[str, str], columns: dict[str, pd.Series]) -> None:
     """Write, in place, each column that ``node`` or anything in it reads as a field as its name
     in ``escapes``: a channel's shorthand becomes its field and type."""
-    held = properties(node)
+    held = _properties(node)
     if isinstance(held, list):
         for item in held:
             _escape(item, escapes, columns)

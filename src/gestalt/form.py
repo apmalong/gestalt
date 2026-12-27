@@ -22,9 +22,10 @@ line (ADR 0013)."""
 WIDTHS = (390, 1280)
 """The container widths every Form is checked at: a phone and a desktop."""
 HEIGHT = 300
-"""The height in px of a Form's plot drawn in one view, its width filling the container, so Forms
-of different kinds sit beside each other. gestalt's own choice: tall enough for five End labels to
-clear each other with room to spare, short enough to sit beside text."""
+"""The height in px of a plot whose height does not follow from its rows, as that of horizontal
+bars does; one height, so Forms of different kinds sit beside each other. gestalt's own
+choice: tall enough for five End labels to clear each other with room to spare, short enough to sit
+beside text."""
 
 
 SMALL_MULTIPLES_INSTEAD = (

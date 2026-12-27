@@ -17,6 +17,7 @@ A Command reads nothing but its arguments and stdin, and asks nothing of the net
 """
 
 import argparse
+import codecs
 import collections.abc
 import inspect
 import io
@@ -92,17 +93,28 @@ def _draw(arguments: dict[str, Any]) -> int:
     return 0
 
 
+class _Source(NamedTuple):
+    """Where a Command reads a Spec, as its refusals name it: what the Command reads from where
+    ("gestalt check reads a Spec on stdin"), why an empty source is refused and what to change,
+    what to give it instead, and the Spec itself ("it", or "line 2")."""
+
+    reads: str
+    empty: str = "stdin was empty; pipe a Spec in."
+    advice: str = "pipe in a Spec, such as a Form Command writes."
+    it: str = "it"
+
+
 def _check(arguments: dict[str, Any]) -> int:
     """Run ``gestalt check``: pass the Spec on stdin through unchanged if it follows the layout
     rules at each width, or else write each Problem on stderr and nothing on stdout. The widths
     are the Forms' own (``WIDTHS``) unless given: a Form Command's Spec passes, since its Form
     was checked at them, where ``check()`` alone measures at one width."""
     raw = sys.stdin.buffer.read()
-    reads = "gestalt check reads a Spec on stdin"
-    chart = alt.Chart.from_dict(_spec(raw, _Source(reads)))
+    source = _Source("gestalt check reads a Spec on stdin")
+    chart = alt.Chart.from_dict(_spec(raw, source))
     widths = arguments["widths"] or WIDTHS
     with alt.theme.enable("none"):  # the Spec carries its own look: measure it as written
-        problems = _drawn(reads, lambda: gestalt.check(chart, widths))
+        problems = _drawn(source, lambda: gestalt.check(chart, widths))
     for problem in problems:
         _write(sys.stderr, _found(problem))
     if problems:
@@ -123,29 +135,28 @@ def _dashboard(arguments: dict[str, Any]) -> int:
         files = [(name, Path(name).read_bytes()) for name in names]
     except OSError as error:
         command.error(f"cannot read {error.filename}: {error.strerror}")
-    specs = (
-        [_spec(raw, _file(name)) for name, raw in files]
-        if files
-        else _specs_on_stdin(sys.stdin.buffer.read())
-    )
+    if files:
+        source = _Source("gestalt dashboard reads Specs from files", it="them")
+        specs = [_spec(raw, _file(name)) for name, raw in files]
+    else:
+        source = _Source("gestalt dashboard reads Specs on stdin", it="them")
+        specs = _spec_per_line(sys.stdin.buffer.read(), source)
     parts = [_chart(spec) for spec in specs]
-    reads = "gestalt dashboard reads Specs" + ("" if files else " on stdin")
     with alt.theme.enable("none"):  # each Spec carries its own look
         drawn = _drawn(
-            reads, lambda: gestalt.dashboard(*parts, title=arguments["title"]).to_dict(), it="them"
+            source, lambda: gestalt.dashboard(*parts, title=arguments["title"]).to_dict()
         )
     _write(sys.stdout, json.dumps(drawn, separators=(",", ":")))
     return 0
 
 
-def _specs_on_stdin(raw: bytes) -> list[dict[str, Any]]:
-    """The Specs on the lines of ``raw``, one to a line, as Form Commands write them; blank lines
-    are skipped."""
-    refusal = "gestalt dashboard reads Specs on stdin"
+def _spec_per_line(raw: bytes, source: _Source) -> list[dict[str, Any]]:
+    """The Specs on the lines of ``raw``, read from ``source``, one to a line, as Form Commands
+    write them; blank lines are skipped."""
     lines = [(number, line) for number, line in enumerate(raw.splitlines(), 1) if line.strip()]
     if not lines:
-        raise GestaltError(f"{refusal}: stdin was empty; pipe a Spec in.")
-    return [_spec(line, _Source(refusal, it=f"line {number}")) for number, line in lines]
+        raise GestaltError(f"{source.reads}: {source.empty}")
+    return [_spec(line, source._replace(it=f"line {number}")) for number, line in lines]
 
 
 def _chart(spec: dict[str, Any]) -> TopLevel:
@@ -197,40 +208,27 @@ def _render(arguments: dict[str, Any]) -> int:
     as ``check`` measures it (``layout.fitted``): whole, axes and legend included, if it is a
     single view or layer or a stack that asks to fit; any other combined chart has each part fill a
     container that wide. Any other chart is drawn at its own size."""
-    reads = "gestalt render reads a Spec on stdin"
-    spec = _spec(sys.stdin.buffer.read(), _Source(reads))
+    source = _Source("gestalt render reads a Spec on stdin")
+    spec = _spec(sys.stdin.buffer.read(), source)
     if layout.fills_container(spec):
         spec = layout.fitted(spec, arguments["width"])
-    drawing = _drawn(reads, lambda: _RENDERERS[arguments["format"]](spec))
+    drawing = _drawn(source, lambda: layout.converted(_RENDERERS[arguments["format"]], spec))
     sys.stdout.buffer.write(drawing)
     sys.stdout.flush()
     return 0
 
 
-def _drawn[T](reads: str, draw: Callable[[], T], it: str = "it") -> T:
+def _drawn[T](source: _Source, draw: Callable[[], T]) -> T:
     """What ``draw`` returns; a Spec vl-convert cannot draw (such as one whose expression does not
-    parse) is refused with vl-convert's own reason, after what the Command ``reads``."""
+    parse), read from ``source``, is refused with vl-convert's own reason."""
     try:
         return draw()
-    except GestaltError:
-        raise
-    except ValueError as failure:  # vl-convert's errors, a header line then Vega's reason
+    except layout.UndrawableError as failure:  # a header line, then Vega's reason
         lines = [line.strip() for line in str(failure).splitlines() if line.strip()]
         reason = lines[1] if len(lines) > 1 else lines[0] if lines else "no reason given"
         raise GestaltError(
-            f"{reads}: vl-convert cannot draw {it} ({reason}); fix the Spec."
+            f"{source.reads}: vl-convert cannot draw {source.it} ({reason}); fix the Spec."
         ) from None
-
-
-class _Source(NamedTuple):
-    """Where a Command reads a Spec, as its refusals name it: what the Command reads from where
-    ("gestalt check reads a Spec on stdin"), why an empty source is refused and what to change,
-    what to give it instead, and the Spec itself ("it", or "line 2")."""
-
-    reads: str
-    empty: str = "stdin was empty; pipe a Spec in."
-    advice: str = "pipe in a Spec, such as a Form Command writes."
-    it: str = "it"
 
 
 def _file(name: str) -> _Source:
@@ -366,7 +364,7 @@ def _read_table(raw: bytes, name: str | None) -> pd.DataFrame:
     kind = kind or _sniffed(raw)
     where = "on stdin" if name is None else f"from {name}"
     refusal = f"gestalt reads a {kind} table {where}"
-    if not raw.strip():
+    if not raw.removeprefix(codecs.BOM_UTF8).strip():
         raise GestaltError(
             f"{refusal}: stdin was empty; pipe a table in."
             if name is None

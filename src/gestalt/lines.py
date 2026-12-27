@@ -116,6 +116,11 @@ def lines(
     keys = [x] if series is None else [x, series]
     require_one_row_per("lines", data, keys)
     require_numbers("lines", data, [y])
+    if series is None and data[[x, y]].dropna().empty:
+        raise GestaltError(
+            f"lines() draws {y!r} over {x!r}: no row holds a value of both; fill in the missing "
+            "values."
+        )
     frame = data.assign(**{LAST: _last_points(data, x, y, keys[1:])})
     x_axis, y_axis = _position(alt.X, data[x]), _position(alt.Y, data[y])
     if series is None:
@@ -243,7 +248,7 @@ def _across(column: pd.Series) -> pd.Series:
 def _last_points(data: pd.DataFrame, x: str, y: str, series: list[str]) -> Any:
     """Which rows are their line's last point: the one with a y drawn farthest right."""
     at = _across(data[x])
-    drawn = at[data[y].notna()]
+    drawn = at[data[y].notna()].dropna()
     if not series:
         return data.index == drawn.idxmax()
     farthest = drawn.groupby(data.loc[drawn.index, series[0]]).idxmax()

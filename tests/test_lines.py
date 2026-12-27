@@ -436,3 +436,35 @@ def test_categories_and_evenly_spaced_dates_are_banked_by_their_place_along_x(
 
     with pytest.warns(gestalt.BankingWarning, match=BANKING):
         gestalt.lines(data, x="week", y="sales")
+
+
+BLANK = float("nan")
+
+
+@pytest.mark.parametrize(
+    "sales",
+    [[BLANK, BLANK], [BLANK, 3.0], []],
+    ids=["no sales", "no row with both", "no rows"],
+)
+def test_lines_refuses_data_with_no_point_to_draw(sales: list[float]) -> None:
+    days = [pd.Timestamp("2026-01-01"), pd.NaT][: len(sales)]
+    data = pd.DataFrame(
+        {"day": pd.to_datetime(pd.Series(days)), "sales": pd.Series(sales, dtype=float)}
+    )
+
+    with pytest.raises(gestalt.GestaltError, match="no row holds a value of both"):
+        gestalt.lines(data, x="day", y="sales")
+
+
+def test_lines_refuses_a_series_whose_every_x_is_missing() -> None:
+    days = [pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-02"), pd.NaT]
+    data = pd.DataFrame({"day": days, "sales": [1.0, 2.0, 3.0], "region": ["East", "East", "West"]})
+
+    with pytest.raises(gestalt.GestaltError, match="West has no values; drop it from the data"):
+        gestalt.lines(data, x="day", y="sales", series="region")
+
+
+def test_lines_draws_an_empty_table_with_a_series_as_an_empty_chart() -> None:
+    empty = pd.DataFrame({"day": [], "sales": [], "region": []}, dtype=float)
+
+    assert gestalt.lines(empty, x="day", y="sales", series="region").to_dict()["layer"]

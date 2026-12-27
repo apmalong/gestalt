@@ -89,6 +89,17 @@ def require_numbers(form: str, data: pd.DataFrame, fields: list[str]) -> None:
             )
 
 
+def require_finite(form: str, does: str, data: pd.DataFrame, fields: list[str]) -> None:
+    """Refuse a field of numbers that holds an infinity, which has no place on an axis; ``does``
+    is what the Form does with the values, such as "counts"."""
+    for field in fields:
+        if np.isinf(data[field]).any():
+            raise GestaltError(
+                f"{form}() {does} finite values: {field!r} holds an infinity; drop it from the "
+                "data."
+            )
+
+
 def require_series(
     form: str,
     series: str | None,

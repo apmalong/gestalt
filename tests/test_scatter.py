@@ -186,3 +186,32 @@ def test_the_axes_label_only_values_inside_the_data_range() -> None:
         shown = axis_labels(chart, width)
         assert shown
         assert all(1.15 <= value <= 9.85 for value in shown), shown
+
+
+@pytest.mark.parametrize(
+    ("heights", "reason"),
+    [
+        ([float("nan")] * 3, "'height' holds no values"),
+        ([1.0, 2.0, float("inf")], "'height' holds an infinity"),
+    ],
+)
+def test_scatter_refuses_a_column_it_cannot_place_points_by(
+    heights: list[float], reason: str
+) -> None:
+    data = pd.DataFrame({"weight": [1.0, 2.0, 3.0], "height": heights})
+
+    with pytest.raises(gestalt.GestaltError, match=reason):
+        gestalt.scatter(data, x="weight", y="height")
+
+
+def test_scatter_refuses_a_panel_for_a_series_with_no_values() -> None:
+    data = pd.DataFrame(
+        {
+            "weight": [1.0, 2.0, 3.0, 4.0],
+            "height": [5.0, 3.0, None, None],
+            "kind": ["cat", "cat", "dog", "dog"],
+        }
+    )
+
+    with pytest.raises(gestalt.GestaltError, match="dog has no values; drop it from the data"):
+        gestalt.scatter(data, x="weight", y="height", series="kind", small_multiples=True)

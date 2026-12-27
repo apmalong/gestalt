@@ -881,3 +881,29 @@ def test_an_error_that_is_no_refusal_is_not_reported_as_one(
 
     assert capsys.readouterr().err == ""
     assert alt.theme.active == "default"
+
+
+def test_a_table_of_only_a_byte_order_mark_is_empty() -> None:
+    refused = gestalt_command("lines", "--x", "a", "--y", "b", stdin="\ufeff\n")
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert refused.stderr == (
+        "gestalt reads a CSV table on stdin: stdin was empty; pipe a table in.\n"
+    )
+
+
+@pytest.mark.parametrize("command", ["check", "dashboard"])
+def test_an_error_in_reading_a_spec_is_not_blamed_on_the_spec(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise ValueError("a bug in gestalt")
+
+    given = json.dumps(gestalt.bars(pd.read_csv(io.StringIO(LATEST)), "sales", "region").to_dict())
+    monkeypatch.setattr(gestalt, command, broken)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(given.encode())))
+
+    with pytest.raises(ValueError, match="a bug in gestalt"):
+        main([command])
+
+    assert capsys.readouterr().err == ""

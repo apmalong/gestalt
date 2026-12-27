@@ -14,6 +14,7 @@ from gestalt.fields import (
     drawn_columns,
     field_type,
     highlighted,
+    require_finite,
     require_numbers,
     require_series,
     require_series_values,
@@ -117,7 +118,14 @@ def scatter(
     data, one_color = in_focus(data, series, focus)
 
     def multiples() -> alt.VConcatChart:
-        """One titled panel per series, stacked."""
+        """One titled panel per series, stacked; a series with no values has none to draw."""
+        placed = data.groupby(series, observed=False)[list(dict.fromkeys([x, y]))].count()
+        empty = [group for group in groups if placed.loc[group].min() == 0]
+        if empty:
+            raise GestaltError(
+                f"scatter() draws a Panel per series: {', '.join(map(str, empty))} has no values; "
+                "drop it from the data."
+            )
         panels = [
             panel(
                 data[data[series] == group],
@@ -148,6 +156,13 @@ def scatter(
 
 
 def _placed(rows: pd.DataFrame, field: str, labelled: bool) -> dict[str, Any]:
-    """``field`` along one axis, framed to the extent of ``rows``."""
+    """``field`` along one axis, framed to the extent of ``rows``; a field with no extent, all
+    missing or infinite, is refused."""
     values = rows[field]
+    if values.isna().all():
+        raise GestaltError(
+            f"scatter() places points by two quantities: {field!r} holds no values; pick a "
+            "column that does."
+        )
+    require_finite("scatter", "places points by", rows, [field])
     return framed_axis(field, float(values.min()), float(values.max()), field, labelled)
