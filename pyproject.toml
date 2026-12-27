@@ -49,7 +49,10 @@ addopts = "-ra -n auto --dist loadgroup"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM"]
+select = ["E", "F", "I", "B", "UP", "SIM", "D1", "D205", "D209"]
+
+[tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D"]  # only the package's docstrings are held to PEP 257
 
 [tool.mypy]
 strict = true

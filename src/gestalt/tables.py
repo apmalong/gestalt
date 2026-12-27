@@ -26,10 +26,12 @@ shell reads alike."""
 
 
 def load_table(raw: bytes, name: str | None) -> pd.DataFrame:
-    """The table in ``raw``, read from the file ``name`` or, when ``None``, from stdin: CSV, JSON
-    or Parquet, told by the file's extension or else by the content; text read as UTF-8 whatever
-    the platform's code page; ISO 8601 dates read as dates. A table that cannot be read is
-    refused."""
+    """The table in ``raw``, read from the file ``name`` or, when ``None``, from stdin.
+
+    It is CSV, JSON or Parquet, told by the file's extension or else by the content; text read as
+    UTF-8 whatever the platform's code page; ISO 8601 dates read as dates. A table that cannot be
+    read is refused.
+    """
     kind = _EXTENSIONS.get(Path(name).suffix.lower(), "") if name else ""
     kind = kind or _sniffed(raw)
     where = "on stdin" if name is None else f"from {name}"
@@ -44,8 +46,10 @@ def load_table(raw: bytes, name: str | None) -> pd.DataFrame:
 
 
 def _sniffed(raw: bytes) -> str:
-    """The format of ``raw`` by its content: Parquet's magic bytes, JSON's leading ``[`` or
-    ``{``, else CSV."""
+    """The format of ``raw`` by its content.
+
+    It goes by Parquet's magic bytes, JSON's leading ``[`` or ``{``, else CSV.
+    """
     if raw.startswith(b"PAR1"):
         return "Parquet"
     return "JSON" if raw.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] in (b"[", b"{") else "CSV"
@@ -75,8 +79,11 @@ def _read_csv(raw: bytes, refusal: str) -> pd.DataFrame:
 
 
 def _read_json(raw: bytes, refusal: str) -> pd.DataFrame:
-    """The JSON table ``raw``: an array of records, or one record per line, each value a string,
-    number, bool or null, read as the type JSON gives it (``"02134"`` stays text)."""
+    """The JSON table ``raw``: an array of records, or one record per line.
+
+    Each value is a string, number, bool or null, read as the type JSON gives it (``"02134"`` stays
+    text).
+    """
     text = _text(raw, refusal)
     lines = text.lstrip()[:1] == "{"
     try:
@@ -100,8 +107,10 @@ def _read_json(raw: bytes, refusal: str) -> pd.DataFrame:
 
 
 def _read_parquet(raw: bytes, refusal: str) -> pd.DataFrame:
-    """The Parquet table ``raw``, read with pyarrow, the ``parquet`` extra, its columns
-    read ``as_drawn``, so a value given as a flag takes the type the Form will see."""
+    """The Parquet table ``raw``, read with pyarrow, the ``parquet`` extra.
+
+    Its columns are read ``as_drawn``, so a value given as a flag takes the type the Form will see.
+    """
     try:
         table = pd.read_parquet(io.BytesIO(raw), engine="pyarrow")
     except ImportError:
@@ -120,9 +129,11 @@ _READERS = {"CSV": _read_csv, "JSON": _read_json, "Parquet": _read_parquet}
 
 
 def _with_dates(table: pd.DataFrame) -> pd.DataFrame:
-    """``table`` with each column of text whose every value is an ISO 8601 date or time read as
-    dates, since a CSV carries no types. Only ISO 8601 is read, so ``01/02/2026`` (January or
-    February) is never guessed."""
+    """``table`` with each column of text that holds only ISO 8601 dates read as dates.
+
+    A CSV carries no types, so its dates and times arrive as text. Only ISO 8601 is read, so
+    ``01/02/2026`` (January or February) is never guessed.
+    """
     dates = {}
     for name in table.columns:
         column = table[name]

@@ -9,9 +9,10 @@ Line = Sequence[tuple[float, float]]
 
 
 def banked_ratio(lines: Sequence[Line]) -> float | None:
-    """The width:height that arc-length banking gives ``lines``, each a sequence of (x, y)
-    points in data units, or ``None`` if they have no slopes to bank: no segment, or every point
-    at one x or one y.
+    """The width:height that arc-length banking gives ``lines``, or ``None`` without slopes.
+
+    Each line is a sequence of (x, y) points in data units. They have no slopes to bank when there
+    is no segment, or every point at one x or one y.
 
     Talbot, Gerth & Hanrahan, "Arc Length-Based Aspect Ratio Selection" (2011), eq. 1: with both
     axes normalized by the range of the data, the ratio is the one that draws all segments of
@@ -71,9 +72,12 @@ def spread(
 
 
 def _pool(values: Sequence[float]) -> list[float]:
-    """The nondecreasing sequence nearest ``values`` in total absolute distance: pool adjacent
-    violators, each pool taking the median of its values (Robertson, Wright & Dykstra, *Order
-    Restricted Statistical Inference*, 1988, on isotonic regression under absolute error)."""
+    """The nondecreasing sequence nearest ``values`` in total absolute distance.
+
+    It is found by pooling adjacent violators, each pool taking the median of its values (Robertson,
+    Wright & Dykstra, *Order Restricted Statistical Inference*, 1988, on isotonic regression under
+    absolute error).
+    """
     pools: list[list[float]] = []
     for value in values:
         pools.append([value])

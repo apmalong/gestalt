@@ -43,8 +43,10 @@ _TEXT_SHAPE = (
 
 @dataclass(frozen=True)
 class Label:
-    """A text mark the chart draws, with the box it covers, the fields of its datum, and the
-    color it is painted in: its fill, and the opacity that fill is drawn at."""
+    """A text mark the chart draws, with its box, its datum's fields and its color.
+
+    The color it is painted in is its fill, and the opacity that fill is drawn at.
+    """
 
     text: str
     box: Box
@@ -54,6 +56,7 @@ class Label:
 
     @property
     def name(self) -> str:
+        """The label as a Problem names it."""
         return f"label '{self.text}'"
 
 
@@ -78,20 +81,27 @@ class Shape:
 
     @property
     def end(self) -> tuple[float, float]:
-        """Where a line ends on the right: its rightmost point, the highest if several share it.
-        On a reversed x scale that is where the data starts, as it is for ``label()``."""
+        """Where a line ends on the right.
+
+        That is its rightmost point, the highest if several share it. On a reversed x scale that is
+        where the data starts, as it is for ``label()``.
+        """
         points = [p for s in self.segments for p in ((s[0], s[1]), (s[2], s[3]))]
         x, y = max(points, key=lambda p: (p[0], -p[1]))
         return x, y
 
     @property
     def name(self) -> str:
+        """The mark as a Problem names it: its kind and the values that identify it."""
         values = ", ".join(self.identity.values())
         return f"{self.kind} '{values}'" if values else self.kind
 
     def is_named_by(self, label: Label) -> bool:
-        """Whether the label belongs to this mark: it carries a line's series, or agrees with a
-        bar, point or rule on every field the two share."""
+        """Whether the label belongs to this mark.
+
+        It does when it carries a line's series, or agrees with a bar, point or rule on every field
+        the two share.
+        """
         series = self.identity if self.kind == "line" else {}
         if series:
             return all(label.fields.get(k) == v for k, v in series.items())
@@ -104,8 +114,10 @@ class Shape:
         return min(gaps, default=math.inf)
 
     def covers(self, box: Box) -> float:
-        """How much of the box the mark covers: px of line inside it, or how far a bar or point
-        intersects it."""
+        """How much of the box the mark covers, in px.
+
+        That is the length of line inside it, or how far a bar or point intersects it.
+        """
         inside = sum(clipped_length(box, s) for s in self.segments)
         return max([inside, *(box.overlap(b) for b in self.boxes)])
 
@@ -157,8 +169,11 @@ class Furniture:
 
 
 def furniture(root: dict[str, Any]) -> list[Furniture]:
-    """Every piece of Furniture the chart draws. The name of a facet's row or column takes the
-    role ``header-label``: Vega draws it as a title, like the chart's own title."""
+    """Every piece of Furniture the chart draws.
+
+    The name of a facet's row or column takes the role ``header-label``: Vega draws it as a title,
+    like the chart's own title.
+    """
     found = []
     for mark, x, y, within in _walk(root, 0, 0, ()):
         role = mark.get("role", "")
@@ -180,10 +195,13 @@ def _rule_box(item: dict[str, Any], x: float, y: float) -> Box:
 
 @dataclass(frozen=True)
 class View:
-    """One of the charts a concatenation joins, as drawn, in Vega-Lite's own word: its name, the
-    box it draws in (plot areas, axes, labels and titles), and its own views when it is a
-    concatenation too. A view is named by where it sits: ``view 2`` is the second, ``view 2.1``
-    the first inside that one. In a Dashboard, the views are its Parts, numbered as given."""
+    """One of the charts a concatenation joins, as drawn, in Vega-Lite's own word.
+
+    It holds its name, the box it draws in (plot areas, axes, labels and titles), and its own views
+    when it is a concatenation too. A view is named by where it sits: ``view 2`` is the second,
+    ``view 2.1`` the first inside that one. In a Dashboard, the views are its Parts, numbered as
+    given.
+    """
 
     name: str
     box: Box
@@ -197,8 +215,10 @@ def views(root: dict[str, Any]) -> list[View]:
 
 
 def around(root: dict[str, Any], x: float, y: float) -> Box | None:
-    """The box of the innermost view of the chart's concatenation that holds the point
-    ``(x, y)``; ``None`` for a chart that is not a concatenation, or a point outside its views."""
+    """The box of the innermost view of the chart's concatenation that holds ``(x, y)``.
+
+    ``None`` for a chart that is not a concatenation, or a point outside its views.
+    """
     found: View | None = None
     level: Sequence[View] = views(root)
     while inside := [v for v in level if v.box.contains(x, y)]:
@@ -247,15 +267,19 @@ def _drawn_box(mark: dict[str, Any], x: float, y: float) -> Box:
 
 
 def view_name(name: str) -> str:
-    """A view's name by where it sits, ``view 2.1``, from its Vega-Lite name, such as
-    ``concat_1_concat_0_group``."""
+    """A view's name by where it sits, ``view 2.1``, from its Vega-Lite name.
+
+    A Vega-Lite name reads ``concat_1_concat_0_group``.
+    """
     return "view " + ".".join(str(int(i) + 1) for i in re.findall(r"concat_(\d+)", name))
 
 
 def legends(root: dict[str, Any]) -> list[list[LegendEntry]]:
-    """Each legend's entries, in the legend's own order. Vega fills a legend down each column in
-    turn, so its order is column by column: top to bottom in one column, left to right in one
-    row."""
+    """Each legend's entries, in the legend's own order.
+
+    Vega fills a legend down each column in turn, so its order is column by column: top to bottom in
+    one column, left to right in one row.
+    """
     found = []
     for mark, x, y in placed_marks(root):
         if mark.get("role") != "legend" or mark.get("marktype") != "group":
@@ -324,14 +348,19 @@ FRAME = "gestalt_range_frame"
 
 
 def frame_name(axis: Literal["x", "y"], suffix: str = "") -> str:
-    """The name of a range frame's rules along ``axis``; ``suffix`` tells apart the frames of
-    several panels, since Vega-Lite draws marks of one name as one."""
+    """The name of a range frame's rules along ``axis``.
+
+    ``suffix`` tells apart the frames of several panels, since Vega-Lite draws marks of one name as
+    one.
+    """
     return f"{FRAME}_{axis}{suffix}"
 
 
 def frame_axis(name: str) -> Literal["x", "y"] | None:
-    """The axis a mark named ``name`` frames, or ``None`` if it is no range frame. Vega-Lite adds
-    ``_marks`` to a mark's name."""
+    """The axis a mark named ``name`` frames, or ``None`` if it is no range frame.
+
+    Vega-Lite adds ``_marks`` to a mark's name.
+    """
     if name.startswith(frame_name("x")):
         return "x"
     if name.startswith(frame_name("y")):
@@ -350,8 +379,11 @@ class Frame(NamedTuple):
 
 
 def frames(root: dict[str, Any]) -> list[Frame]:
-    """Each range frame the chart draws, with the extent along its axis of the data marks in
-    its own Panel: the centres of points, the vertices of lines and the edges of bars."""
+    """Each range frame the chart draws, with the extent of the data marks it frames.
+
+    The extent runs along the frame's axis, over the data marks in its own Panel: the centres of
+    points, the vertices of lines and the edges of bars.
+    """
     panels: dict[tuple[float, float], list[dict[str, Any]]] = {}
     for mark, x, y in placed_marks(root):
         if mark.get("role") == "mark":
@@ -451,7 +483,7 @@ def _visible(item: dict[str, Any], paint: str) -> bool:
 
 
 def item_fields(item: dict[str, Any]) -> Fields:
-    # Vega-Lite's description: "field: value; field: value".
+    """The fields of an item's datum, from Vega-Lite's description: "field: value; field: value"."""
     pairs = (part.partition(": ") for part in str(item.get("description", "")).split("; "))
     return {key: value for key, sep, value in pairs if sep}
 

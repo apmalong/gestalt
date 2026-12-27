@@ -24,6 +24,7 @@ class Palette:
     source: str
 
     def __post_init__(self) -> None:
+        """Refuse a diverging palette that has no color at its middle."""
         if self.kind == "diverging" and len(self.colors) % 2 == 0:
             raise GestaltError(
                 f"A diverging palette needs an odd number of colors, so one sits at its middle; "

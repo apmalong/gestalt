@@ -44,8 +44,7 @@ def bars(
     small_multiples: bool = False,
     title: str | None = None,
 ) -> alt.LayerChart | alt.VConcatChart:
-    """A bar chart of ``x`` for each name in ``y``, or of ``y`` over the dates in ``x``, each bar
-    starting at zero.
+    """A bar chart of ``x`` for each name in ``y``, or of ``y`` over the dates in ``x``.
 
     Cleveland & McGill, "Graphical perception" (1984): a bar's message is its length, judged
     from a common baseline, so every bar starts at zero, and a zero rule in ink marks it. Names
@@ -121,8 +120,10 @@ def bars(
         }
 
     def bar_panel(rows: pd.DataFrame, last: bool, name: Any = None) -> alt.LayerChart:
-        """A bar chart of ``rows``, its numbers labelled only if ``last``; one of several is
-        named ``name`` beside its first bar (half a band down: gestalt's own)."""
+        """A bar chart of ``rows``, its numbers labelled only if ``last``.
+
+        One of several is named ``name`` beside its first bar (half a band down: gestalt's own).
+        """
         numbers = grid | {"labels": last, "title": value if last else None}
         place = _place(data[named], horizontal, order, band, ink, last)
         if name is not None:
@@ -135,9 +136,11 @@ def bars(
         return chart
 
     def sparkbar_row(rows: pd.DataFrame, first: bool, last: bool, name: Any) -> alt.LayerChart:
-        """One series of bars over time as a ``ROW_HEIGHT`` row, as a sparkline is drawn: named
-        at its left, its numbers on the zero rule's axis at the right of the ``first`` row, the
-        time axis under the ``last``. A row this short carries no gridlines."""
+        """One series of bars over time as a ``ROW_HEIGHT`` row, as a sparkline is drawn.
+
+        It is named at its left, its numbers on the zero rule's axis at the right of the ``first``
+        row, the time axis under the ``last``. A row this short carries no gridlines.
+        """
         hidden = {"labels": False, "ticks": False, "domain": False}
         name_axis = named_at_left(name, ink, ROW_HEIGHT / 2) | hidden
         place = _place(data[named], horizontal, order, band, ink, last)
@@ -164,8 +167,10 @@ def bars(
 
 
 def _role(column: pd.Series) -> Role:
-    """What a column holds, for bars: dates and ordered categories are time, numbers quantity,
-    and anything else names."""
+    """What a column holds, for bars: time, a quantity or names.
+
+    Dates and ordered categories are time, numbers quantity, and anything else names.
+    """
     if is_ordered(column):
         return "time"
     kind = field_type(column)
@@ -173,8 +178,10 @@ def _role(column: pd.Series) -> Role:
 
 
 def _horizontal(data: pd.DataFrame, x: str, y: str) -> bool:
-    """Whether the bars lie along x (names on y) rather than stand along it (time on x); data the
-    other way round is refused (ADR 0008)."""
+    """Whether the bars lie along x (names on y) rather than stand along it (time on x).
+
+    Data the other way round is refused (ADR 0008).
+    """
     across, down = _role(data[x]), _role(data[y])
     if across == "names" and down == "quantity":
         raise GestaltError(f"bars() draws names down the y axis: {x!r} holds names; swap x and y.")
@@ -191,10 +198,12 @@ def _horizontal(data: pd.DataFrame, x: str, y: str) -> bool:
 def _place(
     column: pd.Series, horizontal: bool, order: list[Any], band: alt.Scale, ink: str, last: bool
 ) -> dict[str, Any]:
-    """Where each bar stands: a name down y, in ``order``, in ink; or a date or ordered category
-    along x in its own order, labelled under the ``last`` panel only. No axis line: the zero
-    rule and the bars carry the baseline (Tufte, *The Visual Display of Quantitative
-    Information*, 1983: erase non-data ink)."""
+    """Where each bar stands: a name down y, or a date or ordered category along x.
+
+    Names stand in ``order``, in ink; dates or an ordered category stand in their own order,
+    labelled under the ``last`` panel only. No axis line: the zero rule and the bars carry the
+    baseline (Tufte, *The Visual Display of Quantitative Information*, 1983: erase non-data ink).
+    """
     place: dict[str, Any] = {
         "field": str(column.name),
         "title": None,

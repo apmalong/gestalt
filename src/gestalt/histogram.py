@@ -48,8 +48,7 @@ def histogram(
     small_multiples: bool = False,
     title: str | None = None,
 ) -> alt.LayerChart | alt.VConcatChart:
-    """A histogram of ``x``: bars over touching bins of one width, each as tall as the number of
-    rows whose ``x`` falls in it.
+    """A histogram of ``x``: how many rows fall in each of its touching bins of one width.
 
     The bin width follows Freedman & Diaconis, "On the histogram as a density estimator" (1981):
     twice the interquartile range over the cube root of the number of values, which follows the
@@ -158,8 +157,11 @@ def histogram(
 
 
 def _edges(values: pd.Series) -> Edges:
-    """The bin edges for ``values``: multiples of a nice width from at or below the smallest
-    value to past the largest, so the largest lies inside the last bin."""
+    """The bin edges for ``values``: multiples of a nice width.
+
+    They run from at or below the smallest value to past the largest, so the largest lies inside the
+    last bin.
+    """
     n = len(values)
     q1, q3 = values.quantile([0.25, 0.75])
     low, high = float(values.min()), float(values.max())
@@ -190,8 +192,11 @@ def _next_nice(step: float) -> float:
 
 
 def _counted(values: pd.Series, edges: Edges) -> pd.DataFrame:
-    """How many ``values`` fall in each bin between ``edges``, each bin holding its start but
-    not its end (the largest value lies inside the last); bins holding none are left out."""
+    """How many ``values`` fall in each bin between ``edges``.
+
+    Each bin holds its start but not its end (the largest value lies inside the last); bins holding
+    none are left out.
+    """
     counts, _ = np.histogram(values, bins=edges)
     bins = pd.DataFrame({_START: edges[:-1], _END: edges[1:], _COUNT: counts})
     return bins[bins[_COUNT] > 0].reset_index(drop=True)

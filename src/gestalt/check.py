@@ -157,13 +157,15 @@ def _layout(spec: dict[str, Any], root: dict[str, Any], width: int | None) -> li
 
 
 def _section_gaps(views: Sequence[layout.View], width: int | None) -> list[Problem]:
-    """Section gap: in a concatenation whose views hold views of their own, such as a Dashboard
-    with Sections or with a stacked Form among its parts, the space between two views is at least
-    1.5 times the widest space between the views inside any one of them, so each reads as one
-    Group: the proximity ratio of Kubovy, Holcombe & Wagemans (1998), via Wagemans et al. (2012),
-    applied to views as gestalt's extrapolation (ADR 0004, ADR 0013). Views laid out in a grid are
-    not measured. Vega-Lite spaces every concatenation 20px apart by default, so a concatenation
-    of concatenations built by hand needs a wider ``spacing`` at its top.
+    """Section gap: views that hold views of their own sit wider apart than the views inside them.
+
+    In a concatenation whose views hold views of their own, such as a Dashboard with Sections or
+    with a stacked Form among its parts, the space between two views is at least 1.5 times the
+    widest space between the views inside any one of them, so each reads as one Group: the proximity
+    ratio of Kubovy, Holcombe & Wagemans (1998), via Wagemans et al. (2012), applied to views as
+    gestalt's extrapolation (ADR 0004, ADR 0013). Views laid out in a grid are not measured.
+    Vega-Lite spaces every concatenation 20px apart by default, so a concatenation of concatenations
+    built by hand needs a wider ``spacing`` at its top.
     """
     inside = max((space for view in views for *_, space in layout.gaps(view.views)), default=0.0)
     problems = [
@@ -175,13 +177,14 @@ def _section_gaps(views: Sequence[layout.View], width: int | None) -> list[Probl
 
 
 def _fit(extent: float, width: int | None) -> list[Problem]:
-    """Fits its container: a chart that takes its width from its container is drawn no wider
-    than it, axes, legends and titles included, so the reader never scrolls across to see all of
-    it, as WCAG 2.1 asks of text (success criterion 1.4.10, reflow; it exempts content that needs
-    a two-dimensional layout, such as charts, so holding charts to it is gestalt's own choice). A
-    chart of its own size is not held to it. The 1px allowed is gestalt's own.
-    Vega-Lite fits a single view to its container by default; a stack of views fits only when its
-    Spec asks to, with ``autosize: {"type": "fit-x", "contains": "padding"}`` (ADR 0013).
+    """Fits its container: a chart that fills its container is drawn no wider than it.
+
+    Axes, legends and titles are included, so the reader never scrolls across to see all of it, as
+    WCAG 2.1 asks of text (success criterion 1.4.10, reflow; it exempts content that needs a
+    two-dimensional layout, such as charts, so holding charts to it is gestalt's own choice). A
+    chart of its own size is not held to it. The 1px allowed is gestalt's own. Vega-Lite fits a
+    single view to its container by default; a stack of views fits only when its Spec asks to, with
+    ``autosize: {"type": "fit-x", "contains": "padding"}`` (ADR 0013).
     """
     if width is None or extent <= width + MAX_OVERFLOW:
         return []
@@ -189,10 +192,11 @@ def _fit(extent: float, width: int | None) -> list[Problem]:
 
 
 def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
-    """Range frame: a range frame runs from the data's lowest value to its highest, within 1px
-    at each end, so the frame shows the data's extent and no other: Tufte, *The Visual Display
-    of Quantitative Information* (2nd ed., 2001), pp. 130-132. A chart drawing none is not held
-    to it (ADR 0009). The 1px is gestalt's own choice, as for panel alignment.
+    """Range frame: a range frame runs from the data's lowest value to its highest.
+
+    It does so within 1px at each end, so the frame shows the data's extent and no other: Tufte,
+    *The Visual Display of Quantitative Information* (2nd ed., 2001), pp. 130-132. A chart drawing
+    none is not held to it (ADR 0009). The 1px is gestalt's own choice, as for panel alignment.
     """
     problems = []
     for frame in layout.frames(root):
@@ -205,15 +209,15 @@ def _range_frames(root: dict[str, Any], width: int | None) -> list[Problem]:
 
 
 def _one_color(spec: dict[str, Any], root: dict[str, Any]) -> list[Problem]:
-    """One color per value: wherever a chart colors by a field, each value of it is drawn in one
-    color, so a reader who has learned a value's color finds it again in every part: Tufte's
-    constancy of design, which "puts the emphasis on changes in data, not changes in data
-    frames" (*Envisioning Information*, 1990, p. 67; ADR 0013). Context gray and the theme's ink
-    are no color of a value's own, so a value drawn in them in one part and in color in another
-    passes; nor does text, which
+    """One color per value: each value of a field is drawn in one color across the chart.
+
+    A reader who has learned a value's color then finds it again in every part: Tufte's constancy of
+    design, which "puts the emphasis on changes in data, not changes in data frames" (*Envisioning
+    Information*, 1990, p. 67; ADR 0013). Context gray and the theme's ink are no color of a value's
+    own, so a value drawn in them in one part and in color in another passes; nor does text, which
     takes its mark's hue at text contrast (ADR 0005). ``colors`` lists the colors drawn and
-    ``measured`` how many there are. Colors do not change with the width, so they are measured
-    on the first drawing only.
+    ``measured`` how many there are. Colors do not change with the width, so they are measured on
+    the first drawing only.
     """
     drawn: dict[tuple[str, str], set[str]] = {}
     for found in layout.value_colors(spec, root):
@@ -230,13 +234,14 @@ def _one_color(spec: dict[str, Any], root: dict[str, Any]) -> list[Problem]:
 
 
 def _legend_order(root: dict[str, Any]) -> list[Problem]:
-    """Legend order: a legend that names the chart's lines lists them in the order their lines
-    end, top to bottom; read in reading order, so a horizontal legend runs left to right.
-    Huestegge & Philipp, "Effects of spatial compatibility on integration processes in graph
-    comprehension" (2011), measured that a legend in the order of the data cuts the time to
-    understand a graph and the glances between data and legend. Lines ending at the same height
-    may be listed in either order. In a concatenation, a legend is held to the lines of its own
-    view only.
+    """Legend order: a legend that names the chart's lines lists them in the order they end.
+
+    That order goes by the height of their ends, top to bottom; the legend is read in reading order,
+    so a horizontal legend runs left to right. Huestegge & Philipp, "Effects of spatial
+    compatibility on integration processes in graph comprehension" (2011), measured that a legend in
+    the order of the data cuts the time to understand a graph and the glances between data and
+    legend. Lines ending at the same height may be listed in either order. In a concatenation, a
+    legend is held to the lines of its own view only.
     """
     lines = [shape for shape in layout.shapes(root) if shape.kind == "line" and shape.segments]
     problems = []
@@ -259,10 +264,12 @@ def _legend_order(root: dict[str, Any]) -> list[Problem]:
 
 
 def _shared_scales(spec: Any) -> list[Problem]:
-    """Shared scales: the Panels of a facet share their x and y scales, so they compare by
-    position. Tufte, *Envisioning Information* (1990), ch. 4: "Constancy of design puts the
-    emphasis on changes in data, not changes in data frames." A facet that resolves a scale as
-    independent breaks it; a concatenation of different charts is not held to it.
+    """Shared scales: the Panels of a facet share their x and y scales.
+
+    Panels on shared scales compare by position. Tufte, *Envisioning Information* (1990), ch. 4:
+    "Constancy of design puts the emphasis on changes in data, not changes in data frames." A facet
+    that resolves a scale as independent breaks it; a concatenation of different charts is not held
+    to it.
     """
     found: list[str] = []
     for facet in layout.facets(spec):
@@ -272,13 +279,15 @@ def _shared_scales(spec: Any) -> list[Problem]:
 
 
 def _shared_ranges(spec: dict[str, Any]) -> list[Problem]:
-    """Shared ranges: views of the same chart, the same marks on the same fields, draw each axis
-    over one range, so they compare by position as a facet's Panels do: Tufte's constancy of
-    design, "Constancy of design puts the emphasis on changes in data, not changes in data
-    frames" (*Envisioning Information*, 1990, ch. 4; ADR 0013). Different charts keep their own,
-    and so do views whose concatenation resolves the scale as independent, as a bullet graph's
-    rows do. ``items`` names the channel and the views; ``measured`` is how many ranges they
-    draw. A range does not change with the width, so it is measured on the first drawing only.
+    """Shared ranges: views of the same chart draw each axis over one range.
+
+    The same chart means the same marks on the same fields. Over one range, the views compare by
+    position as a facet's Panels do: Tufte's constancy of design, "Constancy of design puts the
+    emphasis on changes in data, not changes in data frames" (*Envisioning Information*, 1990, ch.
+    4; ADR 0013). Different charts keep their own, and so do views whose concatenation resolves the
+    scale as independent, as a bullet graph's rows do. ``items`` names the channel and the views;
+    ``measured`` is how many ranges they draw. A range does not change with the width, so it is
+    measured on the first drawing only.
     """
     problems = []
     for group in layout.shared_ranges(spec):
@@ -290,9 +299,11 @@ def _shared_ranges(spec: dict[str, Any]) -> list[Problem]:
 
 
 def _panel_heights(root: dict[str, Any]) -> list[Problem]:
-    """Panel height: every Panel's plot is at least 24px tall, the smallest at which a reader
-    still estimates a line's values well: Heer, Kong & Agrawala, "Sizing the horizon" (2009).
-    They measured line charts; holding every Panel to it is gestalt's extrapolation.
+    """Panel height: every Panel's plot is at least 24px tall.
+
+    That is the smallest at which a reader still estimates a line's values well: Heer, Kong &
+    Agrawala, "Sizing the horizon" (2009). They measured line charts; holding every Panel to it is
+    gestalt's extrapolation.
     """
     heights = [(cell.name, _px(cell.box.height)) for cell in layout.panels(root)]
     return [
@@ -397,9 +408,11 @@ def _separation(colors: tuple[str, ...]) -> list[Problem]:
 
 
 def _lightness_order(palette: Palette, middle: int) -> list[Problem]:
-    """Walking outward from ``middle``, each stop must sit strictly farther in lightness from the
-    background than the one before it. This also makes ``middle`` the stop nearest the
-    background."""
+    """Each stop, outward from ``middle``, must be farther in lightness from the background.
+
+    The distance grows strictly from stop to stop, which also makes ``middle`` the stop nearest the
+    background.
+    """
     background = _lightness(BACKGROUND_COLORS[palette.background])
     distance = [abs(_lightness(c) - background) for c in palette.colors]
     problems = []

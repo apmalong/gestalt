@@ -24,8 +24,10 @@ choice, a common width for a chart in a page of text."""
 
 
 class ValueColor(NamedTuple):
-    """One drawn item of a mark that colors by a field: the field's title, the item's value of
-    it, and the color the item is drawn in."""
+    """One drawn item of a mark that colors by a field.
+
+    It holds the field's title, the item's value of it, and the color the item is drawn in.
+    """
 
     field: str
     value: str
@@ -54,8 +56,10 @@ def value_colors(spec: dict[str, Any], root: dict[str, Any]) -> list[ValueColor]
 
 
 def _color_fields(spec: dict[str, Any], prefix: str, encoding: dict[str, Any]) -> dict[str, str]:
-    """The title of the field each mark's color encodes, keyed by the mark's Vega name. A layer
-    passes its encoding down to the views in it."""
+    """The title of the field each mark's color encodes, keyed by the mark's Vega name.
+
+    A layer passes its encoding down to the views in it.
+    """
     shared = {**encoding, **spec.get("encoding", {})}
     if "layer" in spec:
         return {
@@ -89,9 +93,11 @@ def _drawn_color(item: dict[str, Any]) -> str | None:
 
 
 class Ranged(NamedTuple):
-    """The range one view of a concatenation draws a channel over: the view, named by where it
-    sits (``view 2.1``), its place in Vega-Lite's names (``concat_1_concat_0_``), the channel,
-    and the ends of its scale's domain, dates in ms."""
+    """The range one view of a concatenation draws a channel over.
+
+    It holds the view, named by where it sits (``view 2.1``), its place in Vega-Lite's names
+    (``concat_1_concat_0_``), the channel, and the ends of its scale's domain, dates in ms.
+    """
 
     view: str
     prefix: str
@@ -100,11 +106,13 @@ class Ranged(NamedTuple):
 
 
 def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
-    """The views of the chart's concatenation that should draw a channel over one range: views of
-    the same chart, the same marks other than text on the same x and y fields, unless a
-    concatenation they sit in resolves the channel's scale as independent in its Spec, as a
+    """The views of the chart's concatenation that should draw a channel over one range.
+
+    They are views of the same chart, the same marks other than text on the same x and y fields,
+    unless a concatenation they sit in resolves the channel's scale as independent in its Spec, as a
     bullet graph does for its rows. Each group holds two or more views, on a continuous scale: a
-    range of numbers or dates."""
+    range of numbers or dates.
+    """
     if not any(key in spec for key in CONCATS):
         return []
     domains = _domains(spec)
@@ -121,8 +129,10 @@ def shared_ranges(spec: dict[str, Any]) -> list[list[Ranged]]:
 def _leaves(
     spec: dict[str, Any], prefix: str, independent: frozenset[str]
 ) -> Iterator[tuple[str, dict[str, Any], frozenset[str]]]:
-    """Each view that is not itself a concatenation, with its place in Vega-Lite's names and the
-    channels a concatenation it sits in resolves as independent."""
+    """Each view that is not itself a concatenation, with its place in Vega-Lite's names.
+
+    With it come the channels a concatenation it sits in resolves as independent.
+    """
     for key in CONCATS:
         if key in spec:
             scales = spec.get("resolve", {}).get("scale", {})
@@ -134,16 +144,21 @@ def _leaves(
 
 
 class _Drawing(NamedTuple):
-    """What a view draws, to tell one chart from another: its marks, and the fields on its x
-    and y as ``(channel, field)``."""
+    """What a view draws, to tell one chart from another.
+
+    That is its marks, and the fields on its x and y as ``(channel, field)``.
+    """
 
     marks: frozenset[str]
     fields: frozenset[tuple[str, str]]
 
 
 def _drawing(spec: dict[str, Any], encoding: dict[str, Any]) -> _Drawing:
-    """What ``spec`` draws, each layer taking its parent's encoding. Text is left out: one line
-    chart names its lines at their ends and another in a legend, and they are still one chart."""
+    """What ``spec`` draws, each layer taking its parent's encoding.
+
+    Text is left out: one line chart names its lines at their ends and another in a legend, and they
+    are still one chart.
+    """
     shared = {**encoding, **spec.get("encoding", {})}
     marks: set[str] = set()
     fields: set[tuple[str, str]] = set()
@@ -164,8 +179,10 @@ def _drawing(spec: dict[str, Any], encoding: dict[str, Any]) -> _Drawing:
 
 
 def _scale_names(prefix: str, channel: str) -> list[str]:
-    """The names of the scales a view at ``prefix`` may draw ``channel`` with, its own first,
-    then each concatenation's it sits in that shares it."""
+    """The names of the scales a view at ``prefix`` may draw ``channel`` with.
+
+    Its own comes first, then each concatenation's it sits in that shares it.
+    """
     steps = re.findall(r"concat_\d+_", prefix)
     return ["".join(steps[:k]) + channel for k in range(len(steps), -1, -1)]
 
@@ -175,10 +192,13 @@ _CONTINUOUS = frozenset({"linear", "log", "pow", "sqrt", "symlog", "time", "utc"
 
 
 def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
-    """The ends of each continuous scale's domain as Vega computes it from the data, by the
-    scale's name: Vega draws each as a text item, since a scenegraph holds no scales. A scale's
-    padding is left out: Vega widens a domain by a number of px, which spans more of the data on
-    a shorter plot, so two plots of one range would measure apart by their sizes alone."""
+    """The ends of each continuous scale's domain, by the scale's name.
+
+    Vega computes a domain from the data, and draws each as a text item, since a scenegraph holds no
+    scales. A scale's padding is left out: Vega widens a domain by a number of px, which spans more
+    of the data on a shorter plot, so two plots of one range would measure apart by their sizes
+    alone.
+    """
     vega = converted(vl_convert.vegalite_to_vega, without_aria(spec))
     scales = [s for s in vega.get("scales", []) if s.get("type", "linear") in _CONTINUOUS]
     for scale in scales:
@@ -211,8 +231,10 @@ def _domains(spec: dict[str, Any]) -> dict[str, tuple[float, float]]:
 
 
 def plot_size(spec: dict[str, Any], width: int) -> tuple[float, float]:
-    """The width and height in px of the plot area of a chart drawn in one view, in a container
-    ``width`` px wide."""
+    """The width and height in px of the plot area of a chart drawn in one view.
+
+    The chart is drawn in a container ``width`` px wide.
+    """
     plot = plot_area(scene(fitted(spec, width)))
     return plot.x2 - plot.x1, plot.y2 - plot.y1
 
@@ -227,8 +249,10 @@ def fills_container(spec: Any) -> bool:
 
 
 def facets(spec: Any) -> list[dict[str, Any]]:
-    """Every faceted chart in a spec: one with a ``facet``, or a ``row``, ``column`` or ``facet``
-    encoding, wherever it is composed."""
+    """Every faceted chart in a spec, wherever it is composed.
+
+    That is one with a ``facet``, or a ``row``, ``column`` or ``facet`` encoding.
+    """
     if isinstance(spec, list):
         return [f for item in spec for f in facets(item)]
     if not isinstance(spec, dict):
@@ -252,10 +276,12 @@ def at_width(spec: Any, width: int) -> Any:
 
 
 def fitted(spec: dict[str, Any], width: int) -> dict[str, Any]:
-    """``spec`` drawn in a container ``width`` px wide, as a page draws it: every width taken from
-    the container set to ``width``, and a single view or layer with no ``autosize`` of its own
-    fitted whole inside it, as Vega-Lite fits one by default. A stack of views fits only if its
-    Spec asks to (``FIT``)."""
+    """``spec`` drawn in a container ``width`` px wide, as a page draws it.
+
+    Every width taken from the container is set to ``width``, and a single view or layer with no
+    ``autosize`` of its own fitted whole inside it, as Vega-Lite fits one by default. A stack of
+    views fits only if its Spec asks to (``FIT``).
+    """
     fits = spec.get("width") == "container" and "autosize" not in spec
     sized = at_width(spec, width)
     return {"autosize": dict(FIT), **sized} if fits else sized

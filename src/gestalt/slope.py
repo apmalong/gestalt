@@ -167,11 +167,13 @@ def slope(
 def _leaders(
     names: alt.Chart, moved: dict[str, float], series: str, dx: float, y: str
 ) -> alt.Chart:
-    """A thin line from each point at this end to its name, in the name's color, so every name
-    touches what it names. Imhof, "Positioning names on maps" (1975): a name that cannot sit
-    beside its feature is tied to it by a leader. Every name at the end takes one, not only the
-    ``moved``: a name left in place beside a moved neighbour's point, or one sharing its value,
-    is as near that point as its own (gestalt's own)."""
+    """A thin line from each point at this end to its name, in the name's color.
+
+    It is there so every name touches what it names. Imhof, "Positioning names on maps" (1975): a
+    name that cannot sit beside its feature is tied to it by a leader. Every name at the end takes
+    one, not only the ``moved``: a name left in place beside a moved neighbour's point, or one
+    sharing its value, is as near that point as its own (gestalt's own).
+    """
     offset = shift(moved, series)
     leader = names.copy()
     leader.mark = alt.MarkDef(type="rule", strokeWidth=1, x2Offset=dx, y2Offset=alt.ExprRef(offset))
@@ -189,9 +191,11 @@ def _leaders(
 
 
 def _points(column: pd.Series) -> list[Any]:
-    """The points ``x`` holds, left to right: a categorical's in its own order, dates and numbers
-    sorted, anything else as the data gives them. Categories the data does not use are no
-    points."""
+    """The points ``x`` holds, left to right.
+
+    A categorical's points come in its own order, dates and numbers are sorted, and anything else is
+    as the data gives it. Categories the data does not use are no points.
+    """
     found = list(column.dropna().drop_duplicates())
     if isinstance(column.dtype, pd.CategoricalDtype):
         return [point for point in categories(column) if point in found]
@@ -199,9 +203,11 @@ def _points(column: pd.Series) -> list[Any]:
 
 
 def _heading(point: Any) -> str:
-    """A point as its column's heading: a whole number without decimals, a date at the start of
-    a year as the year, any other date as the day (gestalt's own: the shortest heading that
-    still names the point)."""
+    """A point as its column's heading.
+
+    A whole number is written without decimals, a date at the start of a year as the year, any other
+    date as the day (gestalt's own: the shortest heading that still names the point).
+    """
     if isinstance(point, pd.Timestamp):
         return str(point.year) if (point.month, point.day) == (1, 1) else point.strftime("%Y-%m-%d")
     if isinstance(point, float) and point.is_integer():
@@ -210,9 +216,11 @@ def _heading(point: Any) -> str:
 
 
 def _numbers(values: pd.Series) -> pd.Series:
-    """Each value with thousands separators and the fewest decimals that write every value of
-    the column exactly, trailing zeros dropped: 1,250, 3.5 and 12.75 (gestalt's own: every digit
-    the data holds, and none it does not)."""
+    """Each value with thousands separators and the fewest decimals that write them all.
+
+    The decimals write every value of the column exactly, trailing zeros dropped: 1,250, 3.5 and
+    12.75 (gestalt's own: every digit the data holds, and none it does not).
+    """
     decimals = next(
         (d for d in range(7) if all(abs(v * 10**d - round(v * 10**d)) < 1e-6 for v in values)),
         6,

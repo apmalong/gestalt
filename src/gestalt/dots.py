@@ -42,9 +42,11 @@ def dots(
     small_multiples: bool = False,
     title: str | None = None,
 ) -> alt.LayerChart | alt.VConcatChart:
-    """A dot plot of ``x`` for each name in ``y``: Cleveland's dot plot (Cleveland, *The
-    Elements of Graphing Data*, 1985), position along one common scale, the most accurate
-    judgement a reader makes (Cleveland & McGill, "Graphical perception", 1984).
+    """A dot plot of ``x`` for each name in ``y``, for comparing values by position.
+
+    This is Cleveland's dot plot (Cleveland, *The Elements of Graphing Data*, 1985), position along
+    one common scale, the most accurate judgement a reader makes (Cleveland & McGill, "Graphical
+    perception", 1984).
 
     Names run down the y axis, each with a light dotted guide line to its dots (Cleveland,
     1985), and the x axis spans the data rather than zero: a dot's message is its position, not
@@ -164,7 +166,9 @@ def _rows(data: pd.DataFrame, x: str, y: str) -> list[Any]:
 
 
 def _legend_order(data: pd.DataFrame, x: str, y: str, series: str, first: Any) -> list[Any]:
-    """The series in the order their dots sit on the ``first`` row, left to right; any series
-    missing from it follows, in the order of the data."""
+    """The series in the order their dots sit on the ``first`` row, left to right.
+
+    Any series missing from it follows, in the order of the data.
+    """
     on_first: list[Any] = data[data[y] == first].sort_values(x, kind="stable")[series].tolist()
     return on_first + [s for s in categories(data[series]) if s not in on_first]

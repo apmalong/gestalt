@@ -1,5 +1,7 @@
-"""Dashboards: Forms that gestalt arranges into one Spec, in the order of importance their maker
-gives (ADR 0013)."""
+"""Dashboards: Forms that gestalt arranges into one Spec, most important first (ADR 0013).
+
+Their maker gives the order of importance.
+"""
 
 import itertools
 import json
@@ -100,10 +102,13 @@ def dashboard(*parts: TopLevel, title: str | None = None) -> alt.VConcatChart:
 
 
 def _unique_names(chart: alt.VConcatChart) -> None:
-    """Give each named mark in ``chart`` a name of its own: a second ``gestalt_range_frame_x``
-    becomes ``gestalt_range_frame_x_2``, or the next number no mark has, since the panels of
-    small multiples already number theirs. Vega-Lite draws marks of one name as one, so a range
-    frame named as another part's is drawn without its ends (``layout.frame_name``)."""
+    """Give each named mark in ``chart`` a name of its own.
+
+    A second ``gestalt_range_frame_x`` becomes ``gestalt_range_frame_x_2``, or the next number no
+    mark has, since the panels of small multiples already number theirs. Vega-Lite draws marks of
+    one name as one, so a range frame named as another part's is drawn without its ends
+    (``layout.frame_name``).
+    """
     named = [
         (drawing, name)
         for drawing in _all_drawings(chart)
@@ -120,11 +125,13 @@ def _unique_names(chart: alt.VConcatChart) -> None:
 
 
 def _one_range_per_chart(chart: alt.VConcatChart) -> None:
-    """Draw the parts of the same chart, the same marks on the same fields, over one range on
-    each axis, dates included, the smallest that holds every one of theirs, so they compare by
-    position as a facet's Panels do: Tufte's constancy of design (*Envisioning Information*, 1990,
-    ch. 4; ADR 0013). Parts of different Forms keep their own ranges, and so does each row of a
-    bullet graph."""
+    """Draw the parts of the same chart over one range on each axis.
+
+    Parts are the same chart when they draw the same marks on the same fields. The range, of dates
+    too, is the smallest that holds every one of theirs, so they compare by position as a facet's
+    Panels do: Tufte's constancy of design (*Envisioning Information*, 1990, ch. 4; ADR 0013). Parts
+    of different Forms keep their own ranges, and so does each row of a bullet graph.
+    """
     views = dict(_views(chart, ""))
     for group in layout.shared_ranges(layout.fitted(chart.to_dict(), layout.DEFAULT_WIDTH)):
         domain = [min(r.domain[0] for r in group), max(r.domain[1] for r in group)]
@@ -140,8 +147,10 @@ def _all_drawings(chart: Any) -> Iterator[Any]:
 
 
 def _views(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
-    """Each view of ``node`` that is not a concatenation, by its place in Vega-Lite's names
-    (``concat_1_concat_0_``), as ``layout.shared_ranges`` names it."""
+    """Each view of ``node`` that is not a concatenation, by its place in Vega-Lite's names.
+
+    A place reads ``concat_1_concat_0_``, as ``layout.shared_ranges`` names it.
+    """
     for key in layout.CONCATS:
         children = getattr(node, key, alt.Undefined)
         if isinstance(children, list):
@@ -162,9 +171,11 @@ def _drawings(node: Any) -> Iterator[Any]:
 
 
 def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
-    """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes a field:
-    a fixed value, such as a frame's place at the plot's edge or a rule at zero, has none of its
-    own."""
+    """Give the scale of ``drawing``'s ``channel`` the domain ``domain``, if it encodes a field.
+
+    A fixed value, such as a frame's place at the plot's edge or a rule at zero, has no scale of its
+    own.
+    """
     encoding = getattr(drawing, "encoding", alt.Undefined)
     encoded = (
         getattr(encoding, channel, alt.Undefined) if isinstance(encoding, alt.SchemaBase) else None
@@ -184,8 +195,10 @@ def _set_domain(drawing: Any, channel: str, domain: list[float]) -> None:
 
 
 def _bare[C: TopLevel](part: C) -> C:
-    """A copy of ``part`` without its theme config, the tag naming its Form and its fit to the
-    container, which a concatenation holds only at its top."""
+    """A copy of ``part`` without what a concatenation holds only at its top.
+
+    That is its theme config, the tag naming its Form and its fit to the container.
+    """
     copy = cast(C, part.copy())
     copy.config = alt.Undefined
     copy.usermeta = alt.Undefined
@@ -194,20 +207,24 @@ def _bare[C: TopLevel](part: C) -> C:
 
 
 def _section(part: TopLevel) -> TopLevel:
-    """A Dashboard made a Section: bare, as any part, with its title a step smaller, whether
-    ``dashboard()`` set it or Altair did, and the rest of the title kept."""
+    """A Dashboard made a Section: bare, as any part, with its title a step smaller.
+
+    The title is made smaller whether ``dashboard()`` set it or Altair did, and the rest of the
+    title kept.
+    """
     section = _bare(part)
     section.title = _retitled(part.title, fontSize=SECTION_TITLE_SIZE)
     return section
 
 
 def _one_color_per_value(chart: alt.VConcatChart) -> None:
-    """Draw each value of a field in one color across ``chart``'s parts: the first part to color
-    a value fixes its color, and later parts follow, their Highlight included; a value new to a
-    later part keeps its own color if no other value has it yet, else takes the next color of
-    the palette no value has. Context gray and ink stay as they are, and labels take their
-    value's color at text contrast (ADR 0005). Tufte's constancy of design (*Envisioning
-    Information*, 1990, p. 67; ADR 0013).
+    """Draw each value of a field in one color across ``chart``'s parts.
+
+    The first part to color a value fixes its color, and later parts follow, their Highlight
+    included; a value new to a later part keeps its own color if no other value has it yet, else
+    takes the next color of the palette no value has. Context gray and ink stay as they are, and
+    labels take their value's color at text contrast (ADR 0005). Tufte's constancy of design
+    (*Envisioning Information*, 1990, p. 67; ADR 0013).
 
     Each part keeps a color scale of its own (``resolve``), so what its spec names is what is
     drawn: Vega-Lite would otherwise share one scale across the parts and draw the first part's
@@ -232,14 +249,16 @@ def _one_color_per_value(chart: alt.VConcatChart) -> None:
 
 
 def _fix_colors(scale: "_ColorScale", fixed: dict[tuple[str, str], str], look: Look) -> None:
-    """Fix the color of each value ``scale`` is the first to color, in ``fixed``, and refuse
-    values it tells apart that an earlier part drew in one color.
+    """Fix the color of each value ``scale`` is the first to color, in ``fixed``.
+
+    Values it tells apart that an earlier part drew in one color are refused.
 
     A new value keeps the color its part gave it unless an earlier part gave that color to
     another value; then it takes the palette's first color no value has (gestalt's own choice:
     the palette's order is the order of its colors' separation). Values the part draws in one
     color, a Highlight's, take one color together, as the Focus has one strong color (Few,
-    *Now You See It*, 2009)."""
+    *Now You See It*, 2009).
+    """
     earlier = {color for (field, _), color in fixed.items() if field == scale.field}
     colored = [(value, color) for value, color in scale.colors() if color.lower() not in UNCOLORED]
     new = [
@@ -266,8 +285,10 @@ def _fix_colors(scale: "_ColorScale", fixed: dict[tuple[str, str], str], look: L
 
 
 def _first_free(look: Look, taken: set[str], field: str) -> str:
-    """The first categorical color of ``look`` not in ``taken``; refuses a ``field`` that has used
-    every color."""
+    """The first categorical color of ``look`` not in ``taken``.
+
+    A ``field`` that has used every color is refused.
+    """
     free = [color for color in look.colors if color not in taken]
     if not free:
         raise GestaltError(
@@ -280,8 +301,10 @@ def _first_free(look: Look, taken: set[str], field: str) -> str:
 
 @dataclass
 class _ColorScale:
-    """A view's color encoding that names a color for each value of ``field``, and whether the
-    view draws text."""
+    """A view's color encoding that names a color for each value of ``field``.
+
+    It also holds whether the view draws text.
+    """
 
     view: Any
     encoding: dict[str, Any]
@@ -302,8 +325,10 @@ class _ColorScale:
 
 
 def _color_scales(chart: Any) -> Iterator[_ColorScale]:
-    """Each color encoding in ``chart`` that names a color for each value of a field, in reading
-    order: layers and stacked views in turn."""
+    """Each color encoding in ``chart`` that names a color for each value of a field.
+
+    They come in reading order: layers and stacked views in turn.
+    """
     for key in ("layer", *layout.CONCATS):
         views = getattr(chart, key, alt.Undefined)
         if isinstance(views, list):
@@ -325,8 +350,10 @@ def _color_scales(chart: Any) -> Iterator[_ColorScale]:
 
 
 def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
-    """Start the title of each of ``titled``, all in ``chart``, on the chart's left edge: the
-    furthest left anything in it is drawn, such as a y axis title or a long row name.
+    """Start the title of each of ``titled``, all in ``chart``, on the chart's left edge.
+
+    The edge is the furthest left anything in the chart is drawn, such as a y axis title or a long
+    row name.
 
     Vega starts a title where its own chart's drawing starts, which moves with its labels, so
     titles one above another would start at different places. Anchored instead to the plot
@@ -351,8 +378,10 @@ def _on_left_edge(chart: alt.VConcatChart, titled: Iterable[TopLevel]) -> None:
 
 
 def _retitled(title: Any, **settings: Any) -> Any:
-    """``title``, given as text or as an ``alt.Title``, with ``settings`` added and the rest
-    kept; a chart with no title keeps none."""
+    """``title``, as text or an ``alt.Title``, with ``settings`` added and the rest kept.
+
+    A chart with no title keeps none.
+    """
     if isinstance(title, alt.SchemaBase) and not isinstance(title, alt.Title):
         title = plain(title)  # a title read back from a Spec
     if isinstance(title, dict):
@@ -368,8 +397,10 @@ def _retitled(title: Any, **settings: Any) -> Any:
 
 
 def _sections(part: TopLevel) -> int | None:
-    """How many Sections ``part`` holds, from the tag ``dashboard()`` gives it, or ``None`` for a
-    chart that is not a Dashboard."""
+    """How many Sections ``part`` holds, from the tag ``dashboard()`` gives it.
+
+    ``None`` for a chart that is not a Dashboard.
+    """
     usermeta = plain(part.usermeta)
     tag = usermeta.get(FORM_TAG) if isinstance(usermeta, dict) else None
     sections = tag.get("sections") if isinstance(tag, dict) else None
@@ -377,7 +408,10 @@ def _sections(part: TopLevel) -> int | None:
 
 
 def _background(part: TopLevel) -> str:
-    """The background ``part`` was drawn for: light or dark, as its Form's theme names it, or the
-    color itself when it was changed with Altair."""
+    """The background ``part`` was drawn for.
+
+    It is light or dark, as its Form's theme names it, or the color itself when it was changed with
+    Altair.
+    """
     color = layout.background(part.to_dict())
     return next((name for name, value in BACKGROUND_COLORS.items() if value == color), color)

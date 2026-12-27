@@ -90,8 +90,10 @@ def scatter(
         labelled: bool = True,
         suffix: str = "",
     ) -> alt.LayerChart:
-        """The points of ``rows`` with their range frames, the x axis labelled if
-        ``labelled``; ``suffix`` tells apart the frames of several panels."""
+        """The points of ``rows`` with their range frames.
+
+        The x axis is labelled if ``labelled``; ``suffix`` tells apart the frames of several panels.
+        """
         drawn = (
             alt.Chart(rows)
             .mark_point(shape="circle", filled=False, size=POINT_SIZE, opacity=1, color=strong)
@@ -148,8 +150,10 @@ def scatter(
 
 
 def _placed(rows: pd.DataFrame, field: str, labelled: bool) -> dict[str, Any]:
-    """``field`` along one axis, framed to the extent of ``rows``; a field with no extent, all
-    missing or infinite, is refused."""
+    """``field`` along one axis, framed to the extent of ``rows``.
+
+    A field with no extent, all missing or infinite, is refused.
+    """
     values = rows[field]
     if values.isna().all():
         raise GestaltError(
